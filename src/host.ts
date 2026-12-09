@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 
@@ -33,6 +34,37 @@ export async function startHost(options: { port: number; host: string }) {
     response.end(asset.content);
   });
   const sockets = new WebSocketServer({ server, path: '/lobby', maxPayload: 4096 });
+  const controlToken = randomBytes(32).toString('hex');
+  type Seat = { id: string; name: string; code: string; client?: WebSocket };
+  type Pending = { id: string; name: string; client: WebSocket };
+  const id = () => randomBytes(16).toString('hex');
+  const hostSeat: Seat = { id: id(), name: 'Host', code: id() };
+  const seats: Seat[] = [hostSeat];
+  const pending: Pending[] = [];
+  const controls = new Set<WebSocket>();
+  const issuedCodes = new Set([hostSeat.code]);
+  let phase: 'lobby' | 'match' = 'lobby';
+  const send = (client: WebSocket, value: object) => {
+    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
+  };
+  const nameKey = (name: string) => name.trim().toLowerCase();
+  const code = () => {
+    let value: string;
+    do { value = id(); } while (issuedCodes.has(value));
+    issuedCodes.add(value);
+    return value;
+  };
+  const publish = () => {
+    const roster = seats.map((seat) => ({ id: seat.id, name: seat.name, host: seat === hostSeat, connected: seat.client?.readyState === WebSocket.OPEN }));
+    for (const client of sockets.clients) {
+      send(client, { type: 'state', phase, seats: roster });
+      if (controls.has(client)) {
+        send(client, { type: 'requests', requests: pending.map(({ id, name }) => ({
+          id, name, eligible: !seats.some((seat) => nameKey(seat.name) === nameKey(name)),
+        })) });
+      }
+    }
+  };
 
   function broadcast() {
     const snapshot = JSON.stringify({ type: 'lobby', connectedClients: sockets.clients.size });
@@ -41,10 +73,147 @@ export async function startHost(options: { port: number; host: string }) {
     }
   }
 
-  sockets.on('connection', (client) => {
+  sockets.on('connection', (client, request) => {
     client.on('error', (error) => console.error('Lobby connection error:', error.message));
     broadcast();
-    client.on('close', broadcast);
+    publish();
+    client.on('message', (data) => {
+      let message: unknown;
+      try {
+        message = JSON.parse(data.toString());
+      } catch {
+        client.send(JSON.stringify({ type: 'error', message: 'Invalid message.' }));
+        return;
+      }
+      if (!message || typeof message !== 'object' || Array.isArray(message)) {
+        send(client, { type: 'error', message: 'Invalid message.' });
+        return;
+      }
+      const action = message as Record<string, unknown>;
+      if (action.type === 'host' && action.token === controlToken &&
+          ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '') &&
+          !seats.some((seat) => seat.client === client)) {
+        const pendingIndex = pending.findIndex((entry) => entry.client === client);
+        if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
+        controls.add(client);
+        send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code });
+        publish();
+      } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
+          typeof action.code === 'string') {
+        const key = nameKey(action.name);
+        const seat = seats.find((entry) => nameKey(entry.name) === key && entry.code === action.code);
+        if (!seat || controls.has(client) || seats.some((entry) => entry.client === client && entry !== seat)) {
+          send(client, { type: 'error', message: 'Invalid name or reconnect code.' });
+          return;
+        }
+        const pendingIndex = pending.findIndex((entry) => entry.client === client);
+        if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
+        if (seat.client !== client) seat.client?.close(4001, 'Seat reclaimed by another connection.');
+        seat.client = client;
+        send(client, { type: 'identity', name: seat.name, code: seat.code });
+        publish();
+      } else if (action.type === 'request') {
+        if (phase !== 'lobby') {
+          send(client, { type: 'error', message: 'The roster is locked.' });
+          return;
+        }
+        if (typeof action.name !== 'string' || !action.name.trim() ||
+            controls.has(client) || seats.some((seat) => seat.client === client)) {
+          send(client, { type: 'error', message: 'Enter a name from an unseated Player connection.' });
+          return;
+        }
+        const old = pending.findIndex((entry) => entry.client === client);
+        if (old >= 0) pending.splice(old, 1);
+        const entry = { id: id(), name: action.name.trim(), client };
+        pending.push(entry);
+        send(client, { type: 'requested', id: entry.id });
+        publish();
+      } else if ((action.type === 'approve' || action.type === 'reject') && controls.has(client)) {
+        if (phase !== 'lobby') {
+          send(client, { type: 'error', message: 'The roster is locked.' });
+          return;
+        }
+        const index = pending.findIndex((entry) => entry.id === action.id);
+        if (index < 0) {
+          send(client, { type: 'error', message: 'Request no longer exists.' });
+          return;
+        }
+        const entry = pending[index];
+        if (entry.client.readyState !== WebSocket.OPEN) {
+          pending.splice(index, 1);
+          send(client, { type: 'error', message: 'Player disconnected before the request was handled.' });
+          publish();
+          return;
+        }
+        if (action.type === 'approve' && seats.some((seat) => nameKey(seat.name) === nameKey(entry.name))) {
+          send(client, { type: 'error', message: 'That name is already reserved.' });
+          return;
+        }
+        if (action.type === 'approve' && seats.length >= 4) {
+          send(client, { type: 'error', message: 'All Seats are reserved.' });
+          return;
+        }
+        pending.splice(index, 1);
+        if (action.type === 'reject') send(entry.client, { type: 'rejected' });
+        else {
+          const seat = { id: id(), name: entry.name, code: code(), client: entry.client };
+          seats.push(seat);
+          send(entry.client, { type: 'identity', name: seat.name, code: seat.code });
+        }
+        publish();
+      } else if (action.type === 'rename' && controls.has(client)) {
+        const name = action.name;
+        if (phase !== 'lobby' || typeof name !== 'string' || !name.trim() ||
+            seats.some((seat) => seat !== hostSeat && nameKey(seat.name) === nameKey(name))) {
+          send(client, { type: 'error', message: 'Choose a nonempty, unreserved name in the Lobby.' });
+          return;
+        }
+        hostSeat.name = name.trim();
+        if (hostSeat.client) send(hostSeat.client, { type: 'identity', name: hostSeat.name, code: hostSeat.code });
+        send(client, { type: 'renamed', name: hostSeat.name, code: hostSeat.code });
+        publish();
+      } else if (action.type === 'remove' && controls.has(client)) {
+        const index = seats.findIndex((seat) => seat.id === action.id);
+        if (phase !== 'lobby' || index <= 0 || seats[index].client?.readyState === WebSocket.OPEN) {
+          send(client, { type: 'error', message: 'Only disconnected Lobby Players can be removed.' });
+          return;
+        }
+        seats.splice(index, 1);
+        publish();
+      } else if (action.type === 'start' && controls.has(client)) {
+        if (phase !== 'lobby' || seats.length < 2 || seats.some((seat) => seat.client?.readyState !== WebSocket.OPEN)) {
+          send(client, { type: 'error', message: 'Starting requires 2–4 connected Players in the Lobby.' });
+          return;
+        }
+        phase = 'match';
+        for (const entry of pending.splice(0)) send(entry.client, { type: 'rejected', message: 'The roster is locked.' });
+        publish();
+      } else if (action.type === 'reset' && controls.has(client)) {
+        const seat = seats.find((entry) => entry.id === action.id);
+        if (!seat) {
+          send(client, { type: 'error', message: 'Seat not found.' });
+          return;
+        }
+        const oldCode = seat.code;
+        seat.code = code();
+        if (seat.client) send(seat.client, {
+          type: 'code-reset',
+          code: oldCode,
+          message: 'Your reconnect code was reset. Ask the Host for the new code.',
+        });
+        send(client, { type: 'reset', id: seat.id, name: seat.name, code: seat.code });
+      } else {
+        send(client, { type: 'error', message: 'Action is not authorized or not recognized.' });
+      }
+    });
+    client.on('close', () => {
+      controls.delete(client);
+      for (const seat of seats) if (seat.client === client) seat.client = undefined;
+      const index = pending.findIndex((entry) => entry.client === client);
+      if (index >= 0) pending.splice(index, 1);
+      broadcast();
+      publish();
+    });
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -71,6 +240,7 @@ export async function startHost(options: { port: number; host: string }) {
   return {
     port,
     urls,
+    controlToken,
     close: async () => {
       for (const client of sockets.clients) client.terminate();
       await new Promise<void>((resolve, reject) => {

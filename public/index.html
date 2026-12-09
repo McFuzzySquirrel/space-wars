@@ -19,7 +19,43 @@
       <h2 id="connection-title">Connection</h2>
       <p id="status" role="status" aria-live="polite">Connecting to the host...</p>
       <p id="count">Waiting for Lobby state.</p>
-      <p class="note">Connections are not Seats. Seat requests and approval are coming later.</p>
+      <p id="message" role="status" aria-live="polite"></p>
+    </section>
+    <section aria-labelledby="seat-title">
+      <h2 id="seat-title">Your Seat</h2>
+      <p id="identity">You do not have a Seat yet.</p>
+      <p id="private-code" class="private-code" hidden></p>
+      <form id="request-form">
+        <label for="request-name">Display name</label>
+        <input id="request-name" required autocomplete="nickname">
+        <button type="submit">Request a Seat</button>
+      </form>
+      <form id="reclaim-form">
+        <label for="reclaim-name">Display name</label>
+        <input id="reclaim-name" required autocomplete="nickname">
+        <label for="reclaim-code">Reconnect code</label>
+        <input id="reclaim-code" required autocomplete="off">
+        <button type="submit">Reclaim Seat</button>
+      </form>
+    </section>
+    <section aria-labelledby="roster-title">
+      <h2 id="roster-title">Roster</h2>
+      <p id="phase">Waiting for Lobby state.</p>
+      <ul id="seats"></ul>
+    </section>
+    <section id="host-controls" aria-labelledby="host-title" hidden>
+      <h2 id="host-title">Host controls</h2>
+      <p>Verify a Player outside the game before resetting their code; share the replacement privately.</p>
+      <p id="host-status" role="status"></p>
+      <p id="reset-code" class="private-code" hidden></p>
+      <form id="rename-form">
+        <label for="host-name">Host display name</label>
+        <input id="host-name" required>
+        <button type="submit">Change Host name</button>
+      </form>
+      <h3>Seat requests</h3>
+      <ul id="requests"></ul>
+      <button id="start" type="button">Start Match</button>
     </section>
     <section aria-labelledby="join-title">
       <h2 id="join-title">Invite your crew</h2>

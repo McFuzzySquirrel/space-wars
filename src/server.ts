@@ -8,7 +8,7 @@ if (!/^\d+$/.test(portText) || !Number.isInteger(port) || port < 1 || port > 655
 }
 
 const host = await startHost({ port, host: '0.0.0.0' });
-console.log(`Space Wars is running. Open http://localhost:${host.port}/ on this computer.`);
+console.log(`Space Wars is running. Open this host-only link on this computer:\nhttp://localhost:${host.port}/#host=${host.controlToken}`);
 for (const url of host.urls) {
   if (url.includes('127.0.0.1')) {
     console.log('No LAN IPv4 address was found. Connect to a local network and restart the host.');
