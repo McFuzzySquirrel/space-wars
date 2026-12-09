@@ -63,16 +63,22 @@ function render() {
   list.replaceChildren();
   for (const seat of state.seats) {
     const item = document.createElement('li');
-    item.append(document.createTextNode(`${seat.name} — ${seat.connected ? 'connected' : 'disconnected'} `));
+    const forfeited = state.match?.players.find((player) => player.id === seat.id)?.forfeited;
+    item.append(document.createTextNode(`${seat.name} — ${forfeited ? 'forfeited' : seat.connected ? 'connected' : 'disconnected'} `));
     if (isHost && state.phase === 'lobby' && !seat.connected && !seat.host) {
       item.append(button('Remove', () => send(controlSocket, { type: 'remove', id: seat.id })));
     }
     if (isHost) {
-      item.append(button('Reset code', () => {
+      if (!forfeited) item.append(button('Reset code', () => {
         if (confirm(`Have you verified ${seat.name}'s identity outside the game?`)) {
           send(controlSocket, { type: 'reset', id: seat.id });
         }
       }));
+      if (state.match?.stage === 'selection' && !forfeited) {
+        item.append(button('Forfeit Seat', () => {
+          if (confirm(`Permanently forfeit ${seat.name}'s Seat?`)) send(controlSocket, { type: 'forfeit', id: seat.id });
+        }));
+      }
     }
     list.append(item);
   }
@@ -87,6 +93,66 @@ function render() {
     item.append(button('Reject', () => send(controlSocket, { type: 'reject', id: request.id })));
     requestList.append(item);
   }
+  renderMatch();
+}
+
+function renderMatch() {
+  const match = state.match;
+  $('#fleet').hidden = !match;
+  if (!match) return;
+  const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'Unknown Player';
+  const own = match.players.find((player) => player.id === match.viewerId);
+  $('#match-status').textContent = match.stage === 'finished'
+    ? `${name(match.winner)} wins the Match.`
+    : match.paused ? 'Planet selection paused: waiting for disconnected Players.'
+      : match.stage === 'selection' ? `${name(match.choosing)} chooses a Planet.` : 'Setup complete. Waiting for the first Turn.';
+  const order = $('#turn-order');
+  order.replaceChildren();
+  for (const id of match.order) {
+    const player = match.players.find((entry) => entry.id === id);
+    const seat = state.seats.find((entry) => entry.id === id);
+    const item = document.createElement('li');
+    item.textContent = `${name(id)} — ${player.planet || 'choosing'}${player.life === null ? '' : ` · ${player.life} life`} · ${seat?.connected ? 'connected' : 'disconnected'}`;
+    order.append(item);
+  }
+  $('#selection').hidden = match.stage !== 'selection' || !own;
+  const choices = $('#planets');
+  choices.replaceChildren();
+  const descriptions = {
+    Hermes: 'Extra Resource/Power draw on even Turns.',
+    Endor: 'Five Build locations; printed Structure credit costs.',
+    Arak: '40% Defense bypass check per strike; defensive Structures cost 150%.',
+    Gem: 'Structures cost 65%; normal Turn-start credit value reduced by one.',
+  };
+  for (const [planet, description] of Object.entries(descriptions)) {
+    const used = match.players.some((player) => player.planet === planet && !player.forfeited);
+    const choice = button(`${planet} — ${description}`, () => send(playerSocket, { type: 'choose-planet', planet }),
+      used || match.paused || match.choosing !== match.viewerId);
+    choices.append(choice);
+  }
+  $('#planet-summary').textContent = own?.planet ? `${own.planet} · ${own.life} life` : 'No Planet selected.';
+  const surface = $('#planet-surface');
+  surface.replaceChildren();
+  for (const [index, structure] of (own?.buildLocations || []).entries()) {
+    const site = document.createElement('span');
+    site.textContent = `Site ${index + 1}: ${structure || 'Empty'}`;
+    surface.append(site);
+  }
+  $('#hand').textContent = match.hand
+    ? `Resource/Power: ${match.hand.resources.join(', ') || 'none'} · Space credits: ${match.hand.credits.join(', ') || 'none'}`
+    : 'Reclaim a Seat to view your hand.';
+  const targets = $('#targets');
+  targets.replaceChildren();
+  for (const id of match.order.filter((id) => id !== match.viewerId)) targets.append(button(name(id), () => {}, true));
+  const supply = $('#supply');
+  supply.replaceChildren();
+  for (const card of match.supply) {
+    const item = document.createElement('li');
+    const cost = Object.entries(card.cost).map(([resource, amount]) => `${amount} ${resource}`).join(', ');
+    item.textContent = `${card.name} (${card.role}) · ${card.available} available · ${cost}, ${card.credits} credits — ${card.effect}`;
+    supply.append(item);
+  }
+  $('#forfeit').hidden = match.stage !== 'selection' || !own;
 }
 
 async function showAddresses() {
@@ -152,6 +218,14 @@ function connectPlayer() {
       $('#identity').textContent = 'Your Player connection was replaced.';
       return;
     }
+    if (event.code === 4002) {
+      credentials = undefined;
+      try { localStorage.removeItem('seat'); } catch (error) { message.textContent = `Could not remove forfeited Seat identity: ${error.message}`; }
+      status.textContent = 'Your Seat was forfeited.';
+      $('#identity').textContent = 'Your Seat was forfeited.';
+      $('#private-code').hidden = true;
+      return;
+    }
     status.textContent = 'Disconnected from the host. Reconnecting...';
     $('#identity').textContent = 'Your Player connection is disconnected.';
     setTimeout(connectPlayer, 2000);
@@ -176,9 +250,9 @@ function connectControl() {
         saveIdentity({ name: data.seat.name, code: data.code });
         if (playerSocket?.readyState === WebSocket.OPEN) send(playerSocket, { type: 'reclaim', ...credentials });
       }
-      if (data.type === 'state') { state = data; render(); }
       render();
     }
+    if (data.type === 'state' && playerSocket?.readyState !== WebSocket.OPEN) { state = data; render(); }
     if (data.type === 'requests') { requests = data.requests; render(); }
     if (data.type === 'renamed') {
       $('#host-name').value = data.name;
@@ -208,6 +282,9 @@ $('#reclaim-form').addEventListener('submit', (event) => {
   send(playerSocket, { type: 'reclaim', name: $('#reclaim-name').value, code: $('#reclaim-code').value });
 });
 $('#start').addEventListener('click', () => send(controlSocket, { type: 'start' }));
+$('#forfeit').addEventListener('click', () => {
+  if (confirm('Permanently forfeit your Seat?')) send(playerSocket, { type: 'forfeit' });
+});
 $('#rename-form').addEventListener('submit', (event) => {
   event.preventDefault();
   send(controlSocket, { type: 'rename', name: $('#host-name').value });

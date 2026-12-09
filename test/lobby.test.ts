@@ -15,6 +15,17 @@ type Message = {
   requests?: { id: string; name: string }[];
   seats?: { id: string; name: string; connected: boolean }[];
   phase?: string;
+  planet?: string;
+  match?: {
+    stage: string;
+    order: string[];
+    choosing: string | null;
+    paused: boolean;
+    winner: string | null;
+    players: { id: string; planet: string | null; life: number | null; locations: number }[];
+    hand?: { resources: string[]; credits: number[] };
+    supply: { name: string; available: number }[];
+  };
 };
 
 async function setup() {
@@ -24,6 +35,7 @@ async function setup() {
     clients.forEach((client) => client.terminate());
     await host.close();
   });
+
   async function connect() {
     const socket = new WebSocket(`ws://127.0.0.1:${host.port}/lobby`);
     clients.push(socket);
@@ -230,4 +242,168 @@ test('host can choose a trimmed name without taking another reserved name', { ti
   const returning = await connect();
   returning.send({ type: 'reclaim', name: ' captain ', code: welcome.code });
   assert.equal((await returning.next('identity')).name, 'Captain');
+});
+
+test('Players choose distinct Planets in the shared randomized order and see only their own opening hands', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup();
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await hostPlayer.next('identity');
+  const player = await connect();
+  player.send({ type: 'request', name: 'Alice' });
+  const request = await player.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await player.next('identity');
+  const roster = await control.next('state', (state) => state.seats?.some((seat) => seat.name === 'Alice') === true);
+  const alice = roster.seats?.find((seat) => seat.name === 'Alice');
+  assert.ok(alice && welcome.seat);
+  control.send({ type: 'start' });
+  const started = await hostPlayer.next('state', (state) => state.match?.stage === 'selection');
+  assert.ok(started.match);
+  assert.equal(started.match.order.length, 2);
+  const byId = new Map([[welcome.seat.id, hostPlayer], [alice.id, player]]);
+  const first = byId.get(started.match.order[0]);
+  const second = byId.get(started.match.order[1]);
+  assert.ok(first && second);
+  second.send({ type: 'choose-planet', planet: 'Endor' });
+  assert.match((await second.next('error')).message ?? '', /turn/i);
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
+  second.send({ type: 'choose-planet', planet: 'Endor' });
+  assert.match((await second.next('error')).message ?? '', /available/i);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  const finished = await second.next('state', (state) => state.match?.stage === 'ready');
+  assert.equal(finished.match?.players.find((entry) => entry.planet === 'Endor')?.locations, 5);
+  assert.equal(finished.match?.players.find((entry) => entry.planet === 'Hermes')?.locations, 4);
+  assert.equal(finished.match?.hand?.resources.length, 3);
+  assert.equal(finished.match?.hand?.credits.length, 2);
+  assert.ok(finished.match?.players.every((entry) => entry.life === 3));
+  const firstView = await first.next('state', (state) => state.match?.stage === 'ready');
+  const publicView = await control.next('state', (state) => state.match?.stage === 'ready');
+  assert.equal(firstView.match?.hand?.resources.length, 3);
+  assert.equal(publicView.match?.hand, undefined);
+  assert.equal(finished.match?.supply.length, 8);
+  assert.ok(finished.match?.supply.every((entry) => entry.available === 2));
+  assert.ok(finished.match?.players.every((entry) => !('hand' in entry)));
+});
+
+test('disconnect pauses Planet selection; reconnect resumes it and a forfeit invalidates the Seat', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup();
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await hostPlayer.next('identity');
+  const player = await connect();
+  player.send({ type: 'request', name: 'Alice' });
+  const request = await player.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  const identity = await player.next('identity');
+  const roster = await control.next('state', (state) => state.seats?.some((seat) => seat.name === 'Alice') === true);
+  const alice = roster.seats?.find((seat) => seat.name === 'Alice');
+  assert.ok(alice && welcome.seat);
+  control.send({ type: 'start' });
+  await hostPlayer.next('state', (state) => state.match?.stage === 'selection');
+  player.socket.close();
+  await hostPlayer.next('state', (state) => state.match?.paused === true);
+  hostPlayer.send({ type: 'choose-planet', planet: 'Gem' });
+  assert.match((await hostPlayer.next('error')).message ?? '', /paused/i);
+  const returning = await connect();
+  returning.send({ type: 'reclaim', name: 'Alice', code: identity.code });
+  await returning.next('identity');
+  await hostPlayer.next('state', (state) => state.match?.paused === false && state.seats?.some((seat) => seat.id === alice.id && seat.connected) === true);
+  returning.socket.close();
+  await control.next('state', (state) => state.match?.paused === true && state.seats?.some((seat) => seat.id === alice.id && !seat.connected) === true);
+  control.send({ type: 'forfeit', id: alice.id });
+  const finished = await hostPlayer.next('state', (state) => state.match?.stage === 'finished');
+  assert.equal(finished.match?.winner, welcome.seat.id);
+  assert.deepEqual(finished.match?.order, [welcome.seat.id]);
+  const outsider = await connect();
+  outsider.send({ type: 'reclaim', name: 'Alice', code: identity.code });
+  assert.match((await outsider.next('error')).message ?? '', /invalid/i);
+});
+
+test('a selected Planet becomes available again if its Player forfeits during setup', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup();
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await hostPlayer.next('identity');
+  const clients = new Map([[welcome.seat.id, hostPlayer]]);
+  for (const name of ['Alice', 'Bob']) {
+    const player = await connect();
+    player.send({ type: 'request', name });
+    const request = await player.next('requested');
+    control.send({ type: 'approve', id: request.id });
+    await player.next('identity');
+    const state = await control.next('state', (value) => value.seats?.some((seat) => seat.name === name) === true);
+    const seat = state.seats?.find((entry) => entry.name === name);
+    assert.ok(seat);
+    clients.set(seat.id, player);
+  }
+  control.send({ type: 'start' });
+  const started = await control.next('state', (state) => state.match?.stage === 'selection');
+  assert.ok(started.match);
+  const [first, second, third] = started.match.order;
+  const firstPlayer = clients.get(first);
+  const secondPlayer = clients.get(second);
+  const thirdPlayer = clients.get(third);
+  assert.ok(firstPlayer && secondPlayer && thirdPlayer);
+  firstPlayer.send({ type: 'choose-planet', planet: 'Arak' });
+  await secondPlayer.next('state', (state) => state.match?.choosing === second);
+  control.send({ type: 'forfeit', id: first });
+  await secondPlayer.next('state', (state) => state.match?.order.length === 2);
+  secondPlayer.send({ type: 'choose-planet', planet: 'Arak' });
+  await thirdPlayer.next('state', (state) => state.match?.choosing === third);
+  thirdPlayer.send({ type: 'choose-planet', planet: 'Gem' });
+  const ready = await secondPlayer.next('state', (state) => state.match?.stage === 'ready');
+  assert.deepEqual(ready.match?.order, [second, third]);
+  assert.equal(ready.match?.players.find((player) => player.id === second)?.planet, 'Arak');
+  assert.equal(ready.match?.hand?.resources.length, 3);
+});
+
+test('forfeiting the last unchosen Seat completes setup for the remaining Players', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup();
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await hostPlayer.next('identity');
+  const clients = new Map([[welcome.seat.id, hostPlayer]]);
+  for (const name of ['Alice', 'Bob']) {
+    const player = await connect();
+    player.send({ type: 'request', name });
+    const request = await player.next('requested');
+    control.send({ type: 'approve', id: request.id });
+    await player.next('identity');
+    const state = await control.next('state', (value) => value.seats?.some((seat) => seat.name === name) === true);
+    const seat = state.seats?.find((entry) => entry.name === name);
+    assert.ok(seat);
+    clients.set(seat.id, player);
+  }
+  control.send({ type: 'start' });
+  const started = await control.next('state', (state) => state.match?.stage === 'selection');
+  assert.ok(started.match);
+  const [first, second, third] = started.match.order;
+  const firstPlayer = clients.get(first);
+  const secondPlayer = clients.get(second);
+  assert.ok(firstPlayer && secondPlayer);
+  firstPlayer.send({ type: 'choose-planet', planet: 'Hermes' });
+  await secondPlayer.next('state', (state) => state.match?.choosing === second);
+  secondPlayer.send({ type: 'choose-planet', planet: 'Endor' });
+  await control.next('state', (state) => state.match?.choosing === third);
+  control.send({ type: 'forfeit', id: third });
+  const ready = await firstPlayer.next('state', (state) => state.match?.stage === 'ready');
+  assert.deepEqual(ready.match?.order, [first, second]);
+  assert.equal(ready.match?.hand?.resources.length, 3);
+  assert.equal(ready.match?.hand?.credits.length, 2);
 });
