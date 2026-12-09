@@ -376,6 +376,30 @@ test('exhausted decks skip draws while Turns and Main actions remain usable', { 
   }
   assert.equal(finalHands[0].resources.length + finalHands[1].resources.length, 76);
   assert.equal(finalHands[0].credits.length + finalHands[1].credits.length, 36);
+  const index = finalHands[0].resources.findIndex((card) => ['Metal', 'Energy', 'Crystal'].includes(card));
+  assert.ok(index >= 0);
+  const discarded = finalHands[0].resources[index];
+  first.clearStates();
+  first.send({ type: 'exchange', index });
+  const exchange = await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken);
+  assert.equal(exchange.match?.hand?.credits.length, finalHands[0].credits.length);
+  second.clearStates();
+  first.send({ type: 'end-turn' });
+  const reshuffled = await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
+  assert.equal(reshuffled.match?.hand?.resources.length, finalHands[1].resources.length + 1);
+  assert.equal(reshuffled.match?.hand?.resources.at(-1), discarded);
+  const secondHand = reshuffled.match?.hand;
+  assert.ok(secondHand);
+  const metal = secondHand.resources.indexOf('Metal');
+  const credit = secondHand.credits.findIndex((value) => value >= 3);
+  assert.ok(metal >= 0 && credit >= 0);
+  second.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal], credits: [credit] });
+  await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
+  first.clearStates();
+  second.send({ type: 'end-turn' });
+  const creditReshuffled = await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken);
+  assert.equal(creditReshuffled.match?.hand?.credits.length, finalHands[0].credits.length + 1);
+  assert.equal(creditReshuffled.match?.hand?.credits.at(-1), secondHand.credits[credit]);
 });
 
 test('the local host control has a reserved host seat and private code', { timeout: 5000 }, async () => {
