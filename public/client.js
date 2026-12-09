@@ -4,6 +4,12 @@ const count = $('#count');
 const message = $('#message');
 const addresses = $('#addresses');
 const hostPanel = $('#host-controls');
+$('#fleet').parentElement.prepend($('#fleet'));
+for (const [source, target] of [[status, $('#fleet-connection')], [message, $('#fleet-message')]]) {
+  const update = () => { target.textContent = source.textContent; };
+  new MutationObserver(update).observe(source, { childList: true, characterData: true, subtree: true });
+  update();
+}
 let playerSocket;
 let controlSocket;
 let state;
@@ -13,6 +19,7 @@ let isHost = false;
 let credentials;
 let hostSeatId;
 let hostIdentityLoaded = false;
+let matchLog = [];
 
 const planetAbilities = {
   Hermes: 'Draw one additional Resource/Power card on each even-numbered own Turn.',
@@ -20,6 +27,11 @@ const planetAbilities = {
   Arak: 'Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense. Defensive Structures cost 150%.',
   Gem: 'Structures cost 65%; reduce only the normal Turn-start Space-credit draw by one, minimum zero.',
 };
+for (const [planet, description] of Object.entries(planetAbilities)) {
+  const item = document.createElement('li');
+  item.textContent = `${planet} — ${description}`;
+  $('#planet-abilities').append(item);
+}
 
 const fragment = new URLSearchParams(location.hash.slice(1));
 const hostToken = fragment.get('host') || sessionStorage.getItem('hostToken');
@@ -119,7 +131,10 @@ function render() {
 function renderMatch() {
   const match = state.match;
   $('#fleet').hidden = !match;
-  if (!match) return;
+  if (!match) {
+    matchLog = [];
+    return;
+  }
   const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'Unknown Player';
   const own = match.players.find((player) => player.id === match.viewerId);
   $('#match-status').textContent = match.stage === 'finished'
@@ -128,16 +143,54 @@ function renderMatch() {
       : match.stage === 'selection' ? `${name(match.choosing)} chooses a Planet.`
         : match.defenseChoice ? `${name(match.defenseChoice.attacker)} chooses a Defense on ${name(match.defenseChoice.target)}.`
         : `${name(match.currentTurn)}'s Turn${match.mainActionTaken ? ' · Main action taken' : ''}.`;
+  const currentStatus = $('#match-status').textContent;
+  if (matchLog[0] !== currentStatus) {
+    matchLog.unshift(currentStatus);
+    matchLog = matchLog.slice(0, 5);
+  }
+  const log = $('#match-log');
+  log.replaceChildren();
+  for (const entry of matchLog) {
+    const item = document.createElement('li');
+    item.textContent = entry;
+    log.append(item);
+  }
   const order = $('#turn-order');
   order.replaceChildren();
+  const opponents = $('#opponents');
+  opponents.replaceChildren();
+  const adjacent = adjacentLiving(match, match.viewerId);
   for (const id of match.order) {
     const player = match.players.find((entry) => entry.id === id);
     const seat = state.seats.find((entry) => entry.id === id);
     const item = document.createElement('li');
-    const sites = player.buildLocations.map((structure, index) => `${index + 1}: ${structure || 'Empty'}`).join(', ');
-    const planet = player.planet ? `${player.planet} — ${planetAbilities[player.planet]}` : 'choosing';
-    item.textContent = `${name(id)} — ${planet}${player.forfeited ? ' · eliminated' : ''}${player.life === null ? '' : ` · ${player.life} life`} · ${seat?.connected ? 'connected' : 'disconnected'}${sites ? ` · Sites ${sites}` : ''}`;
+    item.className = `track-seat${id === match.currentTurn || id === match.choosing ? ' current' : ''}${player.forfeited ? ' eliminated' : ''}`;
+    const title = document.createElement('strong');
+    title.textContent = `${id === match.viewerId ? 'You · ' : ''}${name(id)}`;
+    const detail = document.createElement('span');
+    detail.textContent = `${player.forfeited ? 'Eliminated' : player.planet ? `${player.planet} · ${player.life} life` : 'Choosing'} · ${seat?.connected ? 'connected' : 'disconnected'}`;
+    item.append(title, detail);
     order.append(item);
+    if (id !== match.viewerId) {
+      const target = button('', () => {
+        $('#attack-option').open = true;
+        $('#attack-target').value = id;
+        renderAttackLocations(match, id);
+      }, match.stage !== 'ready' || !adjacent.includes(id) || player.forfeited);
+      target.className = 'opponent';
+      const avatar = document.createElement('span');
+      avatar.className = 'opponent-avatar';
+      avatar.textContent = name(id).charAt(0).toUpperCase();
+      const info = document.createElement('span');
+      const playerName = document.createElement('strong');
+      playerName.textContent = name(id);
+      const playerInfo = document.createElement('small');
+      const sites = player.buildLocations.map((structure, index) => `${index + 1}: ${structure || 'Empty'}`).join(', ');
+      playerInfo.textContent = `${player.forfeited ? 'Eliminated' : `${player.planet || 'Choosing'}${player.life === null ? '' : ` · ${player.life} life`}${adjacent.includes(id) ? ' · in range' : ''}`} · ${seat?.connected ? 'connected' : 'disconnected'}${sites ? ` · Sites ${sites}` : ''}`;
+      info.append(playerName, playerInfo);
+      target.append(avatar, info);
+      opponents.append(target);
+    }
   }
   $('#selection').hidden = match.stage !== 'selection' || !own;
   const choices = $('#planets');
@@ -154,12 +207,45 @@ function renderMatch() {
   surface.replaceChildren();
   for (const [index, structure] of (own?.buildLocations || []).entries()) {
     const site = document.createElement('span');
-    site.textContent = `Site ${index + 1}: ${structure || 'Empty'}`;
+    site.className = `surface-site${structure ? ' filled' : ''}`;
+    const number = document.createElement('b');
+    number.textContent = String(index + 1).padStart(2, '0');
+    const label = document.createElement('span');
+    label.textContent = structure || 'Empty build site';
+    site.append(number, label);
     surface.append(site);
   }
-  $('#hand').textContent = match.hand
-    ? `Resource/Power: ${match.hand.resources.join(', ') || 'none'} · Space credits: ${match.hand.credits}`
-    : 'Reclaim a Seat to view your hand.';
+  const hand = $('#hand');
+  const handSummary = $('#hand-summary');
+  hand.replaceChildren();
+  handSummary.replaceChildren();
+  if (match.hand) {
+    const resources = match.hand.resources.filter((card) => ['Metal', 'Energy', 'Crystal'].includes(card)).length;
+    for (const [label, value] of [['Resource cards', resources], ['Space credits', match.hand.credits], ['Power used', match.powerPlayed ? '1 / 1' : '0 / 1']]) {
+      const box = document.createElement('div');
+      box.className = 'resource-box';
+      const caption = document.createElement('span');
+      caption.textContent = label;
+      const amount = document.createElement('strong');
+      amount.textContent = String(value);
+      box.append(caption, amount);
+      handSummary.append(box);
+    }
+    for (const card of match.hand.resources) {
+      const power = !['Metal', 'Energy', 'Crystal'].includes(card);
+      const item = document.createElement('div');
+      item.className = `hand-card${power ? ' power' : ''}`;
+      const type = document.createElement('span');
+      type.textContent = power ? 'Power' : 'Resource';
+      const cardName = document.createElement('strong');
+      cardName.textContent = card;
+      item.append(type, cardName);
+      hand.append(item);
+    }
+    if (!match.hand.resources.length) hand.textContent = 'No Resource or Power cards.';
+  } else {
+    hand.textContent = 'Reclaim a Seat to view your hand.';
+  }
   renderEconomy(match, own, name);
   const supply = $('#supply');
   supply.replaceChildren();
@@ -214,18 +300,24 @@ function renderEconomy(match, own, name) {
   }
   if ([...defense.options].some((option) => option.value === previousDefense)) defense.value = previousDefense;
   const actions = $('#actions');
+  const exchangeActions = $('#exchange-actions');
+  const powerActions = $('#power-actions');
   actions.replaceChildren();
+  exchangeActions.replaceChildren();
+  powerActions.replaceChildren();
   if (own && match.stage === 'ready') {
-    actions.append(button('Draw Resource/Power', () => send(playerSocket, { type: 'draw' }), !canAct));
+    actions.append(button('Draw instead', () => send(playerSocket, { type: 'draw' }), !canAct));
     for (const [index, card] of match.hand.resources.entries()) {
       if (['Metal', 'Energy', 'Crystal'].includes(card)) {
-        actions.append(button(`Exchange ${card} for credit`, () => send(playerSocket, { type: 'exchange', index }), !canAct));
+        exchangeActions.append(button(`Exchange ${card} for credit`, () => send(playerSocket, { type: 'exchange', index }), !canAct));
       }
       if (['Supply Cache', 'Overcharge', 'Breach', 'Shield'].includes(card)) {
-        actions.append(button(`Play ${card}`, () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
+        powerActions.append(button(`Play ${card}`, () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
       }
     }
-    actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken || !!match.defenseChoice));
+    $('#end-turn').replaceChildren(button('End Turn →', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken || !!match.defenseChoice));
+  } else {
+    $('#end-turn').replaceChildren();
   }
   const attack = $('#attack-form');
   attack.hidden = !own || match.stage !== 'ready';

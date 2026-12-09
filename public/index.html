@@ -44,33 +44,64 @@
       <ul id="seats"></ul>
     </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
+      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><span id="fleet-connection"></span></div>
       <p class="eyebrow">Fleet command</p>
-      <h2 id="fleet-title">Match control</h2>
-      <p id="match-status" role="status"></p>
+      <h1 id="fleet-title">Your command table.</h1>
+      <p>Read the turn, scan the planets and choose one main action.</p>
+      <p id="fleet-message" role="status" aria-live="polite"></p>
       <div class="fleet-grid">
-        <div>
-          <h3>Turn order</h3>
+        <div class="fleet-main">
+          <div class="fleet-panel">
+            <p class="fleet-kicker">Turn order</p>
+            <h2>Living planets</h2>
           <ol id="turn-order"></ol>
+          </div>
           <div id="selection" hidden>
             <h3>Choose your Planet</h3>
             <p>Each Planet can be selected once. Selection follows Turn order. Each Planet ability becomes active when the Match begins.</p>
             <div id="planets" class="choices"></div>
           </div>
-          <h3>Your Planet</h3>
-          <p id="planet-summary"></p>
-          <div id="planet-surface" aria-label="Planet Build locations"></div>
+          <div class="fleet-panel">
+            <p class="fleet-kicker">Battlefield</p>
+            <h2>Planets in range</h2>
+            <div class="battle-board">
+              <div id="opponents" class="opponent-list"></div>
+              <div class="planet-card">
+                <p class="fleet-kicker">Planet · You</p>
+                <h3>Your Planet</h3>
+                <p id="planet-summary"></p>
+                <div id="planet-surface" aria-label="Planet Build locations"></div>
+              </div>
+            </div>
+          </div>
+          <div class="fleet-panel">
+            <p class="fleet-kicker">Your hand</p>
+            <h2>Choose with the action in mind</h2>
+            <div id="hand-summary" class="resource-pile"></div>
+            <div id="hand" class="hand"></div>
+            <div id="power-actions" class="choices"></div>
+          </div>
+          <details class="fleet-panel">
+            <summary>Structure supply</summary>
+            <ul id="supply"></ul>
+          </details>
+          <details class="fleet-panel">
+            <summary>Planet abilities</summary>
+            <ul id="planet-abilities"></ul>
+          </details>
         </div>
-        <div>
-          <h3>Your hand</h3>
-          <p id="hand"></p>
-          <h3>Main action</h3>
+        <aside class="fleet-side">
+          <div class="fleet-panel">
+          <p class="fleet-kicker">One main action</p>
+          <h2>Choose what to do</h2>
+          <p id="match-status" class="turn-banner" role="status"></p>
           <form id="defense-choice-form" hidden>
             <label for="defense-choice">Choose a Defense to ignore for this strike</label>
             <select id="defense-choice"></select>
             <button type="submit">Ignore Defense</button>
           </form>
           <div id="survey" class="choices"></div>
-          <div id="actions" class="choices"></div>
+          <details class="action-option"><summary><span class="action-icon">B</span><span><strong>Build a Structure</strong><small>Pay its listed resources and credits.</small></span></summary>
           <form id="build-form">
             <label for="build-structure">Structure</label>
             <select id="build-structure"></select>
@@ -81,6 +112,19 @@
             <input id="build-credits" type="number" min="0" step="1" required>
             <button type="submit">Build Structure</button>
           </form>
+          </details>
+          <details class="action-option" id="attack-option"><summary><span class="action-icon">A</span><span><strong>Attack</strong><small>Installed weapon · select one legal target.</small></span></summary>
+          <form id="attack-form" hidden>
+            <label for="attack-weapon">Installed Weapon</label>
+            <select id="attack-weapon"></select>
+            <label for="attack-target">Adjacent living Player</label>
+            <select id="attack-target"></select>
+            <label for="attack-target-location">Attack target</label>
+            <select id="attack-target-location"></select>
+            <button type="submit">Attack</button>
+          </form>
+          </details>
+          <details class="action-option"><summary><span class="action-icon">S</span><span><strong>Salvage</strong><small>Remove one of your Structures.</small></span></summary>
           <form id="salvage-form">
             <label for="salvage-location">Structure to Salvage</label>
             <select id="salvage-location"></select>
@@ -89,8 +133,18 @@
             </fieldset>
             <button type="submit">Salvage Structure</button>
           </form>
-          <h3>Trade</h3>
-          <p>List Resource/Power card names separated by commas. A proposal moves nothing until accepted.</p>
+          </details>
+          <details class="action-option"><summary><span class="action-icon">↔</span><span><strong>Exchange resources</strong><small>Trade Resource cards for credits.</small></span></summary>
+            <div id="exchange-actions" class="choices"></div>
+          </details>
+          <div id="actions" class="choices"></div>
+          <p class="fleet-note">Power cards: at most one per turn. Player trades are by mutual consent; Structure trades use the main action.</p>
+          </div>
+          <div class="fleet-panel">
+          <p class="fleet-kicker">Table talk</p>
+          <h2>Trade with a player</h2>
+          <p>Cards and Space credits trade by mutual consent. Nothing moves until both players agree.</p>
+          <details><summary>Request trade</summary>
           <form id="trade-form">
             <label for="trade-player">Other Player</label><select id="trade-player"></select>
             <label for="trade-offer-cards">Offer Resource/Power cards</label><input id="trade-offer-cards" placeholder="Metal, Supply Cache">
@@ -103,21 +157,19 @@
             <label for="trade-request-destination">Your open site</label><input id="trade-request-destination" type="number" min="1">
             <button type="submit">Request trade</button>
           </form>
+          </details>
           <div id="trades"></div>
-          <form id="attack-form" hidden>
-            <label for="attack-weapon">Installed Weapon</label>
-            <select id="attack-weapon"></select>
-            <label for="attack-target">Adjacent living Player</label>
-            <select id="attack-target"></select>
-            <label for="attack-target-location">Attack target</label>
-            <select id="attack-target-location"></select>
-            <button type="submit">Attack</button>
-          </form>
-          <h3>Structure supply</h3>
-          <ul id="supply"></ul>
-        </div>
+          </div>
+          <div class="fleet-panel">
+            <p class="fleet-kicker">Recent events</p>
+            <h2>Match log</h2>
+            <p class="fleet-note">Status changes observed on this device.</p>
+            <ol id="match-log"></ol>
+          </div>
+          <div id="end-turn"></div>
+          <button id="forfeit" type="button" hidden>Forfeit Seat</button>
+        </aside>
       </div>
-      <button id="forfeit" type="button" hidden>Forfeit Seat</button>
     </section>
     <section id="host-controls" aria-labelledby="host-title" hidden>
       <h2 id="host-title">Host controls</h2>
