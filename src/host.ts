@@ -317,7 +317,14 @@ export async function startHost(options: { port: number; host: string; randomInd
     urls,
     controlToken,
     close: async () => {
-      for (const client of sockets.clients) client.terminate();
+      for (const client of sockets.clients) {
+        if (client.readyState === WebSocket.OPEN) {
+          send(client, { type: 'host-stopping', message: 'The host is stopping. The Match is paused; recovery is not yet available.' });
+          client.close(1001, 'Host stopping.');
+        } else {
+          client.terminate();
+        }
+      }
       await new Promise<void>((resolve, reject) => {
         server.close((error) => error ? reject(error) : resolve());
       });

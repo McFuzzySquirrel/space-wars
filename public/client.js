@@ -387,6 +387,7 @@ function connectPlayer() {
     }
     if (data.type === 'requested') message.textContent = 'Seat requested; waiting for Host approval.';
     if (data.type === 'rejected') message.textContent = data.message || 'The Host rejected your request. You may request again.';
+    if (data.type === 'host-stopping') message.textContent = data.message;
     if (data.type === 'error') message.textContent = data.message;
   });
   socket.addEventListener('close', (event) => {
