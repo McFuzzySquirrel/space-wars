@@ -3,11 +3,25 @@ import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Match, MatchSetupError } from './match.js';
+import { SaveStore, type SavedMatch } from './saves.js';
 
-export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number }) {
+class PersistenceError extends Error {}
+
+function persistence<T>(operation: () => T): T {
+  try {
+    return operation();
+  } catch (error) {
+    throw new PersistenceError('Saved Match storage failed.', { cause: error });
+  }
+}
+
+export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number; saveDir?: string }) {
+  const store = new SaveStore(options.saveDir ?? join(homedir(), '.space-wars', 'saves'));
   const files = await Promise.all(['index.html', 'client.js', 'style.css'].map((name) =>
     readFile(new URL(`../public/${name}`, import.meta.url))));
   const assets = new Map([
@@ -39,7 +53,7 @@ export async function startHost(options: { port: number; host: string; randomInd
   type Seat = { id: string; name: string; code: string; client?: WebSocket };
   type Pending = { id: string; name: string; client: WebSocket };
   const id = () => randomBytes(16).toString('hex');
-  const hostSeat: Seat = { id: id(), name: 'Host', code: id() };
+  let hostSeat: Seat = { id: id(), name: 'Host', code: id() };
   const seats: Seat[] = [hostSeat];
   const pending: Pending[] = [];
   const controls = new Set<WebSocket>();
@@ -47,6 +61,8 @@ export async function startHost(options: { port: number; host: string; randomInd
   const eliminatedSeats = new Set<string>();
   let phase: 'lobby' | 'match' = 'lobby';
   let match: Match | undefined;
+  let saved: SavedMatch | undefined;
+  let storageFailed = false;
   const send = (client: WebSocket, value: object) => {
     if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
   };
@@ -57,6 +73,36 @@ export async function startHost(options: { port: number; host: string; randomInd
     issuedCodes.add(value);
     return value;
   };
+  const savedRoster = () => seats.map((seat) => ({
+    id: seat.id, name: seat.name, code: seat.code, host: seat === hostSeat,
+    forfeited: saved?.roster.find((entry) => entry.id === seat.id)?.forfeited ?? false,
+  }));
+  const saveList = (client: WebSocket) => {
+    send(client, { type: 'saves', saves: persistence(() => store.list()).map(({ id, label, roster, lastSaved, lastCompletedTurn }) => ({
+      id, label, roster: roster.map((seat) => seat.name), lastSaved, lastCompletedTurn,
+    })) });
+  };
+  const checkpoint = (completed: string | null) => {
+    if (!saved || !match) throw new Error('No active saved Match.');
+    const activeMatch = match;
+    const number = saved.checkpointNumber + (completed === null ? 0 : 1);
+    const completedPlayer = match.players.find((player) => player.id === completed);
+    const updated = {
+      ...saved, checkpoint: persistence(() => activeMatch.save()), roster: savedRoster(), lastSaved: new Date().toISOString(),
+      checkpointNumber: number,
+      lastCompletedTurn: completed === null ? saved.lastCompletedTurn :
+        `${seats.find((seat) => seat.id === completed)?.name ?? completed} — ${completedPlayer?.forfeited ? 'Seat slot' : 'Turn'} ${number}`,
+    };
+    persistence(() => store.write(updated));
+    saved = updated;
+    for (const control of controls) saveList(control);
+  };
+  const saveSeatChanges = () => {
+    if (!saved) return;
+    const updated = { ...saved, roster: savedRoster() };
+    persistence(() => store.write(updated));
+    saved = updated;
+  };
   const disconnectEliminatedSeats = () => {
     if (!match) return;
     for (const seat of seats) {
@@ -64,11 +110,11 @@ export async function startHost(options: { port: number; host: string; randomInd
         eliminatedSeats.add(seat.id);
         seat.client?.close(4002, 'Seat forfeited.');
         seat.client = undefined;
-        seat.code = code();
       }
     }
   };
   const publish = () => {
+    if (storageFailed) return;
     disconnectEliminatedSeats();
     const roster = seats.map((seat) => ({ id: seat.id, name: seat.name, host: seat === hostSeat, connected: seat.client?.readyState === WebSocket.OPEN }));
     const paused = (match?.stage === 'selection' && match.order.some((id) =>
@@ -110,12 +156,71 @@ export async function startHost(options: { port: number; host: string; randomInd
         return;
       }
       const action = message as Record<string, unknown>;
+      if (storageFailed) {
+        send(client, { type: 'error', message: 'Saving failed. Restart the host and load the last recoverable Match.' });
+        return;
+      }
+      try {
       if (action.type === 'host' && action.token === controlToken &&
           ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '') &&
           !seats.some((seat) => seat.client === client)) {
         const pendingIndex = pending.findIndex((entry) => entry.client === client);
         if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
         controls.add(client);
+        send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code });
+        saveList(client);
+        publish();
+      } else if (action.type === 'list-saves' && controls.has(client)) {
+        saveList(client);
+      } else if (action.type === 'rename-save' && controls.has(client)) {
+        if (typeof action.id !== 'string' || typeof action.name !== 'string' || !action.name.trim()) {
+          send(client, { type: 'error', message: 'Choose a saved Match and a nonempty name.' });
+          return;
+        }
+        const entry = persistence(() => store.list()).find((item) => item.id === action.id);
+        if (!entry) {
+          send(client, { type: 'error', message: 'Saved Match not found.' });
+          return;
+        }
+        entry.label = action.name.trim();
+        persistence(() => store.write(entry));
+        if (saved?.id === entry.id) saved.label = entry.label;
+        saveList(client);
+      } else if (action.type === 'load-save' && controls.has(client)) {
+        if (phase !== 'lobby' || typeof action.id !== 'string') {
+          send(client, { type: 'error', message: 'Select a saved Match from the Lobby.' });
+          return;
+        }
+        const entry = persistence(() => store.list()).find((item) => item.id === action.id);
+        if (!entry) {
+          send(client, { type: 'error', message: 'Saved Match not found.' });
+          return;
+        }
+        const restored = persistence(() => Match.restore(entry.checkpoint, options.randomIndex));
+        if (restored.players.length !== entry.roster.length ||
+            entry.roster.some((seat) => !restored.players.some((player) => player.id === seat.id))) {
+          throw new PersistenceError('Saved Match roster does not match its checkpoint.');
+        }
+        for (const seat of seats) seat.client?.close(4001, 'Loading saved Match.');
+        seats.splice(0, seats.length, ...entry.roster.map(({ id, name, code }) => ({ id, name, code })));
+        const loadedHost = seats.find((seat) => entry.roster.some((rosterSeat) => rosterSeat.id === seat.id && rosterSeat.host));
+        if (!loadedHost) throw new Error('Saved Match has no Host Seat.');
+        hostSeat = loadedHost;
+        for (const seat of seats) issuedCodes.add(seat.code);
+        eliminatedSeats.clear();
+        for (const seat of entry.roster.filter((seat) => seat.forfeited)) eliminatedSeats.add(seat.id);
+        pending.splice(0).forEach((entry) => send(entry.client, { type: 'rejected', message: 'A saved Match was loaded.' }));
+        saved = entry;
+        match = restored;
+        match.onCheckpoint = checkpoint;
+        phase = 'match';
+        for (const seat of entry.roster.filter((seat) => seat.forfeited)) {
+          if (!restored.players.find((player) => player.id === seat.id)?.forfeited) {
+            const error = restored.forfeit(seat.id, () => false);
+            if (error) throw new PersistenceError(`Could not restore forfeited Seat: ${error}`);
+          }
+        }
+        restored.resumeEliminatedSlot();
         send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code });
         publish();
       } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
@@ -216,6 +321,15 @@ export async function startHost(options: { port: number; host: string; randomInd
           return;
         }
         phase = 'match';
+        const timestamp = new Date().toISOString();
+        const startedMatch = match;
+        const initialSave: SavedMatch = { version: 1, id: id(), label: `${new Date(timestamp).toLocaleString()} — ${seats.map((seat) => seat.name).join(', ')}`,
+          roster: [], lastSaved: timestamp, lastCompletedTurn: null, checkpointNumber: 0, checkpoint: persistence(() => startedMatch.save()) };
+        initialSave.roster = savedRoster();
+        persistence(() => store.write(initialSave));
+        saved = initialSave;
+        for (const control of controls) saveList(control);
+        match.onCheckpoint = checkpoint;
         for (const entry of pending.splice(0)) send(entry.client, { type: 'rejected', message: 'The roster is locked.' });
         publish();
       } else if (action.type === 'choose-planet') {
@@ -230,7 +344,10 @@ export async function startHost(options: { port: number; host: string; randomInd
         }
         const error = match.choose(seat.id, action.planet);
         if (error) send(client, { type: 'error', message: error });
-        else publish();
+        else {
+          if (match.stage === 'selection') checkpoint(null);
+          publish();
+        }
       } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'choose-survey', 'play-power', 'attack', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
         const seat = seats.find((entry) => entry.client === client);
         if (!match || !seat) {
@@ -259,10 +376,27 @@ export async function startHost(options: { port: number; host: string; randomInd
           send(client, { type: 'error', message: 'Only a Player or the Host can forfeit a Seat.' });
           return;
         }
+        if (match.stage === 'finished' || match.players.find((player) => player.id === seat.id)?.forfeited) {
+          send(client, { type: 'error', message: 'That Seat cannot forfeit now.' });
+          return;
+        }
+        if (saved) {
+          const updated = { ...saved, roster: savedRoster().map((entry) => entry.id === seat.id ? { ...entry, forfeited: true } : entry) };
+          persistence(() => store.write(updated));
+          saved = updated;
+        }
         const error = match.forfeit(seat.id, (id) =>
           seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
-        if (error) send(client, { type: 'error', message: error });
-        else publish();
+        if (error) {
+          if (saved) {
+            const updated = { ...saved, roster: saved.roster.map((entry) => entry.id === seat.id ? { ...entry, forfeited: false } : entry) };
+            persistence(() => store.write(updated));
+            saved = updated;
+          }
+          send(client, { type: 'error', message: error });
+        } else {
+          publish();
+        }
       } else if (action.type === 'reset' && controls.has(client)) {
         const seat = seats.find((entry) => entry.id === action.id);
         if (!seat || match?.players.some((player) => player.id === seat.id && player.forfeited)) {
@@ -271,6 +405,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         }
         const oldCode = seat.code;
         seat.code = code();
+        saveSeatChanges();
         if (seat.client) send(seat.client, {
           type: 'code-reset',
           code: oldCode,
@@ -279,6 +414,14 @@ export async function startHost(options: { port: number; host: string; randomInd
         send(client, { type: 'reset', id: seat.id, name: seat.name, code: seat.code });
       } else {
         send(client, { type: 'error', message: 'Action is not authorized or not recognized.' });
+      }
+      } catch (error) {
+        if (!(error instanceof PersistenceError)) throw error;
+        console.error('Match persistence failed:', error);
+        storageFailed = true;
+        for (const connection of sockets.clients) {
+          send(connection, { type: 'error', message: 'Saving failed. Restart the host and load the last recoverable Match.' });
+        }
       }
     });
     client.on('close', () => {
@@ -319,7 +462,7 @@ export async function startHost(options: { port: number; host: string; randomInd
     close: async () => {
       for (const client of sockets.clients) {
         if (client.readyState === WebSocket.OPEN) {
-          send(client, { type: 'host-stopping', message: 'The host is stopping. The Match is paused; recovery is not yet available.' });
+          send(client, { type: 'host-stopping', message: 'The host is stopping. The Match is paused.' });
           client.close(1001, 'Host stopping.');
         } else {
           client.terminate();

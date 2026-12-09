@@ -1,4 +1,7 @@
 import { once } from 'node:events';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
@@ -32,6 +35,7 @@ type Message = {
   target?: string;
   targetLocation?: number;
   seats?: { id: string; name: string }[];
+  saves?: { id: string; lastCompletedTurn: string | null }[];
   weaponLocation?: number;
   targetDefense?: number | 'shield';
   offer?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
@@ -41,6 +45,7 @@ type Message = {
     order: string[];
     choosing: string | null;
     currentTurn: string | null;
+    turnStarted: boolean;
     mainActionTaken: boolean;
     powerPlayed: boolean;
     surveyCandidates?: string[];
@@ -83,11 +88,13 @@ async function setupMatch(
   randomIndex: (upper: number) => number,
   planetChoices: string[] = ['Endor', 'Hermes', 'Arak', 'Gem'],
 ) {
-  const host = await startHost({ port: 0, host: '127.0.0.1', randomIndex });
+  const saveDir = mkdtempSync(join(tmpdir(), 'space-wars-test-'));
+  let host = await startHost({ port: 0, host: '127.0.0.1', randomIndex, saveDir });
   const sockets: WebSocket[] = [];
   after(async () => {
     sockets.forEach((socket) => socket.terminate());
     await host.close();
+    rmSync(saveDir, { recursive: true, force: true });
   });
 
   async function connect() {
@@ -123,6 +130,7 @@ async function setupMatch(
   const control = await connect();
   control.send({ type: 'host', token: host.controlToken });
   const hostWelcome = await control.next('host');
+  const credentials = [{ name: 'Host', code: hostWelcome.code }];
   const players = [await connect()];
   players[0].send({ type: 'reclaim', name: 'Host', code: hostWelcome.code });
   await players[0].next('identity');
@@ -133,7 +141,8 @@ async function setupMatch(
     player.send({ type: 'request', name: names[index] });
     const request = await player.next('requested');
     control.send({ type: 'approve', id: request.id });
-    await player.next('identity');
+    const identity = await player.next('identity');
+    credentials.push({ name: names[index], code: identity.code });
   }
   control.send({ type: 'start' });
   const selection = await players[0].next('state', (state) => state.match?.stage === 'selection');
@@ -153,7 +162,24 @@ async function setupMatch(
     }
   }
   const firstTurn = await players[0].next('state', (state) => state.match?.stage === 'ready');
-  return { host, control, players, order, firstTurn };
+  const restart = async () => {
+    await host.close();
+    host = await startHost({ port: 0, host: '127.0.0.1', randomIndex, saveDir });
+    const admin = await connect();
+    admin.send({ type: 'host', token: host.controlToken });
+    await admin.next('host');
+    const list = await admin.next('saves');
+    assert.ok(list.saves?.length === 1);
+    admin.send({ type: 'load-save', id: list.saves[0].id });
+    await admin.next('state', (state) => state.match?.stage === 'ready');
+    const restored = await Promise.all(credentials.map(async (identity) => {
+      const player = await connect();
+      player.send({ type: 'reclaim', name: identity.name, code: identity.code });
+      return player;
+    }));
+    return { admin, restored, saves: list.saves };
+  };
+  return { host, control, players, order, firstTurn, restart, saveDir };
 }
 
 async function arakStrikeResult(roll: number) {
@@ -198,9 +224,11 @@ async function arakStrikeResult(roll: number) {
 }
 
 test('Surface damage respects Defense, Shield duration, and Main-action validation', { timeout: 5000 }, async () => {
+  const saveDir = mkdtempSync(join(tmpdir(), 'space-wars-test-'));
   const host = await startHost({
     port: 0,
     host: '127.0.0.1',
+    saveDir,
     randomIndex: scriptedShuffle(
       ['Overcharge', 'Shield', 'Metal', 'Energy', 'Energy', 'Metal', 'Energy'],
       [10, 10, 10, 10, 10, 10, 10],
@@ -210,6 +238,7 @@ test('Surface damage respects Defense, Shield duration, and Main-action validati
   after(async () => {
     clients.forEach((client) => client.terminate());
     await host.close();
+    rmSync(saveDir, { recursive: true, force: true });
   });
 
   async function connect() {
@@ -373,11 +402,21 @@ test('Attack Missile waits for the next attacker Turn and applies Breach at reso
 });
 
 test('launched strikes resolve at an eliminated attacker seat slot', { timeout: 5000 }, async () => {
-  const { control, players, order, firstTurn } = await setupMatch(3, scriptedShuffle(
+  const shuffled = scriptedShuffle(
     ['Energy', 'Energy', 'Energy', 'Energy', 'Crystal', 'Metal', 'Crystal', 'Crystal', 'Metal', 'Energy'],
     [10, 10, 10, 10, 10, 10, 10, 10, 10, 10],
     [2, 1],
-  ));
+  );
+  let faultPath = '';
+  let failOnStrike = false;
+  const { control, players, order, firstTurn, restart, saveDir } = await setupMatch(3, (upper) => {
+    if (upper === 100 && failOnStrike) {
+      failOnStrike = false;
+      chmodSync(faultPath, 0o500);
+    }
+    return shuffled(upper);
+  }, ['Arak', 'Endor', 'Hermes']);
+  faultPath = saveDir;
   const attacker = players[0];
   const defender = players[1];
   const third = players[2];
@@ -420,12 +459,32 @@ test('launched strikes resolve at an eliminated attacker seat slot', { timeout: 
   await third.next('state', (state) => state.match?.currentTurn === thirdId && !state.match.mainActionTaken);
   third.send({ type: 'draw' });
   await third.next('state', (state) => state.match?.currentTurn === thirdId && state.match.mainActionTaken);
+  const injectFailure = process.platform !== 'win32' && process.getuid?.() !== 0;
+  failOnStrike = injectFailure;
   third.send({ type: 'end-turn' });
-  const attackerSlot = await defender.next('state', (state) =>
-    state.match?.currentTurn === defenderId && !state.match.mainActionTaken &&
+  if (injectFailure) {
+    try {
+      await third.next('error');
+    } finally {
+      chmodSync(saveDir, 0o700);
+    }
+  } else {
+    const attackerSlot = await defender.next('state', (state) =>
+      state.match?.currentTurn === defenderId && !state.match.mainActionTaken &&
+      state.match.players.find((player) => player.id === defenderId)?.life === 1);
+    assert.equal(attackerSlot.match?.stage, 'ready');
+    assert.equal(attackerSlot.match?.players.find((player) => player.id === attackerId)?.forfeited, true);
+  }
+  const recovered = await restart();
+  assert.equal(recovered.saves[0].lastCompletedTurn, injectFailure ? 'Bob — Turn 6' : 'Host — Seat slot 7');
+  if (injectFailure) {
+    const afterSlot = await recovered.admin.next('saves', (state) => state.saves?.[0].lastCompletedTurn === 'Host — Seat slot 7');
+    assert.equal(afterSlot.saves?.[0].lastCompletedTurn, 'Host — Seat slot 7');
+  }
+  const recoveredSlot = await recovered.restored[1].next('state', (state) =>
+    state.match?.currentTurn === defenderId &&
     state.match.players.find((player) => player.id === defenderId)?.life === 1);
-  assert.equal(attackerSlot.match?.stage, 'ready');
-  assert.equal(attackerSlot.match?.players.find((player) => player.id === attackerId)?.forfeited, true);
+  assert.equal(recoveredSlot.match?.players.find((player) => player.id === attackerId)?.forfeited, true);
 });
 
 test('Deflector Array redirects a Planet attack to an adjacent living Player', { timeout: 5000 }, async () => {
@@ -625,8 +684,8 @@ test('Endor starts with five Build locations and pays printed Structure costs', 
   assert.equal(built.type, 'state');
 });
 
-test('a discounted Structure carries its Resource escrow through trade and printed-cost Salvage', { timeout: 5000 }, async () => {
-  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+test('a discounted Structure carries its Resource escrow through trade, restart, and printed-cost Salvage', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn, restart } = await setupMatch(2, scriptedShuffle(
     ['Metal', 'Energy', 'Crystal', 'Metal', 'Crystal', 'Energy', 'Energy', 'Crystal'],
     [10, 10, 10, 10, 1, 1, 1, 5, 10, 10],
   ), ['Gem', 'Endor']);
@@ -664,12 +723,16 @@ test('a discounted Structure carries its Resource escrow through trade and print
     state.match?.players.find((player) => player.id === endorId)?.buildLocations[0] === 'Deflector Array');
   assert.equal(transferred.match?.hand?.credits, endorTurn.match?.hand?.credits);
   gem.send({ type: 'end-turn' });
-  const endorSalvageTurn = await endor.next('state', (state) =>
+  await endor.next('state', (state) =>
     state.match?.currentTurn === endorId && !state.match.mainActionTaken);
+  const recovered = await restart();
+  const recoveredEndor = recovered.restored[1];
+  const endorSalvageTurn = await recoveredEndor.next('state', (state) =>
+    state.match?.currentTurn === endorId && state.match.turnStarted && !!state.match.hand && !state.match.mainActionTaken);
   const creditsBeforeSalvage = endorSalvageTurn.match?.hand?.credits ?? 0;
   const resourcesBeforeSalvage = endorSalvageTurn.match?.hand?.resources.length ?? 0;
-  endor.send({ type: 'salvage', location: 0, resources: ['Crystal'] });
-  const salvaged = await endor.next('state', (state) =>
+  recoveredEndor.send({ type: 'salvage', location: 0, resources: ['Crystal'] });
+  const salvaged = await recoveredEndor.next('state', (state) =>
     state.match?.currentTurn === endorId && state.match.mainActionTaken &&
     state.match.players.find((player) => player.id === endorId)?.buildLocations[0] === null);
   assert.equal(salvaged.match?.hand?.credits, creditsBeforeSalvage + 5);

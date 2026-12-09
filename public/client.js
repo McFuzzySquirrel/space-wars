@@ -8,6 +8,7 @@ let playerSocket;
 let controlSocket;
 let state;
 let requests = [];
+let savedMatches = [];
 let isHost = false;
 let credentials;
 let hostSeatId;
@@ -117,6 +118,18 @@ function render() {
     item.append(button('Approve', () => send(controlSocket, { type: 'approve', id: request.id }), !request.eligible || state.seats.length >= 4));
     item.append(button('Reject', () => send(controlSocket, { type: 'reject', id: request.id })));
     requestList.append(item);
+  }
+  const saves = $('#saved-matches');
+  saves.replaceChildren();
+  for (const saved of savedMatches) {
+    const item = document.createElement('li');
+    item.append(document.createTextNode(`${saved.label} · ${saved.roster.join(', ')} · Saved ${new Date(saved.lastSaved).toLocaleString()} · Last completed Turn: ${saved.lastCompletedTurn || 'None'} `));
+    item.append(button('Load', () => send(controlSocket, { type: 'load-save', id: saved.id }), state.phase !== 'lobby'));
+    item.append(button('Rename', () => {
+      const name = prompt('Saved Match name:', saved.label);
+      if (name?.trim()) send(controlSocket, { type: 'rename-save', id: saved.id, name });
+    }));
+    saves.append(item);
   }
   renderMatch();
 }
@@ -391,6 +404,7 @@ function connectPlayer() {
     if (data.type === 'error') message.textContent = data.message;
   });
   socket.addEventListener('close', (event) => {
+    if (playerSocket !== socket) return;
     if (event.code === 4001) {
       status.textContent = 'This Seat was reclaimed on another connection.';
       $('#identity').textContent = 'Your Player connection was replaced.';
@@ -418,6 +432,7 @@ function connectControl() {
   socket.addEventListener('message', (event) => {
     const data = JSON.parse(event.data);
     if (data.type === 'host') {
+      const switchedMatch = hostIdentityLoaded && hostSeatId !== data.seat.id;
       isHost = true;
       hostSeatId = data.seat.id;
       $('#host-name').value = data.seat.name;
@@ -427,11 +442,15 @@ function connectControl() {
         hostIdentityLoaded = true;
         saveIdentity({ name: data.seat.name, code: data.code });
         if (playerSocket?.readyState === WebSocket.OPEN) send(playerSocket, { type: 'reclaim', ...credentials });
+      } else if (switchedMatch) {
+        saveIdentity({ name: data.seat.name, code: data.code });
+        connectPlayer();
       }
       render();
     }
     if (data.type === 'state' && playerSocket?.readyState !== WebSocket.OPEN) { state = data; render(); }
     if (data.type === 'requests') { requests = data.requests; render(); }
+    if (data.type === 'saves') { savedMatches = data.saves; render(); }
     if (data.type === 'renamed') {
       $('#host-name').value = data.name;
       saveIdentity({ name: data.name, code: data.code });

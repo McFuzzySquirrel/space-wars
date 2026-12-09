@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { deserialize, serialize } from 'node:v8';
 
 export type Planet = 'Hermes' | 'Endor' | 'Arak' | 'Gem';
 export const planets: Planet[] = ['Hermes', 'Endor', 'Arak', 'Gem'];
@@ -44,6 +45,11 @@ export class Deck<T> {
 
   discard(cards: T[]): void { this.discardPile.push(...cards); }
   returnToTop(cards: T[]): void { this.drawPile.push(...[...cards].reverse()); }
+  state() { return { drawPile: this.drawPile, discardPile: this.discardPile }; }
+  restore(state: { drawPile: T[]; discardPile: T[] }): void {
+    this.drawPile = state.drawPile;
+    this.discardPile = state.discardPile;
+  }
 }
 
 type Installed = { name: string; resources: ResourcePower[]; creditCost: number };
@@ -139,6 +145,49 @@ export class Match {
   private readonly turnsTaken = new Map<string, number>();
   private strikes: Strike[] = [];
   private nextStrikeOrder = 0;
+  onCheckpoint?: (completedSeat: string | null) => void;
+
+  save(): string {
+    return serialize({
+      order: this.order, players: this.players, resourceDeck: this.resourceDeck.state(),
+      creditDeck: this.creditDeck.state(), supply: this.supply, stage: this.stage,
+      winner: this.winner, currentTurn: this.currentTurn, turnStarted: this.turnStarted,
+      mainActionTaken: this.mainActionTaken, trades: this.trades, surveyCandidates: this.surveyCandidates,
+      powerPlayed: this.powerPlayed, turnsTaken: this.turnsTaken, strikes: this.strikes,
+      nextStrikeOrder: this.nextStrikeOrder,
+    }).toString('base64');
+  }
+
+  static restore(data: string, randomIndex: (upper: number) => number = randomInt): Match {
+    const state = deserialize(Buffer.from(data, 'base64')) as {
+      order: string[]; players: Player[]; resourceDeck: ReturnType<Deck<ResourcePower>['state']>;
+      creditDeck: ReturnType<Deck<Credit>['state']>; supply: Match['supply']; stage: Match['stage'];
+      winner: string | null; currentTurn: string | null; turnStarted: boolean; mainActionTaken: boolean;
+      trades: Trade[]; surveyCandidates: ResourcePower[]; powerPlayed: boolean;
+      turnsTaken: Map<string, number>; strikes: Strike[]; nextStrikeOrder: number;
+    };
+    if (!Array.isArray(state.order) || !Array.isArray(state.players) || !(state.turnsTaken instanceof Map)) {
+      throw new Error('Invalid saved Match.');
+    }
+    const match = new Match(state.players.map((player) => player.id), randomIndex);
+    match.order.splice(0, match.order.length, ...state.order);
+    match.players.splice(0, match.players.length, ...state.players);
+    match.resourceDeck.restore(state.resourceDeck);
+    match.creditDeck.restore(state.creditDeck);
+    match.supply.splice(0, match.supply.length, ...state.supply);
+    match.stage = state.stage;
+    match.winner = state.winner;
+    match.currentTurn = state.currentTurn;
+    match.turnStarted = state.turnStarted;
+    match.mainActionTaken = state.mainActionTaken;
+    match.trades = state.trades;
+    match.surveyCandidates = state.surveyCandidates;
+    match.powerPlayed = state.powerPlayed;
+    for (const [id, count] of state.turnsTaken) match.turnsTaken.set(id, count);
+    match.strikes = state.strikes;
+    match.nextStrikeOrder = state.nextStrikeOrder;
+    return match;
+  }
 
   constructor(ids: string[], randomIndex: (upper: number) => number = randomInt) {
     this.randomIndex = randomIndex;
@@ -195,6 +244,7 @@ export class Match {
     }
     this.stage = 'ready';
     this.currentTurn = this.order[0];
+    this.onCheckpoint?.(null);
     if (startImmediately) this.startTurn();
   }
 
@@ -206,6 +256,7 @@ export class Match {
     this.resolveDueStrikes(player.id);
     if (this.stage !== 'ready' || player.forfeited) {
       this.turnStarted = false;
+      if (this.stage !== 'ready') this.onCheckpoint?.(player.id);
       return;
     }
     player.shielded = false;
@@ -235,6 +286,16 @@ export class Match {
       this.startTurn();
       if (this.stage === 'ready' && !this.turnStarted) this.advanceAfter(id, connected);
     }
+  }
+
+  resumeEliminatedSlot(): void {
+    if (this.stage !== 'ready' || this.turnStarted || !this.currentTurn) return;
+    const id = this.currentTurn;
+    if (!this.players.find((player) => player.id === id)?.forfeited) return;
+    this.turnsTaken.set(id, (this.turnsTaken.get(id) ?? 0) + 1);
+    this.resolveDueStrikes(id);
+    if (this.stage !== 'ready') this.onCheckpoint?.(id);
+    else this.advanceAfter(id, () => false);
   }
 
   private finishTurnStart(player: Player): void {
@@ -358,6 +419,7 @@ export class Match {
     else {
       this.resolveStrike(strike);
       this.finishIfDecided();
+      if (this.currentTurn === null) this.onCheckpoint?.(id);
       if (attacker.forfeited && this.stage === 'ready') this.advanceAfter(id, connected);
     }
     return null;
@@ -465,6 +527,7 @@ export class Match {
 
   private advanceAfter(id: string, connected: (id: string) => boolean): void {
     let index = this.order.indexOf(id);
+    let completed = id;
     for (let visited = 0; visited < this.order.length && this.stage === 'ready'; visited++) {
       index = (index + 1) % this.order.length;
       const nextId = this.order[index];
@@ -475,14 +538,18 @@ export class Match {
       this.mainActionTaken = false;
       this.powerPlayed = false;
       this.surveyCandidates = [];
+      this.onCheckpoint?.(completed);
       if (next.forfeited) {
         this.turnsTaken.set(nextId, (this.turnsTaken.get(nextId) ?? 0) + 1);
         this.resolveDueStrikes(nextId);
+        completed = nextId;
+        if (this.currentTurn === null) this.onCheckpoint?.(completed);
         continue;
       }
       if (!connected(nextId)) return;
       this.startTurn();
       if (this.turnStarted) return;
+      completed = nextId;
     }
     this.finishIfDecided();
   }

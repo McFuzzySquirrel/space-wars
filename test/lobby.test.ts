@@ -1,5 +1,8 @@
 import { once } from 'node:events';
 import { randomInt } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
@@ -45,11 +48,13 @@ type Message = {
 };
 
 async function setup(randomIndex?: (upper: number) => number) {
-  const host = await startHost({ port: 0, host: '127.0.0.1', randomIndex });
+  const saveDir = mkdtempSync(join(tmpdir(), 'space-wars-test-'));
+  const host = await startHost({ port: 0, host: '127.0.0.1', randomIndex, saveDir });
   const clients: WebSocket[] = [];
   after(async () => {
     clients.forEach((client) => client.terminate());
     await host.close();
+    rmSync(saveDir, { recursive: true, force: true });
   });
 
   async function connect() {
