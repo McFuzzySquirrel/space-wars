@@ -7,11 +7,28 @@ install dependencies, then start the host with:
 npm start
 ```
 
-Open the localhost URL printed in the terminal on the host computer. Share one
-of the printed LAN URLs or QR codes with another device on the same network;
-the Lobby also displays them. If several addresses are listed, use the one
-reachable from the other device. Both browsers show the number of connected
-browsers as reported by the host. Connections are not yet Seats.
+Open the **host-only** localhost link printed in the terminal on the host
+computer. Keep that link private: it grants access to the separate Host
+controls. The Host is automatically assigned a Seat and can change the
+default name `Host` in the Lobby.
+Share a LAN URL or QR code (not the host-only link) with other devices on the
+same network. If several addresses are listed, use one reachable from the
+other device.
+
+Players request Seats by name; the Host approves or rejects each request.
+Names are trimmed and must be unique without regard to case. A rejected
+Player can request again. Each approved Player should keep their private
+reconnect code. The browser also saves it locally for reconnecting; anyone
+with the name and code can reclaim that Seat, replacing its prior connection.
+Disconnected Lobby Players keep their Seats until the Host removes them.
+
+The Host can start with two to four connected Players. Starting locks the
+roster; gameplay setup is not yet available. A disconnected Match Player keeps
+their Seat. If a code is lost, the Host should verify the Player's identity
+outside the game, reset the code in Host controls, and share the new code
+privately. The old code stops working immediately. Host controls use their own
+connection and remain available if the Host's Player connection disconnects.
+This Lobby and its codes exist only while the host process is running.
 
 After dependencies are installed, hosting and joining do not use the internet.
 If another device cannot connect, check that both devices are on the same LAN,

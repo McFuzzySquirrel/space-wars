@@ -13,3 +13,14 @@ section { margin-top: 1.25rem; padding: 1.25rem; border: 1px solid #334661; bord
 .address { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; min-width: 0; }
 .address a { color: #a4eaff; overflow-wrap: anywhere; }
 .address img { background: white; max-width: 100%; }
+[hidden] { display: none !important; }
+form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin: 1rem 0; }
+label { width: 100%; color: #b7c8df; }
+input, button { font: inherit; border-radius: 6px; padding: .55rem .7rem; }
+input { background: #101829; color: #eef4ff; border: 1px solid #71839b; min-width: 0; max-width: 100%; }
+button { background: #78dded; color: #101829; border: 0; cursor: pointer; font-weight: 700; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+ul { padding-left: 1.3rem; }
+li { margin: .75rem 0; overflow-wrap: anywhere; }
+li button { margin: .25rem .25rem 0 0; }
+.private-code { overflow-wrap: anywhere; color: #fff1a8; }

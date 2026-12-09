@@ -16,6 +16,7 @@ test('connected browsers receive the same authoritative Lobby connectivity', { t
     let waiting: ((message: unknown) => void) | undefined;
     client.on('message', (message) => {
       const value: unknown = JSON.parse(message.toString());
+      if (typeof value !== 'object' || value === null || !('type' in value) || value.type !== 'lobby') return;
       if (waiting) {
         const resolve = waiting;
         waiting = undefined;
