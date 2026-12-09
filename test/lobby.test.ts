@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { randomInt } from 'node:crypto';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
@@ -16,20 +17,35 @@ type Message = {
   seats?: { id: string; name: string; connected: boolean }[];
   phase?: string;
   planet?: string;
+  index?: number;
+  structure?: string;
+  location?: number;
+  resources?: number[];
+  credits?: number[];
+  to?: string;
+  offer?: { resources: string[]; credits: number[]; structure?: { location: number; destination: number } };
+  request?: { resources: string[]; credits: number[]; structure?: { location: number; destination: number } };
+  tradeId?: string;
   match?: {
     stage: string;
     order: string[];
     choosing: string | null;
+    currentTurn: string | null;
+    turnStarted: boolean;
+    mainActionTaken: boolean;
+    surveyCandidates?: string[];
+    powerPlayed?: boolean;
+    trades?: { id: string; from: string; to: string }[];
     paused: boolean;
     winner: string | null;
-    players: { id: string; planet: string | null; life: number | null; locations: number }[];
+    players: { id: string; planet: string | null; life: number | null; locations: number; buildLocations: (string | null)[] }[];
     hand?: { resources: string[]; credits: number[] };
     supply: { name: string; available: number }[];
   };
 };
 
-async function setup() {
-  const host = await startHost({ port: 0, host: '127.0.0.1' });
+async function setup(randomIndex?: (upper: number) => number) {
+  const host = await startHost({ port: 0, host: '127.0.0.1', randomIndex });
   const clients: WebSocket[] = [];
   after(async () => {
     clients.forEach((client) => client.terminate());
@@ -49,6 +65,7 @@ async function setup() {
     return {
       socket,
       send: (message: Message) => socket.send(JSON.stringify(message)),
+      clearStates: () => { for (let i = queue.length - 1; i >= 0; i--) if (queue[i].type === 'state') queue.splice(i, 1); },
       async next(type: string, predicate: (message: Message) => boolean = () => true): Promise<Message> {
         while (true) {
           const index = queue.findIndex((message) => message.type === type && predicate(message));
@@ -60,6 +77,207 @@ async function setup() {
   }
   return { host, connect };
 }
+
+function scriptedShuffle(resourceDraws: string[], creditDraws: number[]): (upper: number) => number {
+  const resources = [
+    ...Array(20).fill('Metal'), ...Array(20).fill('Energy'), ...Array(20).fill('Crystal'),
+    ...Array(4).fill('Supply Cache'), ...Array(4).fill('Overcharge'),
+    ...Array(4).fill('Breach'), ...Array(4).fill('Shield'),
+  ];
+  const credits = [...Array(12).fill(1), ...Array(12).fill(5), ...Array(12).fill(10)];
+  function script<T>(deck: T[], draws: T[]): number[] {
+    const choices: number[] = [];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const desired = draws[deck.length - 1 - i];
+      const index = desired === undefined ? i : deck.indexOf(desired);
+      assert.ok(index >= 0 && index <= i);
+      choices.push(index);
+      [deck[i], deck[index]] = [deck[index], deck[i]];
+    }
+    return choices;
+  }
+  const choices = [1, ...script(resources, resourceDraws), ...script(credits, creditDraws)];
+  return (upper) => choices.shift() ?? upper - 1;
+}
+
+for (const [structure, resources] of [
+  ['Credit Foundry', ['Crystal', 'Energy']],
+  ['Mine', ['Metal', 'Energy']],
+] as const) {
+  test(`two ${structure} copies stack their Turn-start draws`, { timeout: 5000 }, async () => {
+    const draws = [resources[0], 'Metal', resources[1], 'Metal', resources[0], 'Metal', resources[1]];
+    const { host, connect } = await setup(scriptedShuffle(draws, [10, 1, 10, 1, 10, 1, 10, 10, 10, 10, 10]));
+    const control = await connect();
+    control.send({ type: 'host', token: host.controlToken });
+    const welcome = await control.next('host');
+    assert.ok(welcome.seat);
+    const first = await connect();
+    first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+    await first.next('identity');
+    const second = await connect();
+    second.send({ type: 'request', name: 'Alice' });
+    const request = await second.next('requested');
+    control.send({ type: 'approve', id: request.id });
+    await second.next('identity');
+    control.send({ type: 'start' });
+    const started = await first.next('state', (state) => state.match?.stage === 'selection');
+    assert.equal(started.match?.order[0], welcome.seat.id);
+    first.send({ type: 'choose-planet', planet: 'Endor' });
+    await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
+    second.send({ type: 'choose-planet', planet: 'Hermes' });
+    let turn = await first.next('state', (state) => state.match?.stage === 'ready');
+    for (let site = 0; site < 2; site++) {
+      const hand = turn.match?.hand;
+      assert.ok(hand);
+      const payment = resources.map((card) => hand.resources.indexOf(card));
+      if (site === 0) {
+        first.send({ type: 'build', structure, location: site, resources: [0, 2], credits: [0, 1] });
+        assert.match((await first.next('error')).message ?? '', /resource/i);
+        first.send({ type: 'build', structure, location: site, resources: payment, credits: [0] });
+        assert.match((await first.next('error')).message ?? '', /credit/i);
+        first.send({ type: 'build', structure, location: site, resources: payment, credits: [0, 0] });
+        assert.match((await first.next('error')).message ?? '', /credit/i);
+      }
+      first.send({ type: 'build', structure, location: site, resources: payment, credits: [0, 1] });
+      const built = await first.next('state', (state) => state.match?.players.find((player) => player.id === welcome.seat?.id)?.buildLocations[site] === structure);
+      first.send({ type: 'end-turn' });
+      await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !state.match?.mainActionTaken);
+      second.send({ type: 'draw' });
+      await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !!state.match?.mainActionTaken);
+      second.send({ type: 'end-turn' });
+      turn = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id &&
+        !!state.match?.turnStarted && !state.match?.mainActionTaken &&
+        state.match?.players.find((player) => player.id === welcome.seat?.id)?.buildLocations[site] === structure);
+      assert.equal(turn.match?.hand?.credits.length,
+        (built.match?.hand?.credits.length ?? 0) + 1 + (structure === 'Credit Foundry' ? site + 1 : 0));
+      assert.equal(turn.match?.hand?.resources.length,
+        (built.match?.hand?.resources.length ?? 0) + 1 + (structure === 'Mine' ? site + 1 : 0));
+    }
+  });
+}
+
+test('duplicate Survey Arrays add a candidate without exposing the choice to others', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup(scriptedShuffle(
+    ['Crystal', 'Metal', 'Crystal', 'Metal', 'Energy', 'Metal', 'Energy'], [10, 1, 10, 1, 10]));
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const first = await connect();
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  const second = await connect();
+  second.send({ type: 'request', name: 'Alice' });
+  const request = await second.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await second.next('identity');
+  control.send({ type: 'start' });
+  const started = await first.next('state', (state) => state.match?.stage === 'selection');
+  assert.equal(started.match?.order[0], welcome.seat.id);
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  let turn = await first.next('state', (state) => state.match?.stage === 'ready');
+  for (let site = 0; site < 2; site++) {
+    const crystal = turn.match?.hand?.resources.indexOf('Crystal') ?? -1;
+    assert.ok(crystal >= 0);
+    first.send({ type: 'build', structure: 'Survey Array', location: site, resources: [crystal], credits: [0] });
+    await first.next('state', (state) => state.match?.players.find((p) => p.id === welcome.seat?.id)?.buildLocations[site] === 'Survey Array');
+    first.send({ type: 'end-turn' });
+    await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !state.match?.mainActionTaken);
+    second.send({ type: 'draw' });
+    await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !!state.match?.mainActionTaken);
+    second.send({ type: 'end-turn' });
+    const survey = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id &&
+      state.match?.surveyCandidates?.length === site + 2);
+    const publicView = await second.next('state', (state) => state.match?.currentTurn === welcome.seat?.id &&
+      state.match?.players.find((p) => p.id === welcome.seat?.id)?.buildLocations[site] === 'Survey Array');
+    assert.equal(publicView.match?.surveyCandidates, undefined);
+    first.send({ type: 'choose-survey', index: 0 });
+    turn = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id &&
+      state.match?.surveyCandidates?.length === 0 && state.match?.hand?.resources.length === (survey.match?.hand?.resources.length ?? 0) + 1);
+  }
+});
+
+test('Mine draws after Survey Array returns the unchosen card to the deck', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup(scriptedShuffle(
+    ['Crystal', 'Metal', 'Metal', 'Metal', 'Energy', 'Metal', 'Energy', 'Metal', 'Metal', 'Metal', 'Crystal', 'Metal', 'Energy', 'Crystal'],
+    [10, 1, 10, 1, 10, 1, 10, 10, 10]));
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const first = await connect();
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  const second = await connect();
+  second.send({ type: 'request', name: 'Alice' });
+  const request = await second.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await second.next('identity');
+  control.send({ type: 'start' });
+  const started = await first.next('state', (state) => state.match?.stage === 'selection');
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  let turn = await first.next('state', (state) => state.match?.stage === 'ready');
+  for (const [site, design, cost, creditCount] of [
+    [0, 'Survey Array', ['Crystal'], 1], [1, 'Mine', ['Metal', 'Energy'], 2],
+  ] as const) {
+    const hand = turn.match?.hand;
+    assert.ok(hand);
+    first.send({ type: 'build', structure: design, location: site,
+      resources: cost.map((card) => hand.resources.indexOf(card)), credits: Array.from({ length: creditCount }, (_, i) => i) });
+    await first.next('state', (state) => state.match?.players.find((p) => p.id === welcome.seat?.id)?.buildLocations[site] === design);
+    first.send({ type: 'end-turn' });
+    await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !state.match?.mainActionTaken);
+    second.send({ type: 'draw' });
+    await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !!state.match?.mainActionTaken);
+    second.send({ type: 'end-turn' });
+    const survey = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id &&
+      state.match?.surveyCandidates?.length === 2 &&
+      state.match?.players.find((p) => p.id === welcome.seat?.id)?.buildLocations[site] === design);
+    assert.deepEqual(survey.match?.surveyCandidates, site === 0 ? ['Metal', 'Crystal'] : ['Energy', 'Crystal']);
+    first.clearStates();
+    first.send({ type: 'choose-survey', index: 0 });
+    turn = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id && state.match?.surveyCandidates?.length === 0);
+    const added = turn.match?.hand?.resources.slice(survey.match?.hand?.resources.length);
+    assert.deepEqual(added, site === 0 ? ['Metal'] : ['Energy', 'Crystal']);
+  }
+});
+
+test('Supply Cache is played at most once per Turn and immediately draws a card', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup((upper) => upper === 76 ? 60 : upper - 1);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const first = await connect();
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  const second = await connect();
+  second.send({ type: 'request', name: 'Alice' });
+  const request = await second.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await second.next('identity');
+  control.send({ type: 'start' });
+  const started = await first.next('state', (state) => state.match?.stage === 'selection');
+  assert.equal(started.match?.order[0], welcome.seat.id);
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  const ready = await first.next('state', (state) => state.match?.stage === 'ready');
+  const index = ready.match?.hand?.resources.indexOf('Supply Cache') ?? -1;
+  assert.ok(index >= 0);
+  second.send({ type: 'play-power', index: 0 });
+  assert.match((await second.next('error')).message ?? '', /turn/i);
+  first.send({ type: 'play-power', index });
+  const played = await first.next('state', (state) => state.match?.powerPlayed === true);
+  assert.equal(played.match?.hand?.resources.length, ready.match?.hand?.resources.length);
+  assert.equal(played.match?.mainActionTaken, false);
+  first.send({ type: 'play-power', index: 0 });
+  assert.match((await first.next('error')).message ?? '', /power/i);
+});
 
 test('the local host control has a reserved host seat and private code', { timeout: 5000 }, async () => {
   const { host, connect } = await setup();
@@ -283,7 +501,9 @@ test('Players choose distinct Planets in the shared randomized order and see onl
   assert.ok(finished.match?.players.every((entry) => entry.life === 3));
   const firstView = await first.next('state', (state) => state.match?.stage === 'ready');
   const publicView = await control.next('state', (state) => state.match?.stage === 'ready');
-  assert.equal(firstView.match?.hand?.resources.length, 3);
+  assert.equal(firstView.match?.hand?.resources.length, 4);
+  assert.equal(firstView.match?.hand?.credits.length, 3);
+  assert.equal(firstView.match?.currentTurn, started.match.order[0]);
   assert.equal(publicView.match?.hand, undefined);
   assert.equal(finished.match?.supply.length, 8);
   assert.ok(finished.match?.supply.every((entry) => entry.available === 2));
@@ -366,7 +586,7 @@ test('a selected Planet becomes available again if its Player forfeits during se
   const ready = await secondPlayer.next('state', (state) => state.match?.stage === 'ready');
   assert.deepEqual(ready.match?.order, [second, third]);
   assert.equal(ready.match?.players.find((player) => player.id === second)?.planet, 'Arak');
-  assert.equal(ready.match?.hand?.resources.length, 3);
+  assert.equal(ready.match?.hand?.resources.length, 4);
 });
 
 test('forfeiting the last unchosen Seat completes setup for the remaining Players', { timeout: 5000 }, async () => {
@@ -404,6 +624,164 @@ test('forfeiting the last unchosen Seat completes setup for the remaining Player
   control.send({ type: 'forfeit', id: third });
   const ready = await firstPlayer.next('state', (state) => state.match?.stage === 'ready');
   assert.deepEqual(ready.match?.order, [first, second]);
-  assert.equal(ready.match?.hand?.resources.length, 3);
-  assert.equal(ready.match?.hand?.credits.length, 2);
+  assert.equal(ready.match?.hand?.resources.length, 4);
+  assert.equal(ready.match?.hand?.credits.length, 3);
+});
+
+test('only the current Player can take one Main action before ending a Turn', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup((upper) => upper === 2 ? 1 : randomInt(upper));
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await hostPlayer.next('identity');
+  const other = await connect();
+  other.send({ type: 'request', name: 'Alice' });
+  const request = await other.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  const otherIdentity = await other.next('identity');
+  const roster = await control.next('state', (state) => state.seats?.some((seat) => seat.name === 'Alice') === true);
+  const alice = roster.seats?.find((seat) => seat.name === 'Alice');
+  assert.ok(alice);
+  control.send({ type: 'start' });
+  const started = await control.next('state', (state) => state.match?.stage === 'selection');
+  assert.ok(started.match);
+  const clients = new Map([[welcome.seat.id, hostPlayer], [alice.id, other]]);
+  const [firstId, secondId] = started.match.order;
+  const first = clients.get(firstId);
+  const second = clients.get(secondId);
+  assert.ok(first && second);
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === secondId);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  const ready = await first.next('state', (state) => state.match?.stage === 'ready');
+  assert.equal(ready.match?.currentTurn, firstId);
+  second.send({ type: 'draw' });
+  assert.match((await second.next('error')).message ?? '', /turn/i);
+  first.send({ type: 'end-turn' });
+  assert.match((await first.next('error')).message ?? '', /action/i);
+  first.send({ type: 'draw' });
+  const acted = await first.next('state', (state) => state.match?.mainActionTaken === true);
+  assert.equal(acted.match?.hand?.resources.length, 5);
+  first.send({ type: 'draw' });
+  assert.match((await first.next('error')).message ?? '', /action/i);
+  first.send({ type: 'end-turn' });
+  let next = await second.next('state', (state) => state.match?.currentTurn === secondId);
+  assert.equal(next.match?.mainActionTaken, false);
+  assert.equal(next.match?.hand?.resources.length, 4);
+  second.send({ type: 'exchange', index: 999 });
+  assert.match((await second.next('error')).message ?? '', /resource/i);
+  while (!next.match?.hand?.resources.some((card) => ['Metal', 'Energy', 'Crystal'].includes(card))) {
+    second.send({ type: 'draw' });
+    await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
+    second.send({ type: 'end-turn' });
+    await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken);
+    first.send({ type: 'draw' });
+    await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken);
+    first.send({ type: 'end-turn' });
+    next = await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken && (state.match.hand?.resources.length ?? 0) > (next.match?.hand?.resources.length ?? 0));
+  }
+  const index = next.match?.hand?.resources.findIndex((card) => ['Metal', 'Energy', 'Crystal'].includes(card)) ?? -1;
+  const exchangedCard = next.match?.hand?.resources[index];
+  second.send({ type: 'exchange', index });
+  const exchanged = await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
+  assert.equal(exchanged.match?.hand?.resources.length, (next.match?.hand?.resources.length ?? 0) - 1);
+  assert.equal(exchanged.match?.hand?.credits.length, (next.match?.hand?.credits.length ?? 0) + 1);
+  assert.deepEqual(exchanged.match?.hand?.resources, next.match?.hand?.resources.filter((_, i) => i !== index));
+  assert.ok(exchangedCard);
+  second.send({ type: 'end-turn' });
+  let firstTurn = await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken);
+  let choice: { structure: string; index: number } | undefined;
+  for (let turn = 0; turn < 40; turn++) {
+    const hand = firstTurn.match?.hand;
+    assert.ok(hand);
+    for (const [resource, structure] of [['Crystal', 'Survey Array']]) {
+      const cardIndex = hand.resources.indexOf(resource);
+      if (cardIndex >= 0 && hand.credits.reduce((sum, card) => sum + card, 0) >= 3) {
+        choice = { structure, index: cardIndex };
+        break;
+      }
+    }
+    if (choice) break;
+    first.send({ type: 'draw' });
+    await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken);
+    first.send({ type: 'end-turn' });
+    await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
+    second.send({ type: 'draw' });
+    await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
+    second.send({ type: 'end-turn' });
+    firstTurn = await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken &&
+      (state.match.hand?.resources.length ?? 0) > (firstTurn.match?.hand?.resources.length ?? 0));
+  }
+  assert.ok(choice);
+  first.send({ type: 'build', structure: choice.structure, location: 0, resources: [], credits: [] });
+  assert.match((await first.next('error')).message ?? '', /resource/i);
+  const creditIndices = firstTurn.match?.hand?.credits.map((_, i) => i);
+  first.send({ type: 'build', structure: choice.structure, location: 0, resources: [choice.index], credits: creditIndices });
+  const built = await first.next('state', (state) => state.match?.players.find((p) => p.id === firstId)?.buildLocations[0] === choice?.structure);
+  assert.equal(built.match?.mainActionTaken, true);
+  assert.equal(built.match?.hand?.credits.length, 0);
+  assert.equal(built.match?.supply.find((item) => item.name === choice?.structure)?.available, 1);
+  const offered = built.match?.hand?.resources[0];
+  assert.ok(offered);
+  first.send({ type: 'offer-trade', to: secondId, offer: { resources: [offered], credits: [] }, request: { resources: [], credits: [] } });
+  const pending = await second.next('state', (state) => (state.match?.trades?.length ?? 0) > 0);
+  const pendingFrom = await first.next('state', (state) => (state.match?.trades?.length ?? 0) > 0);
+  assert.deepEqual(pendingFrom.match?.hand, built.match?.hand);
+  const trade = pending.match?.trades?.[0];
+  assert.ok(trade);
+  assert.equal(trade.from, firstId);
+  second.clearStates();
+  second.send({ type: 'decline-trade', tradeId: trade.id });
+  const declined = await second.next('state', (state) => state.match?.trades?.length === 0);
+  assert.deepEqual(declined.match?.hand, pending.match?.hand);
+  first.send({ type: 'offer-trade', to: secondId, offer: { resources: [offered], credits: [] }, request: { resources: [], credits: [] } });
+  const proposedAgain = await second.next('state', (state) => (state.match?.trades?.length ?? 0) > 0);
+  const acceptedId = proposedAgain.match?.trades?.[0]?.id;
+  assert.ok(acceptedId);
+  second.send({ type: 'accept-trade', tradeId: acceptedId });
+  const accepted = await second.next('state', (state) => state.match?.trades?.length === 0 &&
+    (state.match.hand?.resources.length ?? 0) === (proposedAgain.match?.hand?.resources.length ?? 0) + 1);
+  assert.equal(accepted.match?.hand?.resources.at(-1), offered);
+  first.send({ type: 'end-turn' });
+  await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
+  second.send({ type: 'draw' });
+  await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
+  second.send({ type: 'end-turn' });
+  const survey = await first.next('state', (state) => state.match?.currentTurn === firstId && (state.match.surveyCandidates?.length ?? 0) > 0);
+  assert.equal(survey.match?.surveyCandidates?.length, 2);
+  const publicSurvey = await control.next('state', (state) => state.match?.currentTurn === firstId && state.match?.players.find((p) => p.id === firstId)?.buildLocations[0] === 'Survey Array');
+  assert.equal(publicSurvey.match?.surveyCandidates, undefined);
+  first.send({ type: 'draw' });
+  assert.match((await first.next('error')).message ?? '', /survey/i);
+  first.clearStates();
+  first.send({ type: 'choose-survey', index: 0 });
+  const selected = await first.next('state', (state) => state.match?.currentTurn === firstId &&
+    state.match.surveyCandidates?.length === 0 && (state.match.hand?.resources.length ?? 0) > (survey.match?.hand?.resources.length ?? 0));
+  assert.equal(selected.match?.hand?.resources.at(-1), survey.match?.surveyCandidates?.[0]);
+  first.send({ type: 'offer-trade', to: secondId,
+    offer: { resources: [], credits: [], structure: { location: 0, destination: 0 } }, request: { resources: [], credits: [] } });
+  const structurePending = await second.next('state', (state) => (state.match?.trades?.length ?? 0) > 0 &&
+    state.match?.players.find((player) => player.id === firstId)?.buildLocations[0] === 'Survey Array');
+  assert.equal(structurePending.match?.mainActionTaken, false);
+  const proposal = structurePending.match?.trades?.[0];
+  assert.ok(proposal);
+  second.send({ type: 'accept-trade', tradeId: proposal.id });
+  const transferred = await first.next('state', (state) => state.match?.players.find((player) => player.id === secondId)?.buildLocations[0] === 'Survey Array');
+  assert.equal(transferred.match?.players.find((player) => player.id === firstId)?.buildLocations[0], null);
+  assert.equal(transferred.match?.mainActionTaken, true);
+  other.socket.close();
+  await first.next('state', (state) => state.seats?.some((seat) => seat.id === alice.id && !seat.connected) === true &&
+    state.match?.players.find((player) => player.id === secondId)?.buildLocations[0] === 'Survey Array');
+  first.send({ type: 'end-turn' });
+  const waiting = await first.next('state', (state) => state.match?.currentTurn === secondId && state.match.paused);
+  assert.equal(waiting.match?.turnStarted, false);
+  const returning = await connect();
+  returning.send({ type: 'reclaim', name: 'Alice', code: otherIdentity.code });
+  await returning.next('identity');
+  const resumed = await returning.next('state', (state) => state.match?.currentTurn === secondId && !state.match.paused);
+  assert.equal(resumed.match?.turnStarted, true);
+  assert.equal(resumed.match?.surveyCandidates?.length, 2);
 });

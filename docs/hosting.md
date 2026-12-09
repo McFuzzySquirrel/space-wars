@@ -28,9 +28,17 @@ order; selection pauses if any remaining Player disconnects and resumes on
 reconnection. A Player or the Host can permanently forfeit a Seat during
 selection. If only one Player remains, that Player wins immediately.
 
-Once selection is complete, the Fleet command board displays the opening hands,
-Planet sites and shared Structure supply. Turn actions and combat are not yet
-available. A disconnected Match Player keeps their Seat. If a code is lost, the Host should verify the Player's identity
+Once selection is complete, the first Player draws their Turn-start cards.
+Use Fleet command to build, exchange a Resource card, draw instead, play a
+Supply Cache, or propose a trade. Select the exact Resource cards and enough
+Space credit cards when building; all selected credits are spent. Trade
+proposals stay pending until the recipient accepts, and Structure transfers
+require an open destination and the proposer's unused Main action. End the
+Turn after taking a Main action. Survey Array choices are private.
+Salvage, combat, and Planet-specific abilities are not yet available.
+
+A disconnected Match Player keeps their Seat; the Match waits when their Turn
+arrives. If a code is lost, the Host should verify the Player's identity
 outside the game, reset the code in Host controls, and share the new code
 privately. The old code stops working immediately. Host controls use their own
 connection and remain available if the Host's Player connection disconnects.

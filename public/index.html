@@ -53,7 +53,7 @@
           <ol id="turn-order"></ol>
           <div id="selection" hidden>
             <h3>Choose your Planet</h3>
-            <p>Each Planet can be selected once. Selection follows Turn order.</p>
+            <p>Each Planet can be selected once. Selection follows Turn order. Planet abilities other than setup are not yet active.</p>
             <div id="planets" class="choices"></div>
           </div>
           <h3>Your Planet</h3>
@@ -64,12 +64,32 @@
           <h3>Your hand</h3>
           <p id="hand"></p>
           <h3>Main action</h3>
-          <p>Turn actions will be available in a later release.</p>
-          <div class="choices">
-            <button type="button" disabled>Build</button><button type="button" disabled>Attack</button>
-            <button type="button" disabled>Salvage</button><button type="button" disabled>Exchange</button>
-            <button type="button" disabled>Draw</button>
-          </div>
+          <div id="survey" class="choices"></div>
+          <div id="actions" class="choices"></div>
+          <form id="build-form">
+            <label for="build-structure">Structure</label>
+            <select id="build-structure"></select>
+            <label for="build-location">Open Build location</label>
+            <select id="build-location"></select>
+            <fieldset><legend>Resource payment</legend><div id="build-resources"></div></fieldset>
+            <fieldset><legend>Space credit payment (overpayment is spent)</legend><div id="build-credits"></div></fieldset>
+            <button type="submit">Build Structure</button>
+          </form>
+          <h3>Trade</h3>
+          <p>List card names or credit denominations separated by commas. A proposal moves nothing until accepted.</p>
+          <form id="trade-form">
+            <label for="trade-player">Other Player</label><select id="trade-player"></select>
+            <label for="trade-offer-cards">Offer Resource/Power cards</label><input id="trade-offer-cards" placeholder="Metal, Supply Cache">
+            <label for="trade-offer-credits">Offer Space credit cards</label><input id="trade-offer-credits" placeholder="1, 5">
+            <label for="trade-request-cards">Request Resource/Power cards</label><input id="trade-request-cards" placeholder="Crystal">
+            <label for="trade-request-credits">Request Space credit cards</label><input id="trade-request-credits" placeholder="10">
+            <label for="trade-offer-site">Offer Structure from site (optional)</label><input id="trade-offer-site" type="number" min="1">
+            <label for="trade-offer-destination">Recipient's open site</label><input id="trade-offer-destination" type="number" min="1">
+            <label for="trade-request-site">Request Structure from site (optional)</label><input id="trade-request-site" type="number" min="1">
+            <label for="trade-request-destination">Your open site</label><input id="trade-request-destination" type="number" min="1">
+            <button type="submit">Request trade</button>
+          </form>
+          <div id="trades"></div>
           <h3>Attack target</h3>
           <p>Targets become available when combat is implemented.</p>
           <div id="targets"></div>
