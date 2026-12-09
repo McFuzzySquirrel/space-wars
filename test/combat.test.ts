@@ -110,6 +110,11 @@ async function setupMatch(
     return {
       send: (message: Message) => socket.send(JSON.stringify(message)),
       closed: () => once(socket, 'close'),
+      clearStates: () => {
+        for (let index = queue.length - 1; index >= 0; index--) {
+          if (queue[index].type === 'state') queue.splice(index, 1);
+        }
+      },
       async next(type: string, predicate: (message: Message) => boolean = () => true): Promise<Message> {
         while (true) {
           const index = queue.findIndex((message) => message.type === type && predicate(message));
@@ -182,6 +187,84 @@ async function setupMatch(
   };
   return { host, control, players, order, firstTurn, restart, saveDir };
 }
+
+test('played tactical Power cards return to the deck when it is exhausted', { timeout: 15000 }, async () => {
+  const { players, order } = await setupMatch(2, scriptedShuffle(
+    ['Overcharge', 'Metal', 'Breach', 'Energy', 'Shield', 'Crystal', 'Metal'],
+    Array(8).fill(10),
+  ), ['Endor', 'Gem']);
+  const handSizes = [0, 0];
+  for (let turn = 0; turn < 80; turn++) {
+    const active = players[turn % 2];
+    const next = players[(turn + 1) % 2];
+    active.clearStates();
+    active.send({ type: 'draw' });
+    const acted = await active.next('state', (state) => state.match?.currentTurn === order[turn % 2] && state.match.mainActionTaken);
+    handSizes[turn % 2] = acted.match?.hand?.resources.length ?? 0;
+    next.clearStates();
+    active.send({ type: 'end-turn' });
+    await next.next('state', (state) => state.match?.currentTurn === order[(turn + 1) % 2] && !state.match.mainActionTaken);
+  }
+  for (const card of ['Overcharge', 'Breach', 'Shield']) {
+    const active = players[0];
+    active.clearStates();
+    active.send({ type: 'offer-trade', to: order[1], offer: { resources: [], credits: 0 },
+      request: { resources: [], credits: 0 } });
+    const state = await active.next('state', (message) => (message.match?.trades?.length ?? 0) > 0);
+    const hand = state.match?.hand?.resources ?? [];
+    const index = hand.indexOf(card);
+    assert.ok(index >= 0, `expected ${card} in hand`);
+    active.send({ type: 'play-power', index });
+    await active.next('state', (message) => message.match?.powerPlayed === true);
+    active.send({ type: 'draw' });
+    const drawn = await active.next('state', (message) => message.match?.mainActionTaken === true);
+    assert.equal(drawn.match?.hand?.resources.at(-1), card);
+    players[1].clearStates();
+    active.send({ type: 'end-turn' });
+    const otherTurn = await players[1].next('state', (message) =>
+      message.match?.currentTurn === order[1] && !message.match.mainActionTaken);
+    assert.equal(otherTurn.match?.hand?.resources.length, handSizes[1]);
+    players[1].send({ type: 'draw' });
+    const otherDraw = await players[1].next('state', (message) =>
+      message.match?.currentTurn === order[1] && message.match.mainActionTaken);
+    assert.equal(otherDraw.match?.hand?.resources.length, handSizes[1]);
+    active.clearStates();
+    players[1].send({ type: 'end-turn' });
+    await active.next('state', (message) => message.match?.currentTurn === order[0] && !message.match.mainActionTaken);
+  }
+});
+
+test('forfeiting during a Survey Array choice returns both candidates to the next Player', { timeout: 5000 }, async () => {
+  const { control, players, order, firstTurn } = await setupMatch(3, scriptedShuffle(
+    ['Crystal', 'Energy', 'Metal', 'Metal', 'Energy', 'Crystal', 'Energy', 'Metal', 'Crystal',
+      'Metal', 'Energy', 'Crystal', 'Metal', 'Energy', 'Shield', 'Breach'],
+    Array(12).fill(10), [2, 1],
+  ), ['Endor', 'Gem', 'Arak']);
+  const crystal = firstTurn.match?.hand?.resources.indexOf('Crystal') ?? -1;
+  assert.ok(crystal >= 0);
+  players[0].send({ type: 'build', structure: 'Survey Array', location: 0, resources: [crystal], credits: 3 });
+  await players[0].next('state', (state) =>
+    state.match?.players.find((player) => player.id === order[0])?.buildLocations[0] === 'Survey Array');
+  players[0].send({ type: 'end-turn' });
+  for (const index of [1, 2]) {
+    await players[index].next('state', (state) => state.match?.currentTurn === order[index] && !state.match.mainActionTaken);
+    players[index].send({ type: 'draw' });
+    await players[index].next('state', (state) => state.match?.currentTurn === order[index] && state.match.mainActionTaken);
+    players[(index + 1) % 3].clearStates();
+    players[index].send({ type: 'end-turn' });
+  }
+  const survey = await players[0].next('state', (state) => state.match?.surveyCandidates?.length === 2);
+  const candidates = survey.match?.surveyCandidates;
+  assert.ok(candidates);
+  players[1].clearStates();
+  control.send({ type: 'forfeit', id: order[0] });
+  const next = await players[1].next('state', (state) =>
+    state.match?.currentTurn === order[1] && state.match.players.find((player) => player.id === order[0])?.forfeited === true);
+  assert.equal(next.match?.hand?.resources.at(-1), candidates[0]);
+  players[1].send({ type: 'draw' });
+  const drawn = await players[1].next('state', (state) => state.match?.currentTurn === order[1] && state.match.mainActionTaken);
+  assert.equal(drawn.match?.hand?.resources.at(-1), candidates[1]);
+});
 
 async function arakStrikeResult(roll: number) {
   const shuffled = scriptedShuffle(

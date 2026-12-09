@@ -349,8 +349,8 @@ export class Match {
       return 'Select a Power card to play.';
     }
     const [card] = player.resources.splice(index, 1);
+    this.resourceDeck.discard([card]);
     if (card === 'Supply Cache') {
-      this.resourceDeck.discard([card]);
       const drawn = this.resourceDeck.draw();
       if (drawn !== undefined) player.resources.push(drawn);
     } else if (card === 'Overcharge') player.overcharge = true;
@@ -736,13 +736,16 @@ export class Match {
       return null;
     }
     const wasCurrentTurn = this.currentTurn === id;
+    if (wasCurrentTurn) {
+      this.resourceDeck.returnToTop(this.surveyCandidates);
+      this.surveyCandidates = [];
+    }
     this.eliminate(player);
     this.finishIfDecided();
     if (wasCurrentTurn && this.stage === 'ready') {
       this.turnStarted = false;
       this.mainActionTaken = false;
       this.powerPlayed = false;
-      this.surveyCandidates = [];
       this.advanceAfter(id, connected);
     }
     return null;
