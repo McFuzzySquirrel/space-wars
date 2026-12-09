@@ -65,6 +65,7 @@ type Strike = {
   attacker: string;
   target: string;
   targetLocation?: number;
+  targetDefense?: { kind: 'plating'; location: number; structure: Installed } | { kind: 'shield' };
   damage: number;
   breach: boolean;
   nextTurn: number;
@@ -201,6 +202,7 @@ export class Match {
     const player = this.players.find((entry) => entry.id === this.currentTurn);
     if (!player) throw new Error('Current Turn Seat not found.');
     this.turnsTaken.set(player.id, (this.turnsTaken.get(player.id) ?? 0) + 1);
+    const turnNumber = this.turnsTaken.get(player.id) ?? 0;
     this.resolveDueStrikes(player.id);
     if (this.stage !== 'ready' || player.forfeited) {
       this.turnStarted = false;
@@ -220,7 +222,11 @@ export class Match {
       }
     }
     if (resource !== undefined) player.resources.push(resource);
-    this.drawCredit(player);
+    if (player.planet === 'Hermes' && turnNumber % 2 === 0) {
+      const card = this.resourceDeck.draw();
+      if (card !== undefined) player.resources.push(card);
+    }
+    this.drawCredit(player, player.planet === 'Gem' ? 1 : 0);
     if (!this.surveyCandidates.length) this.finishTurnStart(player);
   }
 
@@ -242,12 +248,18 @@ export class Match {
     }
   }
 
-  private drawCredit(player: Player): boolean {
+  private drawCredit(player: Player, reduction = 0): boolean {
     const card = this.creditDeck.draw();
     if (card === undefined) return false;
-    player.credits += card;
+    player.credits += Math.max(0, card - reduction);
     this.creditDeck.discard([card]);
     return true;
+  }
+
+  private buildCreditCost(player: Player, design: typeof structures[number]): number {
+    const percentage = player.planet === 'Gem' ? 65
+      : player.planet === 'Arak' && design.role === 'Defense' ? 150 : 100;
+    return Math.ceil(design.credits * percentage / 100);
   }
 
   chooseSurvey(id: string, index: unknown): string | null {
@@ -293,6 +305,7 @@ export class Match {
     targetId: unknown,
     targetLocation: unknown,
     connected: (id: string) => boolean,
+    targetDefense?: unknown,
   ): string | null {
     if (this.stage !== 'ready' || this.currentTurn !== id || !this.turnStarted) return 'It is not your Turn.';
     if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
@@ -314,6 +327,17 @@ export class Match {
           targetLocation < 0 || targetLocation >= target.locations.length)) {
       return 'Select a valid Build location or the Planet.';
     }
+    let defenseChoice: Strike['targetDefense'];
+    if (targetDefense !== undefined) {
+      if (attacker.planet !== 'Arak') return 'Only Arak can choose a Defense to ignore.';
+      if (targetDefense === 'shield' && target.shielded) defenseChoice = { kind: 'shield' };
+      else if (typeof targetDefense === 'number' && Number.isInteger(targetDefense) &&
+          target.locations[targetDefense]?.name === 'Ablative Plating') {
+        const structure = target.locations[targetDefense];
+        if (structure) defenseChoice = { kind: 'plating', location: targetDefense, structure };
+      }
+      if (!defenseChoice) return 'Select an active target Defense to ignore.';
+    }
 
     const delayed = weapon.name === 'Attack Missile';
     const strike: Strike = {
@@ -321,6 +345,7 @@ export class Match {
       attacker: id,
       target: targetId,
       ...(targetLocation === undefined ? {} : { targetLocation }),
+      ...(defenseChoice ? { targetDefense: defenseChoice } : {}),
       damage: (delayed ? 3 : 2) + (attacker.overcharge ? 1 : 0),
       breach: attacker.breach,
       nextTurn: (this.turnsTaken.get(id) ?? 0) + (delayed ? 1 : 0),
@@ -389,7 +414,14 @@ export class Match {
     }
     const defense = target.locations.filter((structure) => structure?.name === 'Ablative Plating').length +
       (target.shielded ? 1 : 0);
-    const damage = Math.max(0, strike.damage - Math.max(0, defense - (strike.breach ? 1 : 0)));
+    const attacker = this.players.find((player) => player.id === strike.attacker);
+    const arakSuccess = attacker?.planet === 'Arak' && this.randomIndex(100) < 40;
+    const ignoresChosenDefense = arakSuccess && (strike.targetDefense?.kind === 'plating'
+      ? target.locations[strike.targetDefense.location] === strike.targetDefense.structure
+      : strike.targetDefense?.kind === 'shield' && target.shielded);
+    const defenseToIgnore = ignoresChosenDefense ? 1 : 0;
+    const damage = Math.max(0, strike.damage -
+      Math.max(0, defense - (strike.breach ? 1 : 0) - defenseToIgnore));
     if (damage === 0) return;
     if (strike.targetLocation !== undefined) {
       const structure = target.locations[strike.targetLocation];
@@ -495,7 +527,8 @@ export class Match {
     const required = Object.entries(design.cost).flatMap(([card, count]) => Array<string>(count).fill(card));
     if (!paidResources || paidResources.length !== required.length ||
         [...paidResources].sort().join('|') !== required.sort().join('|')) return 'Select exactly the required Resource cards.';
-    if (typeof credits !== 'number' || !Number.isSafeInteger(credits) || credits < design.credits || credits > player.credits) {
+    if (typeof credits !== 'number' || !Number.isSafeInteger(credits) ||
+        credits < this.buildCreditCost(player, design) || credits > player.credits) {
       return 'Select enough Space credit without exceeding your balance.';
     }
     const payment = removeSelected(player.resources, resources as number[]);
@@ -660,7 +693,8 @@ export class Match {
       players: this.players.map(({ id, planet, life, locations, forfeited, shielded }) => ({ id, planet, life,
         locations: locations.length, buildLocations: locations.map((structure) => structure?.name ?? null), forfeited,
         shielded, defense: locations.filter((structure) => structure?.name === 'Ablative Plating').length + (shielded ? 1 : 0) })),
-      supply: this.supply,
+      supply: this.supply.map((design) => ({ ...design,
+        buildCredits: own ? this.buildCreditCost(own, design) : design.credits })),
       ...(own ? { viewerId: own.id, hand: { resources: own.resources, credits: own.credits } } : {}),
     };
   }

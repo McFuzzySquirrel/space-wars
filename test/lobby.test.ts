@@ -219,7 +219,7 @@ test('Mine draws after Survey Array returns the unchosen card to the deck', { ti
   const started = await first.next('state', (state) => state.match?.stage === 'selection');
   first.send({ type: 'choose-planet', planet: 'Endor' });
   await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
-  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  second.send({ type: 'choose-planet', planet: 'Arak' });
   let turn = await first.next('state', (state) => state.match?.stage === 'ready');
   for (const [site, design, cost, creditCost] of [
     [0, 'Survey Array', ['Crystal'], 3], [1, 'Mine', ['Metal', 'Energy'], 15],
@@ -413,7 +413,7 @@ test('Recycling Centres stack on Salvage without exceeding the original Resource
   assert.equal(firstId, welcome.seat.id);
   first.send({ type: 'choose-planet', planet: 'Endor' });
   await second.next('state', (state) => state.match?.choosing === secondId);
-  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  second.send({ type: 'choose-planet', planet: 'Arak' });
   let turn = await first.next('state', (state) => state.match?.stage === 'ready');
   async function nextTurn(): Promise<Message> {
     first.send({ type: 'end-turn' });

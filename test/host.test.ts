@@ -63,6 +63,10 @@ test('the host serves a self-contained client and scannable joining information'
   assert.match(await page.text(), /Space Wars/);
   const client = await fetch(`${origin}/client.js`);
   assert.equal(client.status, 200);
+  const clientSource = await client.text();
+  assert.match(clientSource, /Draw one additional Resource\/Power card on each even-numbered own Turn/);
+  assert.match(clientSource, /Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense/);
+  assert.match(clientSource, /card\.buildCredits/);
   const join = await fetch(`${origin}/join.json`);
   assert.equal(join.status, 200);
   const entries: unknown = await join.json();

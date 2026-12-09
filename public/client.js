@@ -13,6 +13,13 @@ let credentials;
 let hostSeatId;
 let hostIdentityLoaded = false;
 
+const planetAbilities = {
+  Hermes: 'Draw one additional Resource/Power card on each even-numbered own Turn.',
+  Endor: 'Start with five Build locations and pay printed Structure credit costs.',
+  Arak: 'Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense. Defensive Structures cost 150%.',
+  Gem: 'Structures cost 65%; reduce only the normal Turn-start Space-credit draw by one, minimum zero.',
+};
+
 const fragment = new URLSearchParams(location.hash.slice(1));
 const hostToken = fragment.get('host') || sessionStorage.getItem('hostToken');
 if (fragment.has('host')) {
@@ -24,6 +31,24 @@ try {
   if (!hostToken && saved && typeof saved.name === 'string' && typeof saved.code === 'string') credentials = saved;
 } catch (error) {
   message.textContent = `Could not read saved Seat identity: ${error.message}`;
+}
+
+function renderAttackDefenses(match, targetId, own) {
+  const choice = $('#attack-defense-choice');
+  const select = $('#attack-target-defense');
+  const previous = select.value;
+  const target = match.players.find((player) => player.id === targetId);
+  choice.hidden = own?.planet !== 'Arak';
+  select.replaceChildren(new Option('No Defense', ''));
+  if (own?.planet === 'Arak') {
+    for (const [index, structure] of (target?.buildLocations || []).entries()) {
+      if (structure === 'Ablative Plating') {
+        select.add(new Option(`Site ${index + 1}: Ablative Plating`, String(index)));
+      }
+    }
+    if (target?.shielded) select.add(new Option('Shield', 'shield'));
+  }
+  if ([...select.options].some((option) => option.value === previous)) select.value = previous;
 }
 
 function send(socket, value) {
@@ -114,25 +139,21 @@ function renderMatch() {
     const seat = state.seats.find((entry) => entry.id === id);
     const item = document.createElement('li');
     const sites = player.buildLocations.map((structure, index) => `${index + 1}: ${structure || 'Empty'}`).join(', ');
-    item.textContent = `${name(id)} — ${player.forfeited ? 'eliminated' : player.planet || 'choosing'}${player.life === null ? '' : ` · ${player.life} life`} · ${seat?.connected ? 'connected' : 'disconnected'}${sites ? ` · Sites ${sites}` : ''}`;
+    const planet = player.planet ? `${player.planet} — ${planetAbilities[player.planet]}` : 'choosing';
+    item.textContent = `${name(id)} — ${planet}${player.forfeited ? ' · eliminated' : ''}${player.life === null ? '' : ` · ${player.life} life`} · ${seat?.connected ? 'connected' : 'disconnected'}${sites ? ` · Sites ${sites}` : ''}`;
     order.append(item);
   }
   $('#selection').hidden = match.stage !== 'selection' || !own;
   const choices = $('#planets');
   choices.replaceChildren();
-  const descriptions = {
-    Hermes: 'Extra Resource/Power draw on even Turns.',
-    Endor: 'Five Build locations; printed Structure credit costs.',
-    Arak: '40% Defense bypass check per strike; defensive Structures cost 150%.',
-    Gem: 'Structures cost 65%; normal Turn-start credit value reduced by one.',
-  };
-  for (const [planet, description] of Object.entries(descriptions)) {
+  for (const [planet, description] of Object.entries(planetAbilities)) {
     const used = match.players.some((player) => player.planet === planet && !player.forfeited);
     const choice = button(`${planet} — ${description}`, () => send(playerSocket, { type: 'choose-planet', planet }),
       used || match.paused || match.choosing !== match.viewerId);
     choices.append(choice);
   }
-  $('#planet-summary').textContent = own?.planet ? `${own.planet} · ${own.life} life` : 'No Planet selected.';
+  $('#planet-summary').textContent = own?.planet
+    ? `${own.planet} — ${planetAbilities[own.planet]} · ${own.life} life` : 'No Planet selected.';
   const surface = $('#planet-surface');
   surface.replaceChildren();
   for (const [index, structure] of (own?.buildLocations || []).entries()) {
@@ -149,7 +170,8 @@ function renderMatch() {
   for (const card of match.supply) {
     const item = document.createElement('li');
     const cost = Object.entries(card.cost).map(([resource, amount]) => `${amount} ${resource}`).join(', ');
-    item.textContent = `${card.name} (${card.role}) · ${card.available} available · ${cost}, ${card.credits} credits — ${card.effect}`;
+    const buildCredits = card.buildCredits ?? card.credits;
+    item.textContent = `${card.name} (${card.role}) · ${card.available} available · ${cost}, ${card.credits} printed credits; your cost ${buildCredits} — ${card.effect}`;
     supply.append(item);
   }
   $('#forfeit').hidden = (match.stage !== 'selection' && match.stage !== 'ready') || !own;
@@ -215,6 +237,7 @@ function renderEconomy(match, own, name) {
   for (const id of adjacentLiving(match, match.viewerId)) target.add(new Option(name(id), id));
   if ([...target.options].some((option) => option.value === oldTarget)) target.value = oldTarget;
   renderAttackLocations(match, target.value);
+  renderAttackDefenses(match, target.value, own);
   for (const input of attack.querySelectorAll('select, button')) {
     input.disabled = !canAct || !weapons.length || !target.options.length;
   }
@@ -286,7 +309,7 @@ function renderEconomy(match, own, name) {
 
 function setBuildCredit() {
   const design = state.match.supply.find((card) => card.name === $('#build-structure').value);
-  $('#build-credits').value = design ? String(design.credits) : '';
+  $('#build-credits').value = design ? String(design.buildCredits ?? design.credits) : '';
 }
 
 function renderSalvageResources(match, own, canAct) {
@@ -454,7 +477,11 @@ $('#salvage-form').addEventListener('submit', (event) => {
   send(playerSocket, { type: 'salvage', location: Number($('#salvage-location').value), resources });
 });
 $('#attack-target').addEventListener('change', () => {
-  if (state?.match) renderAttackLocations(state.match, $('#attack-target').value);
+  if (state?.match) {
+    const own = state.match.players.find((player) => player.id === state.match.viewerId);
+    renderAttackLocations(state.match, $('#attack-target').value);
+    renderAttackDefenses(state.match, $('#attack-target').value, own);
+  }
 });
 $('#attack-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -463,6 +490,9 @@ $('#attack-form').addEventListener('submit', (event) => {
     type: 'attack',
     weaponLocation: Number($('#attack-weapon').value),
     target: $('#attack-target').value,
+    ...($('#attack-target-defense').value
+      ? { targetDefense: $('#attack-target-defense').value === 'shield'
+        ? 'shield' : Number($('#attack-target-defense').value) } : {}),
     ...(location.startsWith('site:') ? { targetLocation: Number(location.slice(5)) } : {}),
   });
 });

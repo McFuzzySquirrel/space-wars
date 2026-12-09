@@ -245,7 +245,8 @@ export async function startHost(options: { port: number; host: string; randomInd
               : action.type === 'salvage' ? match.salvage(seat.id, action.location, action.resources)
               : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
               : action.type === 'play-power' ? match.playPower(seat.id, action.index)
-              : action.type === 'attack' ? match.attack(seat.id, action.weaponLocation, action.target, action.targetLocation, connected)
+              : action.type === 'attack' ? match.attack(seat.id, action.weaponLocation, action.target,
+                action.targetLocation, connected, action.targetDefense)
               : action.type === 'offer-trade' ? match.offerTrade(seat.id, action.to, action.offer, action.request)
                 : action.type === 'accept-trade' || action.type === 'decline-trade' ? match.respondTrade(seat.id, action.tradeId,
                   action.type === 'accept-trade', (id) => seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))
