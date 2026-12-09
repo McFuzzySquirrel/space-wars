@@ -77,3 +77,15 @@ test('the host serves a self-contained client and scannable joining information'
     assert.match(entry.qr, /^data:image\/png;base64,/);
   }
 });
+
+test('stopping the host notifies connected Players before disconnecting them', { timeout: 5000 }, async () => {
+  const host = await startHost({ port: 0, host: '127.0.0.1' });
+  const client = new WebSocket(`ws://127.0.0.1:${host.port}/lobby`);
+  const messages: { type: string; message?: string }[] = [];
+  client.on('message', (data) => messages.push(JSON.parse(data.toString())));
+  await once(client, 'open');
+  const closed = once(client, 'close');
+  await host.close();
+  await closed;
+  assert.ok(messages.some((message) => message.type === 'host-stopping' && /paused/i.test(message.message ?? '')));
+});

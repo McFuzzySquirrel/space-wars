@@ -48,6 +48,8 @@ outside the game, reset the code in Host controls, and share the new code
 privately. The old code stops working immediately. Host controls use their own
 connection and remain available if the Host's Player connection disconnects.
 This Lobby and its codes exist only while the host process is running.
+Stopping the host notifies connected Players, but Match recovery is not yet
+available.
 
 After dependencies are installed, hosting and joining do not use the internet.
 If another device cannot connect, check that both devices are on the same LAN,
