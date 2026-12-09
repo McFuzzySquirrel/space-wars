@@ -99,9 +99,15 @@
             <button type="submit">Request trade</button>
           </form>
           <div id="trades"></div>
-          <h3>Attack target</h3>
-          <p>Attack targets become available when combat is implemented.</p>
-          <div id="targets"></div>
+          <form id="attack-form" hidden>
+            <label for="attack-weapon">Installed Weapon</label>
+            <select id="attack-weapon"></select>
+            <label for="attack-target">Adjacent living Player</label>
+            <select id="attack-target"></select>
+            <label for="attack-target-location">Attack target</label>
+            <select id="attack-target-location"></select>
+            <button type="submit">Attack</button>
+          </form>
           <h3>Structure supply</h3>
           <ul id="supply"></ul>
         </div>

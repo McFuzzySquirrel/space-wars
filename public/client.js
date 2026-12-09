@@ -74,7 +74,7 @@ function render() {
           send(controlSocket, { type: 'reset', id: seat.id });
         }
       }));
-      if (state.match?.stage === 'selection' && !forfeited) {
+      if ((state.match?.stage === 'selection' || state.match?.stage === 'ready') && !forfeited) {
         item.append(button('Forfeit Seat', () => {
           if (confirm(`Permanently forfeit ${seat.name}'s Seat?`)) send(controlSocket, { type: 'forfeit', id: seat.id });
         }));
@@ -103,7 +103,7 @@ function renderMatch() {
   const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'Unknown Player';
   const own = match.players.find((player) => player.id === match.viewerId);
   $('#match-status').textContent = match.stage === 'finished'
-    ? `${name(match.winner)} wins the Match.`
+    ? match.winner ? `${name(match.winner)} wins the Match.` : 'The Match is a draw.'
     : match.paused ? 'Match paused: waiting for a disconnected Player.'
       : match.stage === 'selection' ? `${name(match.choosing)} chooses a Planet.`
         : `${name(match.currentTurn)}'s Turn${match.mainActionTaken ? ' · Main action taken' : ''}.`;
@@ -114,7 +114,7 @@ function renderMatch() {
     const seat = state.seats.find((entry) => entry.id === id);
     const item = document.createElement('li');
     const sites = player.buildLocations.map((structure, index) => `${index + 1}: ${structure || 'Empty'}`).join(', ');
-    item.textContent = `${name(id)} — ${player.planet || 'choosing'}${player.life === null ? '' : ` · ${player.life} life`} · ${seat?.connected ? 'connected' : 'disconnected'}${sites ? ` · Sites ${sites}` : ''}`;
+    item.textContent = `${name(id)} — ${player.forfeited ? 'eliminated' : player.planet || 'choosing'}${player.life === null ? '' : ` · ${player.life} life`} · ${seat?.connected ? 'connected' : 'disconnected'}${sites ? ` · Sites ${sites}` : ''}`;
     order.append(item);
   }
   $('#selection').hidden = match.stage !== 'selection' || !own;
@@ -144,9 +144,6 @@ function renderMatch() {
     ? `Resource/Power: ${match.hand.resources.join(', ') || 'none'} · Space credits: ${match.hand.credits}`
     : 'Reclaim a Seat to view your hand.';
   renderEconomy(match, own, name);
-  const targets = $('#targets');
-  targets.replaceChildren();
-  for (const id of match.order.filter((id) => id !== match.viewerId)) targets.append(button(name(id), () => {}, true));
   const supply = $('#supply');
   supply.replaceChildren();
   for (const card of match.supply) {
@@ -155,7 +152,35 @@ function renderMatch() {
     item.textContent = `${card.name} (${card.role}) · ${card.available} available · ${cost}, ${card.credits} credits — ${card.effect}`;
     supply.append(item);
   }
-  $('#forfeit').hidden = match.stage !== 'selection' || !own;
+  $('#forfeit').hidden = (match.stage !== 'selection' && match.stage !== 'ready') || !own;
+}
+
+function adjacentLiving(match, id) {
+  const index = match.order.indexOf(id);
+  if (index < 0) return [];
+  const living = new Set(match.players.filter((player) => !player.forfeited).map((player) => player.id));
+  const adjacent = new Set();
+  for (const direction of [-1, 1]) {
+    for (let distance = 1; distance < match.order.length; distance++) {
+      const candidate = match.order[(index + direction * distance + match.order.length * 2) % match.order.length];
+      if (living.has(candidate)) {
+        adjacent.add(candidate);
+        break;
+      }
+    }
+  }
+  return [...adjacent];
+}
+
+function renderAttackLocations(match, targetId) {
+  const select = $('#attack-target-location');
+  const previous = select.value;
+  select.replaceChildren(new Option('Planet', 'planet'));
+  const target = match.players.find((player) => player.id === targetId);
+  for (const [index] of (target?.buildLocations || []).entries()) {
+    select.add(new Option(`Build location ${index + 1}`, `site:${index}`));
+  }
+  if ([...select.options].some((option) => option.value === previous)) select.value = previous;
 }
 
 function renderEconomy(match, own, name) {
@@ -169,12 +194,29 @@ function renderEconomy(match, own, name) {
       if (['Metal', 'Energy', 'Crystal'].includes(card)) {
         actions.append(button(`Exchange ${card} for credit`, () => send(playerSocket, { type: 'exchange', index }), !canAct));
       }
-      if (card === 'Supply Cache') {
-        actions.append(button('Play Supply Cache', () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
+      if (['Supply Cache', 'Overcharge', 'Breach', 'Shield'].includes(card)) {
+        actions.append(button(`Play ${card}`, () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
       }
     }
-    actions.append(button('Attack (combat not available)', () => {}, true));
     actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken));
+  }
+  const attack = $('#attack-form');
+  attack.hidden = !own || match.stage !== 'ready';
+  const weapon = $('#attack-weapon');
+  const target = $('#attack-target');
+  const oldWeapon = weapon.value;
+  const oldTarget = target.value;
+  const weapons = (own?.buildLocations || []).flatMap((card, index) =>
+    card === 'Pulse Cannon' || card === 'Attack Missile' ? [{ card, index }] : []);
+  weapon.replaceChildren();
+  for (const entry of weapons) weapon.add(new Option(`Site ${entry.index + 1}: ${entry.card}`, String(entry.index)));
+  if ([...weapon.options].some((option) => option.value === oldWeapon)) weapon.value = oldWeapon;
+  target.replaceChildren();
+  for (const id of adjacentLiving(match, match.viewerId)) target.add(new Option(name(id), id));
+  if ([...target.options].some((option) => option.value === oldTarget)) target.value = oldTarget;
+  renderAttackLocations(match, target.value);
+  for (const input of attack.querySelectorAll('select, button')) {
+    input.disabled = !canAct || !weapons.length || !target.options.length;
   }
   const survey = $('#survey');
   survey.replaceChildren();
@@ -410,6 +452,19 @@ $('#salvage-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const resources = [...document.querySelectorAll('#salvage-resources input:checked')].map((input) => input.value);
   send(playerSocket, { type: 'salvage', location: Number($('#salvage-location').value), resources });
+});
+$('#attack-target').addEventListener('change', () => {
+  if (state?.match) renderAttackLocations(state.match, $('#attack-target').value);
+});
+$('#attack-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const location = $('#attack-target-location').value;
+  send(playerSocket, {
+    type: 'attack',
+    weaponLocation: Number($('#attack-weapon').value),
+    target: $('#attack-target').value,
+    ...(location.startsWith('site:') ? { targetLocation: Number(location.slice(5)) } : {}),
+  });
 });
 $('#trade-form').addEventListener('submit', (event) => {
   event.preventDefault();
