@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101829">
+  <title>Space Wars Fleet command</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/client.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Space Wars</p>
+      <h1>Lobby</h1>
+      <p>Connect your crew on the same local network.</p>
+    </header>
+    <section aria-labelledby="connection-title">
+      <h2 id="connection-title">Connection</h2>
+      <p id="status" role="status" aria-live="polite">Connecting to the host...</p>
+      <p id="count">Waiting for Lobby state.</p>
+      <p id="message" role="status" aria-live="polite"></p>
+    </section>
+    <section aria-labelledby="seat-title">
+      <h2 id="seat-title">Your Seat</h2>
+      <p id="identity">You do not have a Seat yet.</p>
+      <p id="private-code" class="private-code" hidden></p>
+      <form id="request-form">
+        <label for="request-name">Display name</label>
+        <input id="request-name" required autocomplete="nickname">
+        <button type="submit">Request a Seat</button>
+      </form>
+      <form id="reclaim-form">
+        <label for="reclaim-name">Display name</label>
+        <input id="reclaim-name" required autocomplete="nickname">
+        <label for="reclaim-code">Reconnect code</label>
+        <input id="reclaim-code" required autocomplete="off">
+        <button type="submit">Reclaim Seat</button>
+      </form>
+    </section>
+    <section aria-labelledby="roster-title">
+      <h2 id="roster-title">Roster</h2>
+      <p id="phase">Waiting for Lobby state.</p>
+      <ul id="seats"></ul>
+    </section>
+    <section id="fleet" aria-labelledby="fleet-title" hidden>
+      <p class="eyebrow">Fleet command</p>
+      <h2 id="fleet-title">Match control</h2>
+      <p id="match-status" role="status"></p>
+      <div class="fleet-grid">
+        <div>
+          <h3>Turn order</h3>
+          <ol id="turn-order"></ol>
+          <div id="selection" hidden>
+            <h3>Choose your Planet</h3>
+            <p>Each Planet can be selected once. Selection follows Turn order. Each Planet ability becomes active when the Match begins.</p>
+            <div id="planets" class="choices"></div>
+          </div>
+          <h3>Your Planet</h3>
+          <p id="planet-summary"></p>
+          <div id="planet-surface" aria-label="Planet Build locations"></div>
+        </div>
+        <div>
+          <h3>Your hand</h3>
+          <p id="hand"></p>
+          <h3>Main action</h3>
+          <form id="defense-choice-form" hidden>
+            <label for="defense-choice">Choose a Defense to ignore for this strike</label>
+            <select id="defense-choice"></select>
+            <button type="submit">Ignore Defense</button>
+          </form>
+          <div id="survey" class="choices"></div>
+          <div id="actions" class="choices"></div>
+          <form id="build-form">
+            <label for="build-structure">Structure</label>
+            <select id="build-structure"></select>
+            <label for="build-location">Open Build location</label>
+            <select id="build-location"></select>
+            <fieldset><legend>Resource payment</legend><div id="build-resources"></div></fieldset>
+            <label for="build-credits">Space credits to spend (overpayment is spent)</label>
+            <input id="build-credits" type="number" min="0" step="1" required>
+            <button type="submit">Build Structure</button>
+          </form>
+          <form id="salvage-form">
+            <label for="salvage-location">Structure to Salvage</label>
+            <select id="salvage-location"></select>
+            <fieldset><legend>Choose Resource refund</legend>
+              <p id="salvage-count"></p><div id="salvage-resources"></div>
+            </fieldset>
+            <button type="submit">Salvage Structure</button>
+          </form>
+          <h3>Trade</h3>
+          <p>List Resource/Power card names separated by commas. A proposal moves nothing until accepted.</p>
+          <form id="trade-form">
+            <label for="trade-player">Other Player</label><select id="trade-player"></select>
+            <label for="trade-offer-cards">Offer Resource/Power cards</label><input id="trade-offer-cards" placeholder="Metal, Supply Cache">
+            <label for="trade-offer-credits">Offer Space credits</label><input id="trade-offer-credits" type="number" min="0" step="1" value="0">
+            <label for="trade-request-cards">Request Resource/Power cards</label><input id="trade-request-cards" placeholder="Crystal">
+            <label for="trade-request-credits">Request Space credits</label><input id="trade-request-credits" type="number" min="0" step="1" value="0">
+            <label for="trade-offer-site">Offer Structure from site (optional)</label><input id="trade-offer-site" type="number" min="1">
+            <label for="trade-offer-destination">Recipient's open site</label><input id="trade-offer-destination" type="number" min="1">
+            <label for="trade-request-site">Request Structure from site (optional)</label><input id="trade-request-site" type="number" min="1">
+            <label for="trade-request-destination">Your open site</label><input id="trade-request-destination" type="number" min="1">
+            <button type="submit">Request trade</button>
+          </form>
+          <div id="trades"></div>
+          <form id="attack-form" hidden>
+            <label for="attack-weapon">Installed Weapon</label>
+            <select id="attack-weapon"></select>
+            <label for="attack-target">Adjacent living Player</label>
+            <select id="attack-target"></select>
+            <label for="attack-target-location">Attack target</label>
+            <select id="attack-target-location"></select>
+            <button type="submit">Attack</button>
+          </form>
+          <h3>Structure supply</h3>
+          <ul id="supply"></ul>
+        </div>
+      </div>
+      <button id="forfeit" type="button" hidden>Forfeit Seat</button>
+    </section>
+    <section id="host-controls" aria-labelledby="host-title" hidden>
+      <h2 id="host-title">Host controls</h2>
+      <p>Verify a Player outside the game before resetting their code; share the replacement privately.</p>
+      <p id="host-status" role="status"></p>
+      <p id="reset-code" class="private-code" hidden></p>
+      <form id="rename-form">
+        <label for="host-name">Host display name</label>
+        <input id="host-name" required>
+        <button type="submit">Change Host name</button>
+      </form>
+      <h3>Seat requests</h3>
+      <ul id="requests"></ul>
+      <button id="start" type="button">Start Match</button>
+      <h3>Saved Matches</h3>
+      <p>Choose a saved Match to resume it. Players can reclaim their Seats with their existing codes.</p>
+      <ul id="saved-matches"></ul>
+    </section>
+    <section aria-labelledby="join-title">
+      <h2 id="join-title">Invite your crew</h2>
+      <p>Open a LAN address or scan its code on another device connected to the same network.</p>
+      <div id="addresses"><p>Loading addresses...</p></div>
+    </section>
+  </main>
+</body>
+</html>

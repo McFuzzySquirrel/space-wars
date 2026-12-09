@@ -1,0 +1,483 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { networkInterfaces } from 'node:os';
+import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import QRCode from 'qrcode';
+import { WebSocket, WebSocketServer } from 'ws';
+import { Match, MatchSetupError } from './match.js';
+import { SaveStore, type SavedMatch } from './saves.js';
+
+class PersistenceError extends Error {}
+
+function persistence<T>(operation: () => T): T {
+  try {
+    return operation();
+  } catch (error) {
+    throw new PersistenceError('Saved Match storage failed.', { cause: error });
+  }
+}
+
+export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number; saveDir?: string }) {
+  const store = new SaveStore(options.saveDir ?? join(homedir(), '.space-wars', 'saves'));
+  const files = await Promise.all(['index.html', 'client.js', 'style.css'].map((name) =>
+    readFile(new URL(`../public/${name}`, import.meta.url))));
+  const assets = new Map([
+    ['/', { content: files[0], type: 'text/html; charset=utf-8' }],
+    ['/client.js', { content: files[1], type: 'text/javascript; charset=utf-8' }],
+    ['/style.css', { content: files[2], type: 'text/css; charset=utf-8' }],
+  ]);
+  let joinEntries: { url: string; qr: string }[] = [];
+  const server = createServer((request, response) => {
+    if (request.method !== 'GET') {
+      response.writeHead(405, { Allow: 'GET' }).end('Method not allowed');
+      return;
+    }
+    if (request.url === '/join.json') {
+      response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      response.end(JSON.stringify(joinEntries));
+      return;
+    }
+    const asset = assets.get(request.url ?? '');
+    if (!asset) {
+      response.writeHead(404).end('Not found');
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': asset.type });
+    response.end(asset.content);
+  });
+  const sockets = new WebSocketServer({ server, path: '/lobby', maxPayload: 4096 });
+  const controlToken = randomBytes(32).toString('hex');
+  type Seat = { id: string; name: string; code: string; client?: WebSocket };
+  type Pending = { id: string; name: string; client: WebSocket };
+  const id = () => randomBytes(16).toString('hex');
+  let hostSeat: Seat = { id: id(), name: 'Host', code: id() };
+  const seats: Seat[] = [hostSeat];
+  const pending: Pending[] = [];
+  const controls = new Set<WebSocket>();
+  const issuedCodes = new Set([hostSeat.code]);
+  const eliminatedSeats = new Set<string>();
+  let phase: 'lobby' | 'match' = 'lobby';
+  let match: Match | undefined;
+  let saved: SavedMatch | undefined;
+  let storageFailed = false;
+  const send = (client: WebSocket, value: object) => {
+    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
+  };
+  const nameKey = (name: string) => name.trim().toLowerCase();
+  const code = () => {
+    let value: string;
+    do { value = id(); } while (issuedCodes.has(value));
+    issuedCodes.add(value);
+    return value;
+  };
+  const savedRoster = () => seats.map((seat) => ({
+    id: seat.id, name: seat.name, code: seat.code, host: seat === hostSeat,
+    forfeited: saved?.roster.find((entry) => entry.id === seat.id)?.forfeited ?? false,
+  }));
+  const saveList = (client: WebSocket) => {
+    send(client, { type: 'saves', saves: persistence(() => store.list()).map(({ id, label, roster, lastSaved, lastCompletedTurn }) => ({
+      id, label, roster: roster.map((seat) => seat.name), lastSaved, lastCompletedTurn,
+    })) });
+  };
+  const checkpoint = (completed: string | null) => {
+    if (!saved || !match) throw new Error('No active saved Match.');
+    const activeMatch = match;
+    const number = saved.checkpointNumber + (completed === null ? 0 : 1);
+    const completedPlayer = match.players.find((player) => player.id === completed);
+    const updated = {
+      ...saved, checkpoint: persistence(() => activeMatch.save()), roster: savedRoster(), lastSaved: new Date().toISOString(),
+      checkpointNumber: number,
+      lastCompletedTurn: completed === null ? saved.lastCompletedTurn :
+        `${seats.find((seat) => seat.id === completed)?.name ?? completed} — ${completedPlayer?.forfeited ? 'Seat slot' : 'Turn'} ${number}`,
+    };
+    persistence(() => store.write(updated));
+    saved = updated;
+    for (const control of controls) saveList(control);
+  };
+  const saveSeatChanges = () => {
+    if (!saved) return;
+    const updated = { ...saved, roster: savedRoster() };
+    persistence(() => store.write(updated));
+    saved = updated;
+  };
+  const disconnectEliminatedSeats = () => {
+    if (!match) return;
+    for (const seat of seats) {
+      if (!eliminatedSeats.has(seat.id) && match.players.some((player) => player.id === seat.id && player.forfeited)) {
+        eliminatedSeats.add(seat.id);
+        seat.client?.close(4002, 'Seat forfeited.');
+        seat.client = undefined;
+      }
+    }
+  };
+  const publish = () => {
+    if (storageFailed) return;
+    const forfeited = new Set(match?.players.filter((player) => player.forfeited).map((player) => player.id));
+    const roster = seats.map((seat) => ({
+      id: seat.id, name: seat.name, host: seat === hostSeat,
+      connected: seat.client?.readyState === WebSocket.OPEN && !forfeited.has(seat.id),
+    }));
+    const paused = (match?.stage === 'selection' && match.order.some((id) =>
+      !seats.some((seat) => seat.id === id && seat.client?.readyState === WebSocket.OPEN))) ||
+      (match?.stage === 'ready' && !seats.some((seat) =>
+        seat.id === match?.currentTurn && seat.client?.readyState === WebSocket.OPEN));
+    for (const client of sockets.clients) {
+      const viewer = seats.find((seat) => seat.client === client);
+      send(client, { type: 'state', phase, seats: roster, ...(match ? { match: match.snapshot(viewer?.id, !!paused) } : {}) });
+      if (controls.has(client)) {
+        send(client, { type: 'requests', requests: pending.map(({ id, name }) => ({
+          id, name, eligible: !seats.some((seat) => nameKey(seat.name) === nameKey(name)),
+        })) });
+      }
+    }
+    disconnectEliminatedSeats();
+  };
+
+  function broadcast() {
+    const snapshot = JSON.stringify({ type: 'lobby', connectedClients: sockets.clients.size });
+    for (const client of sockets.clients) {
+      if (client.readyState === WebSocket.OPEN) client.send(snapshot);
+    }
+  }
+
+  sockets.on('connection', (client, request) => {
+    client.on('error', (error) => console.error('Lobby connection error:', error.message));
+    broadcast();
+    publish();
+    client.on('message', (data) => {
+      let message: unknown;
+      try {
+        message = JSON.parse(data.toString());
+      } catch {
+        client.send(JSON.stringify({ type: 'error', message: 'Invalid message.' }));
+        return;
+      }
+      if (!message || typeof message !== 'object' || Array.isArray(message)) {
+        send(client, { type: 'error', message: 'Invalid message.' });
+        return;
+      }
+      const action = message as Record<string, unknown>;
+      if (storageFailed) {
+        send(client, { type: 'error', message: 'Saving failed. Restart the host and load the last recoverable Match.' });
+        return;
+      }
+      try {
+      if (action.type === 'host' && action.token === controlToken &&
+          ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '') &&
+          !seats.some((seat) => seat.client === client)) {
+        const pendingIndex = pending.findIndex((entry) => entry.client === client);
+        if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
+        controls.add(client);
+        send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code });
+        saveList(client);
+        publish();
+      } else if (action.type === 'list-saves' && controls.has(client)) {
+        saveList(client);
+      } else if (action.type === 'rename-save' && controls.has(client)) {
+        if (typeof action.id !== 'string' || typeof action.name !== 'string' || !action.name.trim()) {
+          send(client, { type: 'error', message: 'Choose a saved Match and a nonempty name.' });
+          return;
+        }
+        const entry = persistence(() => store.list()).find((item) => item.id === action.id);
+        if (!entry) {
+          send(client, { type: 'error', message: 'Saved Match not found.' });
+          return;
+        }
+        entry.label = action.name.trim();
+        persistence(() => store.write(entry));
+        if (saved?.id === entry.id) saved.label = entry.label;
+        saveList(client);
+      } else if (action.type === 'load-save' && controls.has(client)) {
+        if (phase !== 'lobby' || typeof action.id !== 'string') {
+          send(client, { type: 'error', message: 'Select a saved Match from the Lobby.' });
+          return;
+        }
+        const entry = persistence(() => store.list()).find((item) => item.id === action.id);
+        if (!entry) {
+          send(client, { type: 'error', message: 'Saved Match not found.' });
+          return;
+        }
+        const restored = persistence(() => Match.restore(entry.checkpoint, options.randomIndex));
+        if (restored.players.length !== entry.roster.length ||
+            entry.roster.some((seat) => !restored.players.some((player) => player.id === seat.id))) {
+          throw new PersistenceError('Saved Match roster does not match its checkpoint.');
+        }
+        for (const seat of seats) seat.client?.close(4001, 'Loading saved Match.');
+        seats.splice(0, seats.length, ...entry.roster.map(({ id, name, code }) => ({ id, name, code })));
+        const loadedHost = seats.find((seat) => entry.roster.some((rosterSeat) => rosterSeat.id === seat.id && rosterSeat.host));
+        if (!loadedHost) throw new Error('Saved Match has no Host Seat.');
+        hostSeat = loadedHost;
+        for (const seat of seats) issuedCodes.add(seat.code);
+        eliminatedSeats.clear();
+        for (const seat of entry.roster.filter((seat) => seat.forfeited)) eliminatedSeats.add(seat.id);
+        pending.splice(0).forEach((entry) => send(entry.client, { type: 'rejected', message: 'A saved Match was loaded.' }));
+        saved = entry;
+        match = restored;
+        match.onCheckpoint = checkpoint;
+        phase = 'match';
+        for (const seat of entry.roster.filter((seat) => seat.forfeited)) {
+          if (!restored.players.find((player) => player.id === seat.id)?.forfeited) {
+            const error = restored.forfeit(seat.id, () => false);
+            if (error) throw new PersistenceError(`Could not restore forfeited Seat: ${error}`);
+          }
+        }
+        restored.resumeEliminatedSlot();
+        send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code });
+        publish();
+      } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
+          typeof action.code === 'string') {
+        const key = nameKey(action.name);
+        const seat = seats.find((entry) => nameKey(entry.name) === key && entry.code === action.code &&
+          !match?.players.some((player) => player.id === entry.id && player.forfeited));
+        if (!seat || controls.has(client) || seats.some((entry) => entry.client === client && entry !== seat)) {
+          send(client, { type: 'error', message: 'Invalid name or reconnect code.' });
+          return;
+        }
+        const pendingIndex = pending.findIndex((entry) => entry.client === client);
+        if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
+        if (seat.client !== client) seat.client?.close(4001, 'Seat reclaimed by another connection.');
+        seat.client = client;
+        match?.resumeTurn(seat.id, (id) =>
+          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
+        send(client, { type: 'identity', name: seat.name, code: seat.code });
+        publish();
+      } else if (action.type === 'request') {
+        if (phase !== 'lobby') {
+          send(client, { type: 'error', message: 'The roster is locked.' });
+          return;
+        }
+        if (typeof action.name !== 'string' || !action.name.trim() ||
+            controls.has(client) || seats.some((seat) => seat.client === client)) {
+          send(client, { type: 'error', message: 'Enter a name from an unseated Player connection.' });
+          return;
+        }
+        const old = pending.findIndex((entry) => entry.client === client);
+        if (old >= 0) pending.splice(old, 1);
+        const entry = { id: id(), name: action.name.trim(), client };
+        pending.push(entry);
+        send(client, { type: 'requested', id: entry.id });
+        publish();
+      } else if ((action.type === 'approve' || action.type === 'reject') && controls.has(client)) {
+        if (phase !== 'lobby') {
+          send(client, { type: 'error', message: 'The roster is locked.' });
+          return;
+        }
+        const index = pending.findIndex((entry) => entry.id === action.id);
+        if (index < 0) {
+          send(client, { type: 'error', message: 'Request no longer exists.' });
+          return;
+        }
+        const entry = pending[index];
+        if (entry.client.readyState !== WebSocket.OPEN) {
+          pending.splice(index, 1);
+          send(client, { type: 'error', message: 'Player disconnected before the request was handled.' });
+          publish();
+          return;
+        }
+        if (action.type === 'approve' && seats.some((seat) => nameKey(seat.name) === nameKey(entry.name))) {
+          send(client, { type: 'error', message: 'That name is already reserved.' });
+          return;
+        }
+        if (action.type === 'approve' && seats.length >= 4) {
+          send(client, { type: 'error', message: 'All Seats are reserved.' });
+          return;
+        }
+        pending.splice(index, 1);
+        if (action.type === 'reject') send(entry.client, { type: 'rejected' });
+        else {
+          const seat = { id: id(), name: entry.name, code: code(), client: entry.client };
+          seats.push(seat);
+          send(entry.client, { type: 'identity', name: seat.name, code: seat.code });
+        }
+        publish();
+      } else if (action.type === 'rename' && controls.has(client)) {
+        const name = action.name;
+        if (phase !== 'lobby' || typeof name !== 'string' || !name.trim() ||
+            seats.some((seat) => seat !== hostSeat && nameKey(seat.name) === nameKey(name))) {
+          send(client, { type: 'error', message: 'Choose a nonempty, unreserved name in the Lobby.' });
+          return;
+        }
+        hostSeat.name = name.trim();
+        if (hostSeat.client) send(hostSeat.client, { type: 'identity', name: hostSeat.name, code: hostSeat.code });
+        send(client, { type: 'renamed', name: hostSeat.name, code: hostSeat.code });
+        publish();
+      } else if (action.type === 'remove' && controls.has(client)) {
+        const index = seats.findIndex((seat) => seat.id === action.id);
+        if (phase !== 'lobby' || index <= 0 || seats[index].client?.readyState === WebSocket.OPEN) {
+          send(client, { type: 'error', message: 'Only disconnected Lobby Players can be removed.' });
+          return;
+        }
+        seats.splice(index, 1);
+        publish();
+      } else if (action.type === 'start' && controls.has(client)) {
+        if (phase !== 'lobby' || seats.length < 2 || seats.some((seat) => seat.client?.readyState !== WebSocket.OPEN)) {
+          send(client, { type: 'error', message: 'Starting requires 2–4 connected Players in the Lobby.' });
+          return;
+        }
+        try {
+          match = new Match(seats.map((seat) => seat.id), options.randomIndex);
+        } catch (error) {
+          if (!(error instanceof MatchSetupError)) throw error;
+          send(client, { type: 'error', message: error.message });
+          return;
+        }
+        phase = 'match';
+        const timestamp = new Date().toISOString();
+        const startedMatch = match;
+        const initialSave: SavedMatch = { version: 1, id: id(), label: `${new Date(timestamp).toLocaleString()} — ${seats.map((seat) => seat.name).join(', ')}`,
+          roster: [], lastSaved: timestamp, lastCompletedTurn: null, checkpointNumber: 0, checkpoint: persistence(() => startedMatch.save()) };
+        initialSave.roster = savedRoster();
+        persistence(() => store.write(initialSave));
+        saved = initialSave;
+        for (const control of controls) saveList(control);
+        match.onCheckpoint = checkpoint;
+        for (const entry of pending.splice(0)) send(entry.client, { type: 'rejected', message: 'The roster is locked.' });
+        publish();
+      } else if (action.type === 'choose-planet') {
+        const seat = seats.find((entry) => entry.client === client);
+        if (!match || !seat) {
+          send(client, { type: 'error', message: 'Only seated Players can choose a Planet.' });
+          return;
+        }
+        if (match.order.some((id) => !seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))) {
+          send(client, { type: 'error', message: 'Planet selection is paused while a Player is disconnected.' });
+          return;
+        }
+        const error = match.choose(seat.id, action.planet);
+        if (error) send(client, { type: 'error', message: error });
+        else {
+          if (match.stage === 'selection') checkpoint(null);
+          publish();
+        }
+      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'choose-survey', 'play-power', 'attack', 'choose-defense', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
+        const seat = seats.find((entry) => entry.client === client);
+        if (!match || !seat) {
+          send(client, { type: 'error', message: 'Only seated Players can take a Turn.' });
+          return;
+        }
+        const connected = (id: string) =>
+          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN);
+        const error = match.awaitingDefense && action.type !== 'choose-defense' ? 'Resolve the pending Defense choice first.'
+          : action.type === 'attack' && action.targetDefense !== undefined ? 'Choose a Defense only when the strike resolves.'
+          : action.type === 'choose-defense' ? match.chooseDefense(seat.id, action.defense, connected)
+          : action.type === 'draw' ? match.drawAction(seat.id)
+          : action.type === 'exchange' ? match.exchange(seat.id, action.index)
+            : action.type === 'build' ? match.build(seat.id, action.structure, action.location, action.resources, action.credits)
+              : action.type === 'salvage' ? match.salvage(seat.id, action.location, action.resources)
+              : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
+              : action.type === 'play-power' ? match.playPower(seat.id, action.index)
+              : action.type === 'attack' ? match.attack(seat.id, action.weaponLocation, action.target,
+                action.targetLocation, connected)
+              : action.type === 'offer-trade' ? match.offerTrade(seat.id, action.to, action.offer, action.request)
+                : action.type === 'accept-trade' || action.type === 'decline-trade' ? match.respondTrade(seat.id, action.tradeId,
+                  action.type === 'accept-trade', (id) => seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))
+                : match.endTurn(seat.id, connected);
+        if (error) send(client, { type: 'error', message: error });
+        else publish();
+      } else if (action.type === 'forfeit') {
+        const seat = controls.has(client) ? seats.find((entry) => entry.id === action.id) : seats.find((entry) => entry.client === client);
+        if (!match || !seat) {
+          send(client, { type: 'error', message: 'Only a Player or the Host can forfeit a Seat.' });
+          return;
+        }
+        if (match.stage === 'finished' || match.players.find((player) => player.id === seat.id)?.forfeited) {
+          send(client, { type: 'error', message: 'That Seat cannot forfeit now.' });
+          return;
+        }
+        if (saved) {
+          const updated = { ...saved, roster: savedRoster().map((entry) => entry.id === seat.id ? { ...entry, forfeited: true } : entry) };
+          persistence(() => store.write(updated));
+          saved = updated;
+        }
+        const error = match.forfeit(seat.id, (id) =>
+          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
+        if (error) {
+          if (saved) {
+            const updated = { ...saved, roster: saved.roster.map((entry) => entry.id === seat.id ? { ...entry, forfeited: false } : entry) };
+            persistence(() => store.write(updated));
+            saved = updated;
+          }
+          send(client, { type: 'error', message: error });
+        } else {
+          publish();
+        }
+      } else if (action.type === 'reset' && controls.has(client)) {
+        const seat = seats.find((entry) => entry.id === action.id);
+        if (!seat || match?.players.some((player) => player.id === seat.id && player.forfeited)) {
+          send(client, { type: 'error', message: 'Seat not found.' });
+          return;
+        }
+        const oldCode = seat.code;
+        seat.code = code();
+        saveSeatChanges();
+        if (seat.client) send(seat.client, {
+          type: 'code-reset',
+          code: oldCode,
+          message: 'Your reconnect code was reset. Ask the Host for the new code.',
+        });
+        send(client, { type: 'reset', id: seat.id, name: seat.name, code: seat.code });
+      } else {
+        send(client, { type: 'error', message: 'Action is not authorized or not recognized.' });
+      }
+      } catch (error) {
+        if (!(error instanceof PersistenceError)) throw error;
+        console.error('Match persistence failed:', error);
+        storageFailed = true;
+        for (const connection of sockets.clients) {
+          send(connection, { type: 'error', message: 'Saving failed. Restart the host and load the last recoverable Match.' });
+        }
+      }
+    });
+    client.on('close', () => {
+      controls.delete(client);
+      for (const seat of seats) if (seat.client === client) seat.client = undefined;
+      const index = pending.findIndex((entry) => entry.client === client);
+      if (index >= 0) pending.splice(index, 1);
+      broadcast();
+      publish();
+    });
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(options.port, options.host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const port = (server.address() as AddressInfo).port;
+  const addresses = options.host === '0.0.0.0'
+    ? Object.values(networkInterfaces()).flatMap((interfaces) =>
+      (interfaces ?? []).filter((address) => address.family === 'IPv4' && !address.internal)
+        .map((address) => address.address))
+    : [options.host];
+  const urls = [...new Set(addresses)].map((address) => `http://${address}:${port}/`);
+  if (urls.length === 0) urls.push(`http://127.0.0.1:${port}/`);
+  try {
+    joinEntries = await Promise.all(urls.map(async (url) => ({ url, qr: await QRCode.toDataURL(url) })));
+  } catch (error) {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    throw error;
+  }
+  return {
+    port,
+    urls,
+    controlToken,
+    close: async () => {
+      for (const client of sockets.clients) {
+        if (client.readyState === WebSocket.OPEN) {
+          send(client, { type: 'host-stopping', message: 'The host is stopping. The Match is paused.' });
+          client.close(1001, 'Host stopping.');
+        } else {
+          client.terminate();
+        }
+      }
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+    },
+  };
+}

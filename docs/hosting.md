@@ -1,0 +1,65 @@
+# Hosting a local Lobby
+
+Install Node.js 20 or newer. From this directory, run `npm install` once to
+install dependencies, then start the host with:
+
+```sh
+npm start
+```
+
+Open the **host-only** localhost link printed in the terminal on the host
+computer. Keep that link private: it grants access to the separate Host
+controls. The Host is automatically assigned a Seat and can change the
+default name `Host` in the Lobby.
+Share a LAN URL or QR code (not the host-only link) with other devices on the
+same network. If several addresses are listed, use one reachable from the
+other device.
+
+Players request Seats by name; the Host approves or rejects each request.
+Names are trimmed and must be unique without regard to case. A rejected
+Player can request again. Each approved Player should keep their private
+reconnect code. The browser also saves it locally for reconnecting; anyone
+with the name and code can reclaim that Seat, replacing its prior connection.
+Disconnected Lobby Players keep their Seats until the Host removes them.
+
+The Host can start with two to four connected Players. Starting locks the
+roster and randomizes the Turn order. Players choose distinct Planets in that
+order; selection pauses if any remaining Player disconnects and resumes on
+reconnection. A Player or the Host can permanently forfeit a Seat during
+selection. If only one Player remains, that Player wins immediately.
+
+Once selection is complete, the first Player draws their Turn-start cards.
+Use Fleet command to build, Salvage, exchange a Resource card, draw instead,
+play a Supply Cache, or propose a trade. Space credit draws add their printed
+value to a fungible balance; drawn cards return to the credit discard pile.
+Select the exact Resource cards and enough Space credits when building; any
+overpayment is spent. Paid Resource cards remain with the Structure until it
+leaves play. On Salvage, choose the refunded cards from that payment; the rest
+enter the Resource/Power discard pile. Recycling Centres add one Resource
+refund each, capped at the original payment. Trade
+proposals stay pending until the recipient accepts, and Structure transfers
+carry their paid Resource cards, require an open destination and the proposer's
+unused Main action. End the Turn after taking a Main action. Survey Array
+choices are private. Attacks and Planet-specific abilities are available
+according to their in-game rules. When an Arak strike succeeds and the actual
+target has a Defense, Arak's Player chooses which Defense to ignore after any
+redirection. The Match waits for that choice, including after a reconnect.
+If the attacker has been eliminated, the strike resolves without that bypass.
+
+A disconnected Match Player keeps their Seat; the Match waits when their Turn
+arrives. If a code is lost, the Host should verify the Player's identity
+outside the game, reset the code in Host controls, and share the new code
+privately. The old code stops working immediately. Host controls use their own
+connection and remain available if the Host's Player connection disconnects.
+Stopping the host notifies connected Players. Matches are saved on the host
+computer in `~/.space-wars/saves`. After restarting, open Host controls and
+explicitly select a saved Match; the host never loads one automatically.
+The Host can rename its label. Players reclaim their Seats using the same
+names and codes. Gameplay since the last completed Turn is rolled back, while
+Seat forfeits and code resets are retained.
+
+After dependencies are installed, hosting and joining do not use the internet.
+If another device cannot connect, check that both devices are on the same LAN,
+that the host firewall allows inbound TCP connections on port 3000, and that
+the network does not isolate clients. Set the `PORT` environment variable before
+starting to use another port. Stop the host with Ctrl+C.
