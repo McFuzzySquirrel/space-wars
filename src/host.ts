@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Match, MatchSetupError } from './match.js';
 
-export async function startHost(options: { port: number; host: string }) {
+export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number }) {
   const files = await Promise.all(['index.html', 'client.js', 'style.css'].map((name) =>
     readFile(new URL(`../public/${name}`, import.meta.url))));
   const assets = new Map([
@@ -58,8 +58,10 @@ export async function startHost(options: { port: number; host: string }) {
   };
   const publish = () => {
     const roster = seats.map((seat) => ({ id: seat.id, name: seat.name, host: seat === hostSeat, connected: seat.client?.readyState === WebSocket.OPEN }));
-    const paused = match?.stage === 'selection' && match.order.some((id) =>
-      !seats.some((seat) => seat.id === id && seat.client?.readyState === WebSocket.OPEN));
+    const paused = (match?.stage === 'selection' && match.order.some((id) =>
+      !seats.some((seat) => seat.id === id && seat.client?.readyState === WebSocket.OPEN))) ||
+      (match?.stage === 'ready' && !seats.some((seat) =>
+        seat.id === match?.currentTurn && seat.client?.readyState === WebSocket.OPEN));
     for (const client of sockets.clients) {
       const viewer = seats.find((seat) => seat.client === client);
       send(client, { type: 'state', phase, seats: roster, ...(match ? { match: match.snapshot(viewer?.id, !!paused) } : {}) });
@@ -116,6 +118,7 @@ export async function startHost(options: { port: number; host: string }) {
         if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
         if (seat.client !== client) seat.client?.close(4001, 'Seat reclaimed by another connection.');
         seat.client = client;
+        match?.resumeTurn(seat.id);
         send(client, { type: 'identity', name: seat.name, code: seat.code });
         publish();
       } else if (action.type === 'request') {
@@ -192,7 +195,7 @@ export async function startHost(options: { port: number; host: string }) {
           return;
         }
         try {
-          match = new Match(seats.map((seat) => seat.id));
+          match = new Match(seats.map((seat) => seat.id), options.randomIndex);
         } catch (error) {
           if (!(error instanceof MatchSetupError)) throw error;
           send(client, { type: 'error', message: error.message });
@@ -214,13 +217,35 @@ export async function startHost(options: { port: number; host: string }) {
         const error = match.choose(seat.id, action.planet);
         if (error) send(client, { type: 'error', message: error });
         else publish();
+      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'choose-survey', 'play-power', 'attack', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
+        const seat = seats.find((entry) => entry.client === client);
+        if (!match || !seat) {
+          send(client, { type: 'error', message: 'Only seated Players can take a Turn.' });
+          return;
+        }
+        const nextId = match.order[(match.order.indexOf(seat.id) + 1) % match.order.length];
+        const error = action.type === 'draw' ? match.drawAction(seat.id)
+          : action.type === 'exchange' ? match.exchange(seat.id, action.index)
+            : action.type === 'build' ? match.build(seat.id, action.structure, action.location, action.resources, action.credits)
+              : action.type === 'salvage' ? match.salvage(seat.id, action.location, action.resources)
+              : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
+              : action.type === 'play-power' ? match.playPower(seat.id, action.index)
+              : action.type === 'attack' ? 'Attack is unavailable until combat is implemented.'
+              : action.type === 'offer-trade' ? match.offerTrade(seat.id, action.to, action.offer, action.request)
+                : action.type === 'accept-trade' || action.type === 'decline-trade' ? match.respondTrade(seat.id, action.tradeId,
+                  action.type === 'accept-trade', (id) => seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))
+              : match.endTurn(seat.id, seats.some((entry) =>
+                entry.id === nextId && entry.client?.readyState === WebSocket.OPEN));
+        if (error) send(client, { type: 'error', message: error });
+        else publish();
       } else if (action.type === 'forfeit') {
         const seat = controls.has(client) ? seats.find((entry) => entry.id === action.id) : seats.find((entry) => entry.client === client);
         if (!match || !seat) {
           send(client, { type: 'error', message: 'Only a Player or the Host can forfeit a Seat.' });
           return;
         }
-        const error = match.forfeit(seat.id);
+        const error = match.forfeit(seat.id, (id) =>
+          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
         if (error) send(client, { type: 'error', message: error });
         else {
           seat.client?.close(4002, 'Seat forfeited.');

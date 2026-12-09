@@ -16,8 +16,9 @@ section { margin-top: 1.25rem; padding: 1.25rem; border: 1px solid #334661; bord
 [hidden] { display: none !important; }
 form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin: 1rem 0; }
 label { width: 100%; color: #b7c8df; }
-input, button { font: inherit; border-radius: 6px; padding: .55rem .7rem; }
-input { background: #101829; color: #eef4ff; border: 1px solid #71839b; min-width: 0; max-width: 100%; }
+input, select, button { font: inherit; border-radius: 6px; padding: .55rem .7rem; }
+input, select { background: #101829; color: #eef4ff; border: 1px solid #71839b; min-width: 0; max-width: 100%; }
+fieldset { width: 100%; min-width: 0; border: 1px solid #71839b; border-radius: 6px; }
 button { background: #78dded; color: #101829; border: 0; cursor: pointer; font-weight: 700; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 ul { padding-left: 1.3rem; }
