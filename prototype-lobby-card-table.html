@@ -1,0 +1,702 @@
+<!doctype html>
+<!-- Three radically different lobby and battle-screen layouts, switchable with ?variant=A|B|C. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a30">
+  <title>Space Wars — Lobby &amp; Card Table Prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #edf2ff;
+      --muted: #9aa8c2;
+      --dim: #6f7d98;
+      --line: #2a3855;
+      --panel: #17243b;
+      --panel-2: #1d2c46;
+      --base: #101a30;
+      --base-2: #0c1426;
+      --blue: #70b8ff;
+      --cyan: #7de4df;
+      --gold: #f0c873;
+      --red: #ff887e;
+      --green: #83d6a5;
+      --violet: #c3a5ff;
+      font: 15px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      color: var(--ink);
+      background: var(--base);
+    }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+    }
+    .app { max-width: 1440px; min-height: 100vh; margin: auto; padding: 22px 28px 112px; }
+    .topbar { display: flex; align-items: center; gap: 20px; min-height: 48px; }
+    .brand { display: flex; align-items: center; gap: 11px; margin-right: auto; font-size: 15px; font-weight: 850; letter-spacing: .16em; }
+    .brand-mark {
+      display: grid; width: 35px; height: 35px; place-items: center; border: 1px solid #6a8bb5;
+      border-radius: 11px; background: linear-gradient(145deg, #27456a, #17253f); color: var(--cyan);
+      box-shadow: inset 0 1px #ffffff18;
+    }
+    .brand-mark svg { width: 22px; height: 22px; }
+    .prototype-tag, .network-tag, .phase-tag, .seat-tag, .tiny-tag {
+      display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; border: 1px solid var(--line);
+      border-radius: 999px; color: var(--muted); background: #101a2bbd; font-size: 11px; font-weight: 700;
+      letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+    }
+    .prototype-tag { color: var(--gold); border-color: #775f35; }
+    .network-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .topbar-tools { display: flex; align-items: center; gap: 10px; }
+    .top-icon, .quiet-button, .icon-button, .switcher button, .tab, .ghost-button {
+      border: 1px solid var(--line); background: #18253b; cursor: pointer;
+    }
+    .top-icon { display: grid; width: 37px; height: 37px; place-items: center; border-radius: 12px; color: var(--muted); }
+    .top-icon svg { width: 17px; height: 17px; }
+    .tabs { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: #0e182b; }
+    .tab { padding: 7px 14px; border-color: transparent; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 700; }
+    .tab[aria-selected="true"] { border-color: #395777; background: #233953; color: var(--ink); }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin: 34px 0 23px; }
+    .eyebrow { margin: 0 0 7px; color: var(--cyan); font-size: 11px; font-weight: 800; letter-spacing: .17em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(26px, 3.2vw, 42px); line-height: 1.08; letter-spacing: -.04em; }
+    .subtitle { max-width: 670px; margin: 9px 0 0; color: var(--muted); }
+    .phase-tag { color: var(--blue); border-color: #36567a; }
+    .layout-note {
+      display: flex; align-items: center; gap: 9px; margin: 0 0 18px; padding: 10px 13px;
+      border: 1px solid #574c32; border-radius: 11px; background: #372d191c; color: #d7c693; font-size: 12px;
+    }
+    .layout-note strong { color: var(--gold); }
+    .panel { border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(155deg, #1a2942f2, #142037f5); box-shadow: 0 16px 38px #050a151c, inset 0 1px #ffffff08; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+    .panel-head h2, .section-title { margin: 0; font-size: 14px; letter-spacing: -.01em; }
+    .kicker { color: var(--dim); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .muted { color: var(--muted); }
+    .dim { color: var(--dim); }
+    .small { font-size: 12px; }
+    .tiny { font-size: 10px; }
+    .rule { height: 1px; border: 0; background: var(--line); }
+    .seat-list { display: grid; gap: 9px; }
+    .seat-row { display: flex; align-items: center; gap: 11px; min-height: 57px; padding: 9px 11px; border: 1px solid #30405c; border-radius: 12px; background: #111d31; }
+    .avatar { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: #304b6a; color: var(--cyan); font-weight: 850; }
+    .avatar.gold { background: #4a3e2d; color: var(--gold); }
+    .avatar.purple { background: #403553; color: var(--violet); }
+    .avatar.green { background: #244338; color: var(--green); }
+    .seat-copy { min-width: 0; flex: 1; }
+    .seat-copy strong { display: block; font-size: 13px; }
+    .seat-copy span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .seat-state { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-size: 10px; font-weight: 750; text-transform: uppercase; white-space: nowrap; }
+    .seat-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .seat-state.pending { color: var(--gold); }
+    .seat-state.offline { color: var(--red); }
+    .seat-state.pending::before { background: currentColor; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 8px 13px; border: 1px solid #47719a; border-radius: 10px; background: #2b5276; color: #f4f8ff; cursor: pointer; font-size: 12px; font-weight: 800; transition: .15s ease; }
+    .btn:hover { filter: brightness(1.13); transform: translateY(-1px); }
+    .btn.secondary { border-color: #43516a; background: #24334b; }
+    .btn.subtle { border-color: transparent; background: transparent; color: var(--muted); }
+    .btn.approve { min-height: 31px; padding: 5px 9px; border-color: #367353; background: #21573e; }
+    .btn.decline { min-height: 31px; padding: 5px 9px; border-color: #593a44; background: #422b36; color: #ffb6ae; }
+    .btn:disabled { opacity: .42; cursor: not-allowed; transform: none; }
+    .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .request-form { display: flex; gap: 8px; margin-top: 13px; }
+    .request-form input { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid #364762; border-radius: 10px; background: #0f192a; color: var(--ink); }
+    .request-form input::placeholder { color: #72809a; }
+    .seat-count { color: var(--muted); font-size: 11px; }
+    .join-code { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px; border: 1px dashed #42536e; border-radius: 11px; color: var(--muted); font-size: 11px; }
+    .join-code code { margin-left: auto; color: var(--cyan); font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; }
+    .lobby-footer { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--line); }
+    .toast { position: fixed; z-index: 20; left: 50%; bottom: 86px; max-width: calc(100vw - 30px); padding: 10px 14px; transform: translate(-50%, 12px); border: 1px solid #506888; border-radius: 12px; background: #1b2b45; color: var(--ink); box-shadow: 0 14px 40px #0007; font-size: 12px; opacity: 0; pointer-events: none; transition: .18s ease; }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
+    .status-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+    .status-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid #30405b; border-radius: 10px; background: #111d31; color: var(--muted); font-size: 11px; }
+    .status-chip strong { color: var(--ink); }
+    .planet-card { position: relative; overflow: hidden; padding: 15px; border: 1px solid #334867; border-radius: 15px; background: linear-gradient(145deg, #223b59, #172740 70%); }
+    .planet-card::after { position: absolute; top: -34px; right: -24px; width: 108px; height: 108px; border: 1px solid #9edcf02a; border-radius: 50%; content: ""; }
+    .planet-top { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 9px; }
+    .planet-name { font-size: 14px; font-weight: 850; }
+    .life { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 12px; font-weight: 800; }
+    .life-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+    .build-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 14px; }
+    .build-slot { min-height: 57px; padding: 7px 5px; border: 1px dashed #657a97; border-radius: 10px; background: #101a2b78; text-align: center; }
+    .build-slot b { display: block; color: #9bb1cf; font-size: 11px; }
+    .build-slot span { display: block; margin-top: 3px; color: var(--dim); font-size: 9px; }
+    .build-slot.filled { border-style: solid; border-color: #8d7449; background: #332c2070; }
+    .build-slot.filled b { color: var(--gold); }
+    .player-track { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 5px 0 12px; }
+    .track-seat { flex: 1 0 116px; padding: 9px 11px; border: 1px solid #35445e; border-radius: 12px; background: #121e32; }
+    .track-seat.current { border-color: #66b9c3; }
+    .track-seat.eliminated { opacity: .48; }
+    .track-seat strong { display: block; font-size: 11px; }
+    .track-seat span { color: var(--muted); font-size: 10px; }
+    .track-arrow { color: #72839f; }
+    .hand { display: flex; gap: 9px; overflow-x: auto; padding: 4px 2px 8px; }
+    .hand-card { position: relative; flex: 0 0 115px; min-height: 126px; padding: 11px 10px; border: 1px solid #56708e; border-radius: 12px; background: linear-gradient(155deg, #294765, #17283e); cursor: pointer; text-align: left; }
+    .hand-card:hover, .hand-card.selected { border-color: var(--cyan); transform: translateY(-2px); }
+    .hand-card.power { border-color: #735f94; background: linear-gradient(155deg, #45385e, #25243b); }
+    .hand-card .card-type { display: block; color: var(--cyan); font-size: 9px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+    .hand-card.power .card-type { color: var(--violet); }
+    .hand-card b { display: block; margin-top: 14px; font-size: 12px; }
+    .hand-card small { display: block; margin-top: 5px; color: #afbdd2; font-size: 10px; line-height: 1.35; }
+    .resource-pile { display: flex; gap: 8px; }
+    .resource-box { flex: 1; padding: 10px 11px; border: 1px solid #35445f; border-radius: 11px; background: #101a2c; }
+    .resource-box span { display: block; color: var(--muted); font-size: 10px; }
+    .resource-box strong { display: block; margin-top: 3px; font-size: 18px; }
+    .action-list { display: grid; gap: 8px; }
+    .action-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 1px solid #34435d; border-radius: 11px; background: #111d31; cursor: pointer; text-align: left; }
+    .action-option:hover, .action-option[aria-pressed="true"] { border-color: #67b9c4; background: #20394c; }
+    .action-option:disabled { opacity: .48; cursor: not-allowed; }
+    .action-icon { display: grid; flex: 0 0 31px; width: 31px; height: 31px; place-items: center; border-radius: 9px; background: #29405d; color: var(--cyan); font-weight: 900; }
+    .action-option strong { display: block; font-size: 12px; }
+    .action-option small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .turn-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid #4d657b; border-radius: 12px; background: linear-gradient(90deg, #223d52, #1b2b43); }
+    .turn-banner strong { font-size: 12px; }
+    .turn-banner span { color: var(--muted); font-size: 10px; }
+    .feed { display: grid; gap: 9px; }
+    .feed-item { display: flex; gap: 9px; align-items: flex-start; color: var(--muted); font-size: 11px; }
+    .feed-dot { flex: 0 0 7px; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--blue); }
+    .log-time { color: var(--dim); font-size: 9px; }
+    .empty-note { padding: 12px; border: 1px dashed #465873; border-radius: 10px; color: var(--muted); font-size: 11px; }
+
+    /* A: command-centre sidebar with a prominent shared seat and table view. */
+    .variant-a .lobby-a { display: grid; grid-template-columns: minmax(280px, .82fr) minmax(430px, 1.35fr); gap: 16px; }
+    .variant-a .panel { padding: 19px; }
+    .variant-a .join-panel { display: flex; flex-direction: column; }
+    .variant-a .join-panel .join-lower { margin-top: auto; padding-top: 18px; }
+    .variant-a .battle-a { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(290px, .8fr); gap: 15px; }
+    .variant-a .battle-main { display: grid; gap: 14px; }
+    .variant-a .battle-side { display: grid; align-content: start; gap: 14px; }
+    .variant-a .battle-board { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(260px, 1.2fr); align-items: center; gap: 16px; }
+    .variant-a .opponent-list { display: grid; gap: 8px; }
+    .opponent { display: flex; align-items: center; gap: 10px; padding: 9px; border: 1px solid #30405b; border-radius: 11px; background: #111d31; color: var(--ink); text-align: left; }
+    .variant-a button.opponent { width: 100%; cursor: pointer; }
+    .opponent .seat-copy { flex: 1; }
+    .opponent strong { font-size: 11px; }
+    .opponent .seat-copy span { color: var(--muted); font-size: 10px; }
+
+    /* B: an orbit map where seats and build locations form the visual centre. */
+    .variant-b .lobby-b { display: grid; grid-template-columns: minmax(250px, .9fr) minmax(360px, 1.3fr) minmax(230px, .8fr); gap: 13px; align-items: stretch; }
+    .variant-b .panel { padding: 17px; }
+    .variant-b .orbit-panel { position: relative; display: grid; align-content: center; gap: 11px; min-height: 350px; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #263e5c, #17243b 72%); }
+    .variant-b .orbit-panel::before, .variant-b .orbit-panel::after { position: absolute; inset: 34px 20px; border: 1px solid #708aab32; border-radius: 50%; content: ""; pointer-events: none; }
+    .variant-b .orbit-panel::after { inset: 73px 58px; border-color: #708aab22; }
+    .variant-b .orbit-center { position: relative; z-index: 1; width: min(185px, 90%); margin: 6px auto; padding: 16px 13px; border: 1px solid #4e7590; border-radius: 18px; background: #172c45eb; text-align: center; box-shadow: 0 10px 24px #070d18aa; }
+    .variant-b .orbit-center .build-slots { grid-template-columns: repeat(2, 1fr); }
+    .variant-b .orbit-seat { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px; border: 1px solid #394963; border-radius: 11px; background: #121e31ee; font-size: 11px; }
+    button.orbit-seat { width: 100%; color: var(--ink); text-align: left; cursor: pointer; }
+    .variant-b .orbit-seat strong { display: block; }
+    .variant-b .orbit-seat span { color: var(--muted); font-size: 10px; }
+    .variant-b .join-orbit { display: grid; align-content: start; gap: 12px; }
+    .variant-b .battle-b { display: grid; grid-template-columns: minmax(205px, .7fr) minmax(390px, 1.35fr) minmax(260px, .85fr); gap: 13px; align-items: stretch; }
+    .variant-b .battle-b .panel { padding: 15px; }
+    .variant-b .battle-b .center-table { display: grid; align-content: start; gap: 14px; background: radial-gradient(ellipse at 50% 35%, #263e58, #16233a 73%); }
+    .variant-b .battle-b .orbit-center { width: min(230px, 100%); }
+    .variant-b .battle-b .turn-banner { display: block; text-align: center; }
+    .variant-b .battle-b .turn-banner span { display: block; margin-top: 3px; }
+    .variant-b .battle-b .hand { justify-content: center; }
+    .variant-b .battle-b .hand-card { flex-basis: 100px; min-height: 115px; }
+    .variant-b .battle-b .build-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .round-player { padding: 9px; border: 1px solid #34435e; border-radius: 12px; background: #101a2b; }
+    .round-player + .round-player { margin-top: 8px; }
+    .round-player.current { border-color: #68b7c3; }
+    .round-player strong { display: flex; justify-content: space-between; font-size: 11px; }
+    .round-player span { color: var(--muted); font-size: 10px; }
+
+    /* C: a card-table-first canvas with concise rail navigation and dense rows. */
+    .variant-c .lobby-c { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(270px, .8fr); gap: 14px; }
+    .variant-c .panel { padding: 18px; }
+    .variant-c .lobby-ledger { display: grid; gap: 9px; }
+    .variant-c .ledger-seat { display: grid; grid-template-columns: 35px minmax(100px, 1fr) minmax(70px, .7fr) auto; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid #33425d; border-radius: 11px; background: #111c2f; }
+    .variant-c .seat-role { color: var(--muted); font-size: 10px; }
+    .variant-c .ledger-actions { display: flex; gap: 6px; justify-content: end; }
+    .variant-c .lobby-c .request-card { display: grid; align-content: start; gap: 12px; }
+    .variant-c .battle-c { display: grid; grid-template-columns: minmax(200px, .7fr) minmax(430px, 1.45fr) minmax(220px, .75fr); gap: 13px; align-items: start; }
+    .variant-c .battle-c .panel { padding: 15px; }
+    .variant-c .battle-c .hand-zone { display: grid; gap: 13px; }
+    .variant-c .battle-c .hand-card { flex-basis: 102px; min-height: 117px; }
+    .variant-c .table-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+    .variant-c .table-top h2 { margin: 0; font-size: 14px; }
+    .variant-c .battle-c .planet-card { margin: 12px 0; }
+    .variant-c .battle-c .build-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .variant-c .battle-c .action-list { grid-template-columns: 1fr 1fr; }
+    .variant-c .battle-c .action-option { min-height: 75px; align-items: flex-start; }
+    .variant-c .battle-c .action-option .action-icon { flex-basis: 25px; width: 25px; height: 25px; font-size: 11px; }
+    .variant-c .battle-c .turn-banner { margin-top: 10px; }
+    .variant-c .battle-c .hand { flex-wrap: wrap; overflow: visible; }
+    .target-option[aria-pressed="true"] { border-color: var(--gold); background: #3a3428; }
+    .target-option:disabled { opacity: .48; cursor: not-allowed; }
+
+    .switcher {
+      position: fixed; z-index: 30; left: 50%; bottom: 19px; display: flex; align-items: center; gap: 9px;
+      min-height: 48px; padding: 6px 8px; transform: translateX(-50%); border: 1px solid #627997;
+      border-radius: 15px; background: #0d1729f2; box-shadow: 0 14px 45px #0009, inset 0 1px #ffffff12;
+      backdrop-filter: blur(14px);
+    }
+    .switcher button { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; color: var(--cyan); font-size: 19px; }
+    .switcher button:hover { border-color: var(--cyan); background: #223b52; }
+    .switch-label { min-width: 172px; text-align: center; }
+    .switch-label strong { display: block; font-size: 11px; }
+    .switch-label span { display: block; color: var(--muted); font-size: 9px; }
+    .switch-help { display: none; margin-left: 4px; color: var(--dim); font-size: 9px; }
+    @media (min-width: 1000px) { .switch-help { display: block; } }
+    @media (max-width: 940px) {
+      .app { padding: 17px 17px 105px; }
+      .variant-b .lobby-b { grid-template-columns: 1fr 1fr; }
+      .variant-b .lobby-b .orbit-panel { grid-column: 1 / -1; grid-row: 1; }
+      .variant-b .battle-b { grid-template-columns: 1fr 1.3fr; }
+      .variant-b .battle-b .center-table { grid-column: 1 / -1; grid-row: 1; }
+      .variant-c .battle-c { grid-template-columns: 1fr 1.4fr; }
+      .variant-c .battle-c .hand-zone { grid-column: 1 / -1; grid-row: 1; }
+      .variant-c .battle-c .battle-actions { grid-column: 2; grid-row: 2; }
+    }
+    @media (max-width: 650px) {
+      .app { padding: 12px 12px 100px; }
+      .topbar { flex-wrap: wrap; gap: 9px; }
+      .brand { margin-right: auto; }
+      .network-tag { display: none; }
+      .tabs { order: 4; width: 100%; }
+      .tabs .tab { flex: 1; }
+      .intro { align-items: start; flex-direction: column; margin-top: 24px; }
+      .variant-a .lobby-a, .variant-a .battle-a, .variant-a .battle-board,
+      .variant-b .lobby-b, .variant-b .battle-b, .variant-c .lobby-c, .variant-c .battle-c {
+        grid-template-columns: 1fr;
+      }
+      .variant-b .lobby-b .orbit-panel, .variant-b .battle-b .center-table,
+      .variant-c .battle-c .hand-zone, .variant-c .battle-c .battle-actions {
+        grid-column: auto; grid-row: auto;
+      }
+      .variant-b .lobby-b .orbit-panel { min-height: 310px; }
+      .variant-a .panel, .variant-b .panel, .variant-c .panel { padding: 14px; }
+      .variant-c .ledger-seat { grid-template-columns: 35px minmax(70px, 1fr) auto; }
+      .variant-c .seat-role { display: none; }
+      .variant-c .ledger-actions { grid-column: 2 / -1; }
+      .variant-c .battle-c .action-list { grid-template-columns: 1fr; }
+      .switcher { bottom: 10px; }
+      .switch-label { min-width: 155px; }
+      .switch-help { display: none; }
+      .build-slots { gap: 4px; }
+      .build-slot { min-height: 52px; padding: 6px 2px; }
+      .hand { justify-content: flex-start; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>
+    const variants = {
+      A: "Fleet command",
+      B: "Orbit board",
+      C: "Card table"
+    };
+    const params = new URLSearchParams(location.search);
+    let variant = variants[params.get("variant")?.toUpperCase()] ? params.get("variant").toUpperCase() : "A";
+    let screen = params.get("screen") === "battle" ? "battle" : "lobby";
+    let mockState = {
+      seats: [
+        { name: "You", role: "Host · approved", state: "Connected", kind: "gold" },
+        { name: "Nova", role: "Player · approved", state: "Connected", kind: "purple" },
+        { name: "Orion", role: "Player · approved", state: "Connected", kind: "green" }
+      ],
+      requests: [{ name: "Mira", note: "Wants a seat", kind: "" }],
+      currentAction: "",
+      target: "",
+      actionUsed: false,
+      turn: 1,
+      feed: ["Nova drew a Resource/Power card and a Space credit card.", "You are up next. Start-of-turn draws are ready."]
+    };
+
+    const app = document.querySelector("#app");
+    const toast = document.querySelector("#toast");
+    let toastTimer;
+    const initials = name => esc(name === "You" ? "Y" : name.slice(0, 1).toUpperCase());
+    const esc = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+    const seatCount = () => mockState.seats.length;
+    const showToast = message => {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+    };
+    const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2.8 14.2 9l6.3 2.1-6.3 2.2-2.2 6.2-2.1-6.2-6.3-2.2L9.9 9 12 2.8Z"/><path d="m19.2 16.4.8 2.3 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.3Z"/></svg>`;
+    const header = () => `
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">${icon}</span><span>SPACE WARS</span></div>
+        <span class="prototype-tag">UI prototype</span>
+        <div class="topbar-tools">
+          <span class="network-tag">LAN host · local demo</span>
+          <button class="top-icon" type="button" aria-label="Prototype information" data-action="info">${icon}</button>
+        </div>
+        <nav class="tabs" aria-label="Prototype screen">
+          <button class="tab" data-screen="lobby" aria-selected="${screen === "lobby"}">01 &nbsp; Lobby</button>
+          <button class="tab" data-screen="battle" aria-selected="${screen === "battle"}">02 &nbsp; Card table</button>
+        </nav>
+      </header>
+      <section class="intro">
+        <div><p class="eyebrow">${screen === "lobby" ? "Before launch · host-approved seats" : `Match in progress · turn ${mockState.turn}`}</p>
+        <h1>${screen === "lobby" ? "Gather your crew." : "Your move, commander."}</h1>
+        <p class="subtitle">${screen === "lobby" ? "A host-run room for 2–4 connected players. Review seat requests, share private reconnect codes, then lock the roster." : "Read the turn, scan the planets and choose one main action. The prototype uses example state only; no match is running."}</p></div>
+        <span class="phase-tag">${screen === "lobby" ? "Lobby · roster open" : `Turn ${mockState.turn} · You`}</span>
+      </section>
+      <div class="layout-note"><strong>Prototype data</strong><span>Display names and card/planet labels are examples. Planet abilities and the card catalog are still being specified.</span></div>
+    `;
+    const seatState = (state, klass = "") => `<span class="seat-state ${klass}">${esc(state)}</span>`;
+    const requestRow = (request, index) => `
+      <div class="seat-row">
+        <span class="avatar ${request.kind}">${initials(request.name)}</span>
+        <div class="seat-copy"><strong>${esc(request.name)}</strong><span>${esc(request.note)}</span></div>
+        ${seatState("Pending", "pending")}
+        <button class="btn approve" data-action="approve" data-index="${index}" aria-label="Approve ${esc(request.name)}">Approve</button>
+        <button class="btn decline" data-action="decline" data-index="${index}" aria-label="Decline ${esc(request.name)}">×</button>
+      </div>
+    `;
+    const seats = () => mockState.seats.map(seat => `
+      <div class="seat-row">
+        <span class="avatar ${seat.kind}">${initials(seat.name)}</span>
+        <div class="seat-copy"><strong>${esc(seat.name)}</strong><span>${esc(seat.role)}</span></div>
+        ${seatState(seat.state)}
+      </div>
+    `).join("");
+    const form = () => `
+      <form class="request-form" data-form="request">
+        <input name="displayName" aria-label="Display name" maxlength="24" placeholder="Enter a display name" autocomplete="off">
+        <button class="btn secondary" type="submit">Request seat</button>
+      </form>
+      <div class="join-code"><span>Room invite · same LAN</span><code>7QK-24M</code><span class="tiny-tag">Demo</span></div>
+    `;
+    const lobbyStart = () => `
+      <div class="lobby-footer">
+        <span class="seat-count">${seatCount()} of 4 seats · ${seatCount() >= 2 ? "minimum met" : "need at least 2"}</span>
+        <button class="btn" data-action="start" ${seatCount() < 2 ? "disabled" : ""}>Lock roster &amp; start →</button>
+      </div>
+    `;
+    const lobbyA = () => `
+      <div class="lobby-a">
+        <section class="panel join-panel">
+          <div class="panel-head"><div><p class="kicker">Join this match</p><h2>One host. Up to three guests.</h2></div><span class="seat-count">${seatCount()}/4</span></div>
+          <p class="small muted">Players request a seat. The host approves each name; approved players receive a private reconnect code.</p>
+          ${form()}
+          <div class="join-lower"><div class="kicker">Room connection</div><div class="join-code"><span>Host is sharing over LAN</span><code>spacewars.local</code></div><p class="tiny muted">A real host would show the local URL and a QR code here.</p></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><p class="kicker">The crew</p><h2>Match seats</h2></div><span class="seat-count">2–4 connected to start</span></div>
+          <div class="seat-list">${seats()}</div>
+          <hr class="rule" style="margin:16px 0">
+          <div class="panel-head"><div><p class="kicker">Needs host approval</p><h2>Seat requests</h2></div><span class="seat-count">${mockState.requests.length} waiting</span></div>
+          <div class="seat-list">${mockState.requests.length ? mockState.requests.map(requestRow).join("") : '<div class="empty-note">No requests waiting. New arrivals appear here.</div>'}</div>
+          ${lobbyStart()}
+        </section>
+      </div>
+    `;
+    const orbitSeat = (seat, number) => `
+      <div class="orbit-seat"><div><strong>${esc(seat?.name ?? "Open seat")}</strong><span>Seat ${String(number).padStart(2, "0")} · ${seat ? "connected" : "open"}</span></div>${seat ? seatState("Ready") : seatState("Open", "pending")}</div>
+    `;
+    const lobbyB = () => `
+      <div class="lobby-b">
+        <section class="panel">
+          <div class="panel-head"><div><p class="kicker">Host console</p><h2>Room controls</h2></div><span class="tiny-tag">LAN</span></div>
+          <div class="join-code"><span>Invite link</span><code>7QK-24M</code></div>
+          <p class="small muted">Share a local address or QR code. This demo shows the room code only.</p>
+          <div class="status-strip"><span class="status-chip">Host <strong>connected</strong></span><span class="status-chip">Seats <strong>${seatCount()} / 4</strong></span></div>
+          <div class="kicker" style="margin:15px 0 9px">Approved crew</div>
+          <div class="seat-list">${seats()}</div>
+        </section>
+        <section class="panel orbit-panel" aria-label="Room seats surrounding the host">
+          ${orbitSeat(mockState.seats[1], 2)}
+          <div class="orbit-center"><p class="kicker">The command ship</p><div class="brand-mark" style="margin:auto">${icon}</div><h2 style="margin:8px 0 2px;font-size:15px">Host · You</h2><span class="small muted">Room is open</span><div class="build-slots"><div class="build-slot"><b>01</b><span>Seat</span></div><div class="build-slot"><b>02</b><span>Seat</span></div><div class="build-slot"><b>03</b><span>Seat</span></div><div class="build-slot"><b>04</b><span>Seat</span></div></div></div>
+          ${mockState.seats.slice(2).map((seat, index) => orbitSeat(seat, index + 3)).join("")}
+          ${Array.from({ length: Math.max(0, 4 - mockState.seats.length) }, (_, index) => orbitSeat(undefined, mockState.seats.length + index + 1)).join("")}
+        </section>
+        <section class="panel join-orbit">
+          <div><p class="kicker">Incoming transmission</p><h2 class="section-title">Seat requests</h2></div>
+          ${mockState.requests.length ? mockState.requests.map(requestRow).join("") : '<div class="empty-note">No pending requests.</div>'}
+          ${form()}
+          <div class="lobby-footer" style="align-items:flex-start"><span class="seat-count">${seatCount()} / 4 · locked when started</span><button class="btn" data-action="start" ${seatCount() < 2 ? "disabled" : ""}>Start match →</button></div>
+        </section>
+      </div>
+    `;
+    const lobbyC = () => `
+      <div class="lobby-c">
+        <section class="panel">
+          <div class="panel-head"><div><p class="kicker">Roster manifest</p><h2>Players &amp; seat status</h2></div><span class="seat-count">${seatCount()} / 4</span></div>
+          <div class="lobby-ledger">
+            ${mockState.seats.map((seat, index) => `
+              <div class="ledger-seat"><span class="avatar ${seat.kind}">${initials(seat.name)}</span><strong>${esc(seat.name)}</strong><span class="seat-role">${esc(seat.role)}</span>${seatState(seat.state)}</div>
+            `).join("")}
+            ${mockState.requests.map((request, index) => `
+              <div class="ledger-seat"><span class="avatar">${initials(request.name)}</span><strong>${esc(request.name)}</strong><span class="seat-role">${esc(request.note)}</span>${seatState("Pending", "pending")}
+              <div class="ledger-actions"><button class="btn approve" data-action="approve" data-index="${index}">Approve</button><button class="btn decline" data-action="decline" data-index="${index}">Decline</button></div></div>
+            `).join("")}
+          </div>
+          <div class="lobby-footer"><span class="seat-count">At least 2 connected players to start</span><button class="btn" data-action="start" ${seatCount() < 2 ? "disabled" : ""}>Lock roster &amp; launch →</button></div>
+        </section>
+        <aside class="panel request-card">
+          <div><p class="kicker">Room invitation</p><h2 class="section-title">Connect to the host</h2><p class="small muted">Join on the same local network; the host approves each request.</p></div>
+          <div class="join-code"><span>Invite code</span><code>7QK-24M</code></div>
+          ${form()}
+          <hr class="rule" style="width:100%">
+          <div><p class="kicker">Approval rules</p><div class="feed"><div class="feed-item"><i class="feed-dot"></i><span>Names are unique for this match.</span></div><div class="feed-item"><i class="feed-dot"></i><span>Reconnect codes are private to each approved seat.</span></div><div class="feed-item"><i class="feed-dot"></i><span>Starting locks this roster against new players.</span></div></div></div>
+        </aside>
+      </div>
+    `;
+    const planet = (title = "Your planet · example") => `
+      <div class="planet-card">
+        <div class="planet-top"><div><span class="kicker">Planet · You</span><div class="planet-name">${title}</div></div><span class="life"><i class="life-dot"></i>3 life</span></div>
+        <div class="build-slots"><div class="build-slot filled"><b>Weapon</b><span>example</span></div><div class="build-slot"><b>02</b><span>Empty</span></div><div class="build-slot"><b>03</b><span>Empty</span></div><div class="build-slot"><b>04</b><span>Empty</span></div></div>
+        <div class="tiny muted" style="margin-top:8px">Four build locations · one Structure per location · starting life 3</div>
+      </div>
+    `;
+    const opponent = (name, life, kind, current = false, eliminated = false) => `
+      ${eliminated
+        ? `<div class="opponent eliminated"><span class="avatar ${kind}">${initials(name)}</span><div class="seat-copy"><strong>${esc(name)}</strong><span>Eliminated</span></div>${seatState("Out", "offline")}</div>`
+        : `        <button type="button" class="opponent target-option" data-action="target" data-target="${esc(name)}" aria-pressed="${mockState.target === name}" ${mockState.actionUsed ? "disabled" : ""}><span class="avatar ${kind}">${initials(name)}</span><div class="seat-copy"><strong>${esc(name)}${current ? " · turn" : ""}</strong><span>Planet · ${life} life · select target</span></div><span class="life">${life} ♥</span></button>`
+      }
+    `;
+    const track = () => `
+      <div class="player-track" aria-label="Turn order">
+        <div class="track-seat current"><strong>You · Host</strong><span>3 life · your turn</span></div><span class="track-arrow">›</span>
+        <div class="track-seat"><strong>Nova</strong><span>2 life · next</span></div><span class="track-arrow">›</span>
+        <div class="track-seat"><strong>Orion</strong><span>3 life</span></div><span class="track-arrow">›</span>
+        <div class="track-seat eliminated"><strong>Player 4</strong><span>Eliminated · skipped</span></div>
+      </div>
+    `;
+    const resources = () => `
+      <div class="resource-pile"><div class="resource-box"><span>Resource cards</span><strong>3</strong></div><div class="resource-box"><span>Space credits</span><strong>4</strong></div><div class="resource-box"><span>Power used</span><strong>0 / 1</strong></div></div>
+    `;
+    const hand = () => `
+      <div class="hand" aria-label="Example hand">
+        <button class="hand-card" data-action="card"><span class="card-type">Resource · sample</span><b>Resource card</b><small>Exact catalog pending.</small></button>
+        <button class="hand-card" data-action="card"><span class="card-type">Resource · sample</span><b>Resource card</b><small>Trade or pay build costs.</small></button>
+        <button class="hand-card power" data-action="card"><span class="card-type">Power · sample</span><b>Power card</b><small>At most one per turn.</small></button>
+      </div>
+    `;
+    const actionOptions = () => [
+      ["B", "Build a Structure", "Pay its listed resources and credits."],
+      ["A", "Attack", "Installed weapon · select one legal target."],
+      ["S", "Salvage", "Remove one of your Structures."],
+      ["↔", "Exchange resources", "Trade Resource cards for credits."]
+    ].map(([glyph, title, note]) => `
+      <button class="action-option" data-action="choose" data-choice="${title}" aria-pressed="${mockState.currentAction === title}" ${mockState.actionUsed ? "disabled" : ""}>
+        <span class="action-icon">${glyph}</span><span><strong>${title}</strong><small>${note}</small></span>
+      </button>
+    `).join("");
+    const actionPanel = () => `
+      <div class="panel">
+        <div class="panel-head"><div><p class="kicker">One main action</p><h2>${mockState.actionUsed ? "Action complete" : "Choose what to do"}</h2></div><span class="tiny-tag">${mockState.actionUsed ? "Used" : "Available"}</span></div>
+        <div class="turn-banner"><div><strong>${mockState.currentAction ? `Selected: ${esc(mockState.currentAction)}` : "Your turn · draws complete"}</strong><br><span>${mockState.actionUsed ? "End your turn to continue." : "Exactly one main action, or draw one extra Resource/Power card."}</span></div></div>
+        ${mockState.currentAction === "Attack" ? `<p class="small muted">${mockState.target ? `Target selected: ${esc(mockState.target)}.` : "Select one living legal target on the battlefield first."}</p>` : ""}
+        <div class="action-list" style="margin-top:11px">${actionOptions()}</div>
+        <div class="button-row" style="margin-top:11px">
+          <button class="btn" data-action="confirm" ${!mockState.currentAction || mockState.actionUsed || (mockState.currentAction === "Attack" && !mockState.target) ? "disabled" : ""}>Confirm action</button>
+          <button class="btn secondary" data-action="extra-draw" ${mockState.actionUsed ? "disabled" : ""}>Draw instead</button>
+        </div>
+        <p class="tiny muted" style="margin:11px 0 0">Power cards: at most one per turn. Player trades are by mutual consent; Structure trades use the main action.</p>
+      </div>
+    `;
+    const battleA = () => `
+      <div class="battle-a">
+        <main class="battle-main">
+          <section class="panel"><div class="panel-head"><div><p class="kicker">Turn order · round ${mockState.turn}</p><h2>Living planets</h2></div><span class="seat-count">Eliminated seats skipped</span></div>${track()}</section>
+          <section class="panel"><div class="panel-head"><div><p class="kicker">Battlefield</p><h2>Planets in range</h2></div><span class="tiny-tag">Target before action</span></div>
+            <div class="battle-board"><div class="opponent-list">${opponent("Nova", "2", "purple")}${opponent("Orion", "3", "green")}${opponent("Player 4", "0", "", false, true)}</div>${planet()}</div>
+          </section>
+          <section class="panel"><div class="panel-head"><div><p class="kicker">Your hand</p><h2>Choose with the action in mind</h2></div><span class="seat-count">Sample cards · no exact catalog</span></div>${resources()}${hand()}</section>
+        </main>
+        <aside class="battle-side">${actionPanel()}
+          <section class="panel"><div class="panel-head"><div><p class="kicker">Recent events</p><h2>Match log</h2></div><span class="tiny-tag">Now</span></div><div class="feed">${mockState.feed.slice().reverse().slice(0, 4).map((item, index) => `<div class="feed-item"><i class="feed-dot"></i><span>${esc(item)}<br><span class="log-time">${index ? "Earlier" : "Just now"}</span></span></div>`).join("")}</div></section>
+          <button class="btn secondary" style="width:100%" data-action="end-turn">End turn →</button>
+        </aside>
+      </div>
+    `;
+    const battleB = () => `
+      <div class="battle-b">
+        <aside class="panel"><div class="panel-head"><div><p class="kicker">Turn orbit</p><h2>Players</h2></div><span class="tiny-tag">Round ${mockState.turn}</span></div>
+          <div class="round-player current"><strong><span>You · Host</span><span>3 ♥</span></strong><span>Current turn · draws ready</span></div>
+          <div class="round-player"><strong><span>Nova</span><span>2 ♥</span></strong><span>Next in order</span></div>
+          <div class="round-player"><strong><span>Orion</span><span>3 ♥</span></strong><span>Living</span></div>
+          <div class="round-player"><strong><span>Player 4</span><span>0 ♥</span></strong><span>Eliminated · seat skipped</span></div>
+          <hr class="rule" style="margin:15px 0"><div class="kicker">Match log</div><div class="feed" style="margin-top:10px">${mockState.feed.slice(0, 3).map(item => `<div class="feed-item"><i class="feed-dot"></i><span>${esc(item)}</span></div>`).join("")}</div>
+        </aside>
+        <main class="panel center-table"><div class="turn-banner"><strong>You are up · Turn ${mockState.turn}</strong><span>Draw one Resource/Power card + one Space credit card at turn start.</span></div>
+          <button type="button" class="orbit-seat target-option" data-action="target" data-target="Nova" aria-pressed="${mockState.target === "Nova"}" ${mockState.actionUsed ? "disabled" : ""}><div><strong>Nova · adjacent target</strong><span>2 life · normal attack range · select target</span></div><span class="life">2 ♥</span></button>
+          <div class="orbit-center"><p class="kicker">Your planet</p><div class="planet-name">You · 3 life</div><div class="build-slots"><div class="build-slot filled"><b>Weapon</b><span>example</span></div><div class="build-slot"><b>02</b><span>Empty</span></div><div class="build-slot"><b>03</b><span>Empty</span></div><div class="build-slot"><b>04</b><span>Empty</span></div></div></div>
+          <button type="button" class="orbit-seat target-option" data-action="target" data-target="Orion" aria-pressed="${mockState.target === "Orion"}" ${mockState.actionUsed ? "disabled" : ""}><div><strong>Orion · adjacent target</strong><span>3 life · range by turn order · select target</span></div><span class="life">3 ♥</span></button>
+          <div><div class="panel-head"><h2 class="section-title">Your hand</h2><span class="seat-count">3 Resource · 4 credits · 1 Power</span></div>${hand()}</div>
+        </main>
+        <aside class="panel"><p class="kicker">Decision point</p><h2 class="section-title">${mockState.actionUsed ? "Turn action resolved" : "Choose one main action"}</h2><p class="small muted">${mockState.currentAction ? `Selected: ${esc(mockState.currentAction)}` : "The action rail stays beside the table."}</p>
+          ${mockState.currentAction === "Attack" ? `<p class="small muted">${mockState.target ? `Target selected: ${esc(mockState.target)}.` : "Select a living target beside the table."}</p>` : ""}
+          <div class="action-list">${actionOptions()}</div><div class="button-row" style="margin-top:11px"><button class="btn" data-action="confirm" ${!mockState.currentAction || mockState.actionUsed || (mockState.currentAction === "Attack" && !mockState.target) ? "disabled" : ""}>Confirm</button><button class="btn secondary" data-action="extra-draw" ${mockState.actionUsed ? "disabled" : ""}>Draw instead</button></div>
+          <p class="tiny muted">At a shared timing point, triggers resolve in turn order after the current player’s effects.</p><button class="btn secondary" style="width:100%;margin-top:8px" data-action="end-turn">End turn →</button>
+        </aside>
+      </div>
+    `;
+    const battleC = () => `
+      <div class="battle-c">
+        <aside class="panel"><div class="panel-head"><div><p class="kicker">Player order</p><h2>Round ${mockState.turn}</h2></div><span class="tiny-tag">Sequential</span></div>
+          <div class="round-player current"><strong><span>You · Host</span><span>3 ♥</span></strong><span>Your action is ready</span></div>
+          <div class="round-player"><strong><span>Nova</span><span>2 ♥</span></strong><span>Next · living</span></div>
+          <div class="round-player"><strong><span>Orion</span><span>3 ♥</span></strong><span>Living</span></div>
+          <div class="round-player"><strong><span>Player 4</span><span>0 ♥</span></strong><span>Eliminated · skipped</span></div>
+          <hr class="rule" style="margin:14px 0"><p class="kicker">In flight</p><div class="empty-note">No pending strikes in this example.</div>
+        </aside>
+        <main class="panel">
+          <div class="table-top"><div><p class="kicker">Turn ${mockState.turn} · You</p><h2>The card table</h2></div><span class="phase-tag">Main action ${mockState.actionUsed ? "spent" : "ready"}</span></div>
+          ${planet()}
+          <div class="status-strip"><span class="status-chip">Resource cards <strong>3</strong></span><span class="status-chip">Space credits <strong>4</strong></span><span class="status-chip">Power card <strong>unused</strong></span></div>
+          <div class="panel-head"><h2 class="section-title">Your hand</h2><span class="seat-count">Draws are already complete</span></div>${hand()}
+          <div class="turn-banner"><div><strong>${mockState.currentAction ? `Selected: ${esc(mockState.currentAction)}` : "Select one action"}</strong><br><span>One main action each turn. The extra draw replaces it.</span></div></div>
+        </main>
+        <aside class="panel battle-actions"><div class="panel-head"><div><p class="kicker">Available now</p><h2>Action menu</h2></div></div>
+          ${mockState.currentAction === "Attack" ? `<p class="small muted">${mockState.target ? `Target selected: ${esc(mockState.target)}.` : "Select a living opponent from the rail."}</p>` : ""}
+          <div class="action-list">${actionOptions()}</div><div class="button-row" style="margin-top:11px"><button class="btn" data-action="confirm" ${!mockState.currentAction || mockState.actionUsed || (mockState.currentAction === "Attack" && !mockState.target) ? "disabled" : ""}>Confirm action</button><button class="btn secondary" data-action="extra-draw" ${mockState.actionUsed ? "disabled" : ""}>Draw instead</button></div>
+          <hr class="rule" style="margin:14px 0"><div class="kicker">Opponents</div><div class="opponent-list" style="margin-top:9px">${opponent("Nova", "2", "purple")}${opponent("Orion", "3", "green")}</div>
+          <button class="btn secondary" style="width:100%;margin-top:14px" data-action="end-turn">End turn →</button>
+        </aside>
+      </div>
+    `;
+    const render = () => {
+      document.body.className = `variant-${variant.toLowerCase()}`;
+      const description = screen === "lobby" ? "Lobby" : "Card table";
+      const body = screen === "lobby"
+        ? ({ A: lobbyA, B: lobbyB, C: lobbyC }[variant])()
+        : ({ A: battleA, B: battleB, C: battleC }[variant])();
+      app.innerHTML = `
+        <div class="app">
+          ${header()}
+          <div aria-live="polite" aria-label="${description} layout">${body}</div>
+        </div>
+        <div class="switcher" role="group" aria-label="Prototype layout switcher">
+          <button data-action="previous" aria-label="Previous layout" title="Previous layout (left arrow)">‹</button>
+          <div class="switch-label"><strong>${variant} · ${variants[variant]}</strong><span>Three alternative ${description.toLowerCase()} layouts</span></div>
+          <button data-action="next" aria-label="Next layout" title="Next layout (right arrow)">›</button>
+          <span class="switch-help">← / → to compare</span>
+        </div>`;
+      document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => {
+        screen = button.dataset.screen;
+        syncUrl();
+        render();
+      }));
+      document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", handleAction));
+      document.querySelectorAll('[data-form="request"]').forEach(formElement => formElement.addEventListener("submit", requestSeat));
+    };
+    const syncUrl = () => {
+      const url = new URL(location.href);
+      url.searchParams.set("variant", variant);
+      url.searchParams.set("screen", screen);
+      history.replaceState(null, "", url);
+    };
+    const cycle = direction => {
+      const order = Object.keys(variants);
+      variant = order[(order.indexOf(variant) + direction + order.length) % order.length];
+      syncUrl();
+      render();
+    };
+    const requestSeat = event => {
+      event.preventDefault();
+      const formElement = event.currentTarget;
+      const input = formElement.elements.displayName;
+      const name = input.value.trim();
+      if (!name) return showToast("Enter a display name to request a seat.");
+      if (seatCount() + mockState.requests.length >= 4) return showToast("All four seats are reserved.");
+      const duplicate = [...mockState.seats, ...mockState.requests].some(seat => seat.name.toLowerCase() === name.toLowerCase());
+      if (duplicate) return showToast("That display name is already reserved.");
+      mockState.requests.push({ name, note: "Wants a seat", kind: "" });
+      render();
+      showToast(`${name} requested a seat. Host approval is required.`);
+    };
+    const handleAction = event => {
+      const button = event.currentTarget;
+      const action = button.dataset.action;
+      if (action === "previous") return cycle(-1);
+      if (action === "next") return cycle(1);
+      if (action === "info") return showToast("Prototype only: controls show the proposed flow; no server or match state exists.");
+      if (action === "approve" || action === "decline") {
+        const index = Number(button.dataset.index);
+        const request = mockState.requests[index];
+        if (!request) return;
+        if (action === "approve" && seatCount() >= 4) return showToast("All four seats are reserved. Remove a player before approving.");
+        mockState.requests.splice(index, 1);
+        if (action === "approve") {
+          mockState.seats.push({ name: request.name, role: "Player · approved", state: "Connected", kind: "" });
+          showToast(`${request.name} approved. A private reconnect code would be issued.`);
+        } else {
+          showToast(`${request.name}'s request declined.`);
+        }
+        render();
+        return;
+      }
+      if (action === "start") {
+        if (seatCount() < 2) return showToast("At least two connected, approved players are required.");
+        screen = "battle";
+        mockState.feed.unshift("Host locked the roster. A randomized player order is ready.");
+        syncUrl();
+        render();
+        showToast("Roster locked. Example match screen opened.");
+        return;
+      }
+      if (action === "choose") {
+        if (mockState.actionUsed) return showToast("This turn's main action is already spent.");
+        mockState.currentAction = button.dataset.choice;
+        if (mockState.currentAction !== "Attack") mockState.target = "";
+        render();
+        return;
+      }
+      if (action === "target") {
+        if (mockState.actionUsed) return showToast("The turn's main action is already spent.");
+        mockState.target = button.dataset.target;
+        render();
+        return showToast(`${mockState.target} selected as the attack target.`);
+      }
+      if (action === "card") return showToast("Sample card selected. Exact card details are pending the catalog decision.");
+      if (action === "confirm") {
+        if (!mockState.currentAction || mockState.actionUsed || (mockState.currentAction === "Attack" && !mockState.target)) return;
+        mockState.actionUsed = true;
+        mockState.feed.unshift(`You selected ${mockState.currentAction}${mockState.target && mockState.currentAction === "Attack" ? ` targeting ${mockState.target}` : ""}. The demo records a choice, not a game mutation.`);
+        render();
+        showToast(`${mockState.currentAction} selected · demo state only.`);
+        return;
+      }
+      if (action === "extra-draw") {
+        if (mockState.actionUsed) return;
+        mockState.actionUsed = true;
+        mockState.currentAction = "Draw one extra Resource/Power card";
+        mockState.target = "";
+        mockState.feed.unshift("You chose the extra Resource/Power draw instead of a main action.");
+        render();
+        showToast("Extra draw selected instead of a main action.");
+        return;
+      }
+      if (action === "end-turn") {
+        mockState.turn += 1;
+        mockState.actionUsed = false;
+        mockState.currentAction = "";
+        mockState.target = "";
+        mockState.feed.unshift("Your turn ended. The next living player would take their turn.");
+        render();
+        showToast("Next living player · example turn advanced.");
+      }
+    };
+    document.addEventListener("keydown", event => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (event.key === "ArrowLeft") { event.preventDefault(); cycle(-1); }
+      if (event.key === "ArrowRight") { event.preventDefault(); cycle(1); }
+    });
+    addEventListener("popstate", () => {
+      const url = new URL(location.href);
+      const requestedVariant = url.searchParams.get("variant")?.toUpperCase();
+      variant = variants[requestedVariant] ? requestedVariant : "A";
+      screen = url.searchParams.get("screen") === "battle" ? "battle" : "lobby";
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>
