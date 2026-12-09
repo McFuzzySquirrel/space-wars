@@ -6,6 +6,7 @@ import { startHost } from '../src/host.js';
 
 type PlayerState = {
   id: string;
+  planet: string | null;
   life: number | null;
   forfeited: boolean;
   shielded: boolean;
@@ -17,19 +18,24 @@ type Message = {
   name?: string;
   code?: string;
   id?: string;
+  to?: string;
+  tradeId?: string;
   message?: string;
   seat?: { id: string; name: string };
   phase?: string;
   planet?: string;
   structure?: string;
   location?: number;
-  resources?: number[];
+  resources?: (number | string)[];
   credits?: number;
   index?: number;
   target?: string;
   targetLocation?: number;
   seats?: { id: string; name: string }[];
   weaponLocation?: number;
+  targetDefense?: number | 'shield';
+  offer?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
+  request?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   match?: {
     stage: string;
     order: string[];
@@ -37,10 +43,12 @@ type Message = {
     currentTurn: string | null;
     mainActionTaken: boolean;
     powerPlayed: boolean;
+    surveyCandidates?: string[];
     winner: string | null;
     players: PlayerState[];
     hand?: { resources: string[]; credits: number };
-    supply: { name: string; available: number }[];
+    trades?: { id: string }[];
+    supply: { name: string; available: number; credits?: number; buildCredits?: number }[];
   };
 };
 
@@ -73,6 +81,7 @@ function scriptedShuffle(
 async function setupMatch(
   playerCount: number,
   randomIndex: (upper: number) => number,
+  planetChoices: string[] = ['Endor', 'Hermes', 'Arak', 'Gem'],
 ) {
   const host = await startHost({ port: 0, host: '127.0.0.1', randomIndex });
   const sockets: WebSocket[] = [];
@@ -96,6 +105,14 @@ async function setupMatch(
       async next(type: string, predicate: (message: Message) => boolean = () => true): Promise<Message> {
         while (true) {
           const index = queue.findIndex((message) => message.type === type && predicate(message));
+          if (index >= 0) return queue.splice(index, 1)[0];
+          await new Promise<void>((resolve) => { notify = resolve; });
+        }
+      },
+      async nextResult(predicate: (message: Message) => boolean): Promise<Message> {
+        while (true) {
+          const index = queue.findIndex((message) => message.type === 'error' ||
+            (message.type === 'state' && predicate(message)));
           if (index >= 0) return queue.splice(index, 1)[0];
           await new Promise<void>((resolve) => { notify = resolve; });
         }
@@ -127,17 +144,57 @@ async function setupMatch(
     stateSeats.find((seat) => seat.name === names[index])?.id ?? '',
     player,
   ]));
-  const planets = ['Endor', 'Hermes', 'Arak', 'Gem'];
   for (let index = 0; index < order.length; index++) {
     const chooser = playersById.get(order[index]);
     assert.ok(chooser);
-    chooser.send({ type: 'choose-planet', planet: planets[index] });
+    chooser.send({ type: 'choose-planet', planet: planetChoices[index] });
     if (index + 1 < order.length) {
       await players[0].next('state', (state) => state.match?.choosing === order[index + 1]);
     }
   }
   const firstTurn = await players[0].next('state', (state) => state.match?.stage === 'ready');
   return { host, control, players, order, firstTurn };
+}
+
+async function arakStrikeResult(roll: number) {
+  const shuffled = scriptedShuffle(
+    ['Metal', 'Energy', 'Energy', 'Energy', 'Overcharge', 'Crystal', 'Crystal', 'Energy'],
+    Array(10).fill(10),
+  );
+  const { players, order, firstTurn } = await setupMatch(2,
+    (upper) => upper === 100 ? roll - 1 : shuffled(upper), ['Arak', 'Endor']);
+  const attacker = players[0];
+  const defender = players[1];
+  const [attackerId, defenderId] = order;
+  const metal = firstTurn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  assert.ok(metal >= 0);
+  attacker.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal], credits: 3 });
+  await attacker.next('state', (state) =>
+    state.match?.players.find((player) => player.id === attackerId)?.buildLocations[0] === 'Pulse Cannon');
+  attacker.send({ type: 'end-turn' });
+  const defenderTurn = await defender.next('state', (state) =>
+    state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
+  const energy = defenderTurn.match?.hand?.resources.indexOf('Energy') ?? -1;
+  assert.ok(energy >= 0);
+  defender.send({ type: 'build', structure: 'Ablative Plating', location: 0, resources: [energy], credits: 3 });
+  await defender.next('state', (state) =>
+    state.match?.players.find((player) => player.id === defenderId)?.buildLocations[0] === 'Ablative Plating');
+  defender.send({ type: 'end-turn' });
+  const arakTurn = await attacker.next('state', (state) =>
+    state.match?.currentTurn === attackerId && !state.match.mainActionTaken);
+  const overcharge = arakTurn.match?.hand?.resources.indexOf('Overcharge') ?? -1;
+  assert.ok(overcharge >= 0);
+  attacker.send({ type: 'play-power', index: overcharge });
+  await attacker.next('state', (state) => state.match?.currentTurn === attackerId && state.match.powerPlayed);
+  attacker.send({ type: 'attack', weaponLocation: 0, target: defenderId, targetDefense: 0 });
+  const resolved = await attacker.nextResult((state) =>
+    state.match?.stage === 'finished' ||
+    (state.match?.currentTurn === attackerId && state.match.mainActionTaken));
+  assert.equal(resolved.type, 'state');
+  return {
+    life: resolved.match?.players.find((player) => player.id === defenderId)?.life,
+    winner: resolved.match?.winner,
+  };
 }
 
 test('Surface damage respects Defense, Shield duration, and Main-action validation', { timeout: 5000 }, async () => {
@@ -506,4 +563,267 @@ test('Attack range skips to adjacent living Seats and rejects the opposite Plane
     state.match?.currentTurn === attackerId && state.match.mainActionTaken &&
     state.match.players.find((player) => player.id === firstNeighborId)?.life === 1);
   assert.equal(resolved.match?.players.find((player) => player.id === oppositeId)?.life, 3);
+});
+
+test('Gem builds a Structure for the rounded-up 65% printed Space-credit cost', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+    ['Metal', 'Energy', 'Crystal', 'Energy', 'Overcharge', 'Crystal', 'Energy'],
+    Array(8).fill(10),
+  ), ['Gem', 'Hermes']);
+  const builder = players[0];
+  const builderId = order[0];
+  assert.equal(firstTurn.match?.players.find((player) => player.id === builderId)?.planet, 'Gem');
+  assert.equal(firstTurn.match?.supply.find((structure) => structure.name === 'Pulse Cannon')?.buildCredits, 2);
+  const metal = firstTurn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  assert.ok(metal >= 0);
+
+  builder.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal], credits: 2 });
+  const built = await builder.nextResult((state) =>
+    state.match?.players.find((player) => player.id === builderId)?.buildLocations[0] === 'Pulse Cannon');
+  assert.equal(built.type, 'state');
+  assert.equal(built.match?.hand?.credits, (firstTurn.match?.hand?.credits ?? 0) - 2);
+});
+
+test('Arak pays 150% rounded up for defensive Structures only', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+    ['Energy', 'Metal', 'Crystal', 'Energy', 'Overcharge', 'Crystal', 'Energy'],
+    Array(8).fill(10),
+  ), ['Arak', 'Endor']);
+  const builder = players[0];
+  const builderId = order[0];
+  assert.equal(firstTurn.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.buildCredits, 5);
+  assert.equal(firstTurn.match?.supply.find((structure) => structure.name === 'Pulse Cannon')?.buildCredits, 3);
+  const energy = firstTurn.match?.hand?.resources.indexOf('Energy') ?? -1;
+  assert.ok(energy >= 0);
+
+  builder.send({ type: 'build', structure: 'Ablative Plating', location: 0, resources: [energy], credits: 4 });
+  assert.equal((await builder.nextResult(() => false)).type, 'error');
+  builder.send({ type: 'build', structure: 'Ablative Plating', location: 0, resources: [energy], credits: 5 });
+  const built = await builder.nextResult((state) =>
+    state.match?.players.find((player) => player.id === builderId)?.buildLocations[0] === 'Ablative Plating');
+  assert.equal(built.type, 'state');
+  assert.equal(built.match?.hand?.credits, (firstTurn.match?.hand?.credits ?? 0) - 5);
+});
+
+test('Endor starts with five Build locations and pays printed Structure costs', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+    ['Metal', 'Energy', 'Crystal', 'Energy', 'Overcharge', 'Crystal', 'Energy'],
+    Array(8).fill(10),
+  ), ['Endor', 'Hermes']);
+  const builder = players[0];
+  const builderId = order[0];
+  const endor = firstTurn.match?.players.find((player) => player.id === builderId);
+  assert.equal(endor?.planet, 'Endor');
+  assert.equal(endor?.buildLocations.length, 5);
+  assert.equal(firstTurn.match?.supply.find((structure) => structure.name === 'Pulse Cannon')?.buildCredits, 3);
+  const metal = firstTurn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  assert.ok(metal >= 0);
+
+  builder.send({ type: 'build', structure: 'Pulse Cannon', location: 4, resources: [metal], credits: 3 });
+  const built = await builder.next('state', (state) =>
+    state.match?.players.find((player) => player.id === builderId)?.buildLocations[4] === 'Pulse Cannon');
+  assert.equal(built.type, 'state');
+});
+
+test('a discounted Structure carries its Resource escrow through trade and printed-cost Salvage', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+    ['Metal', 'Energy', 'Crystal', 'Metal', 'Crystal', 'Energy', 'Energy', 'Crystal'],
+    [10, 10, 10, 10, 1, 1, 1, 5, 10, 10],
+  ), ['Gem', 'Endor']);
+  const gem = players[0];
+  const endor = players[1];
+  const [gemId, endorId] = order;
+  const resources = firstTurn.match?.hand?.resources ?? [];
+  const deflectorPayment = [resources.indexOf('Metal'), resources.indexOf('Crystal'), resources.lastIndexOf('Crystal')]
+    .sort((a, b) => a - b);
+  assert.ok(deflectorPayment.every((index) => index >= 0));
+  gem.send({ type: 'build', structure: 'Deflector Array', location: 0, resources: deflectorPayment, credits: 7 });
+  const built = await gem.next('state', (state) =>
+    state.match?.players.find((player) => player.id === gemId)?.buildLocations[0] === 'Deflector Array');
+  const creditsBeforeBuild = firstTurn.match?.hand?.credits ?? 0;
+  assert.equal(built.match?.hand?.credits, creditsBeforeBuild - 7);
+  gem.send({ type: 'end-turn' });
+  const endorTurn = await endor.next('state', (state) =>
+    state.match?.currentTurn === endorId && !state.match.mainActionTaken);
+  assert.ok(endorTurn.match);
+  endor.send({ type: 'draw' });
+  await endor.next('state', (state) => state.match?.currentTurn === endorId && state.match.mainActionTaken);
+  endor.send({ type: 'end-turn' });
+  await gem.next('state', (state) => state.match?.currentTurn === gemId && !state.match.mainActionTaken);
+  gem.send({
+    type: 'offer-trade',
+    to: endorId,
+    offer: { resources: [], credits: 0, structure: { location: 0, destination: 0 } },
+    request: { resources: [], credits: 0 },
+  });
+  const proposal = await gem.next('state', (state) => (state.match?.trades?.length ?? 0) > 0);
+  const tradeId = proposal.match?.trades?.[0]?.id;
+  assert.ok(tradeId);
+  endor.send({ type: 'accept-trade', tradeId });
+  const transferred = await endor.next('state', (state) =>
+    state.match?.players.find((player) => player.id === endorId)?.buildLocations[0] === 'Deflector Array');
+  assert.equal(transferred.match?.hand?.credits, endorTurn.match?.hand?.credits);
+  gem.send({ type: 'end-turn' });
+  const endorSalvageTurn = await endor.next('state', (state) =>
+    state.match?.currentTurn === endorId && !state.match.mainActionTaken);
+  const creditsBeforeSalvage = endorSalvageTurn.match?.hand?.credits ?? 0;
+  const resourcesBeforeSalvage = endorSalvageTurn.match?.hand?.resources.length ?? 0;
+  endor.send({ type: 'salvage', location: 0, resources: ['Crystal'] });
+  const salvaged = await endor.next('state', (state) =>
+    state.match?.currentTurn === endorId && state.match.mainActionTaken &&
+    state.match.players.find((player) => player.id === endorId)?.buildLocations[0] === null);
+  assert.equal(salvaged.match?.hand?.credits, creditsBeforeSalvage + 5);
+  assert.equal(salvaged.match?.hand?.resources.length, resourcesBeforeSalvage + 1);
+  assert.ok(salvaged.match?.hand?.resources.includes('Crystal'));
+  assert.equal(salvaged.match?.supply.find((structure) => structure.name === 'Deflector Array')?.available, 2);
+});
+
+test('Hermes gets no setup or optional-draw bonus and adds one draw on its even Turns', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+    ['Metal', 'Energy', 'Crystal', 'Energy', 'Overcharge', 'Crystal', 'Energy', 'Metal', 'Crystal'],
+    Array(10).fill(10),
+  ), ['Hermes', 'Endor']);
+  const hermes = players[0];
+  const hermesId = order[0];
+  const initialHandSize = firstTurn.match?.hand?.resources.length ?? 0;
+  assert.equal(initialHandSize, 4);
+
+  hermes.send({ type: 'draw' });
+  const optionalDraw = await hermes.next('state', (state) =>
+    state.match?.currentTurn === hermesId && state.match.mainActionTaken);
+  assert.equal(optionalDraw.match?.hand?.resources.length, initialHandSize + 1);
+  hermes.send({ type: 'end-turn' });
+  const endorTurn = await players[1].next('state', (state) =>
+    state.match?.currentTurn === order[1] && !state.match.mainActionTaken);
+  assert.ok(endorTurn.match);
+  players[1].send({ type: 'draw' });
+  await players[1].next('state', (state) => state.match?.currentTurn === order[1] && state.match.mainActionTaken);
+  players[1].send({ type: 'end-turn' });
+  const evenTurn = await hermes.next('state', (state) =>
+    state.match?.currentTurn === hermesId && !state.match.mainActionTaken);
+  assert.equal(evenTurn.match?.hand?.resources.length, initialHandSize + 3);
+});
+
+test('Hermes draws separately from Survey Array candidates on even Turns', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+    ['Crystal', 'Energy', 'Metal', 'Energy', 'Overcharge', 'Crystal', 'Energy', 'Metal', 'Crystal'],
+    Array(10).fill(10),
+  ), ['Hermes', 'Arak']);
+  const hermes = players[0];
+  const hermesId = order[0];
+  const crystal = firstTurn.match?.hand?.resources.indexOf('Crystal') ?? -1;
+  assert.ok(crystal >= 0);
+  hermes.send({ type: 'build', structure: 'Survey Array', location: 0, resources: [crystal], credits: 3 });
+  const built = await hermes.next('state', (state) =>
+    state.match?.players.find((player) => player.id === hermesId)?.buildLocations[0] === 'Survey Array');
+  const handAfterBuild = built.match?.hand?.resources.length ?? 0;
+  hermes.send({ type: 'end-turn' });
+  const otherTurn = await players[1].next('state', (state) =>
+    state.match?.currentTurn === order[1] && !state.match.mainActionTaken);
+  assert.ok(otherTurn.match);
+  players[1].send({ type: 'draw' });
+  await players[1].next('state', (state) => state.match?.currentTurn === order[1] && state.match.mainActionTaken);
+  players[1].send({ type: 'end-turn' });
+  const secondHermesTurn = await hermes.next('state', (state) =>
+    state.match?.currentTurn === hermesId && !state.match.mainActionTaken &&
+    state.match.surveyCandidates?.length === 2);
+  assert.equal(secondHermesTurn.match?.hand?.resources.length, handAfterBuild + 1);
+  hermes.send({ type: 'choose-survey', index: 0 });
+  const selected = await hermes.next('state', (state) =>
+    state.match?.currentTurn === hermesId && state.match.surveyCandidates?.length === 0);
+  assert.equal(selected.match?.hand?.resources.length, handAfterBuild + 2);
+});
+
+test('Gem reduces only its normal Turn-start Space-credit draw, not Credit Foundry', { timeout: 5000 }, async () => {
+  const { players, order, firstTurn } = await setupMatch(2, scriptedShuffle(
+    ['Crystal', 'Metal', 'Energy', 'Energy', 'Metal', 'Crystal', 'Energy'],
+    [10, 10, 10, 10, 1, 1, 1, 5, 10, 10],
+  ), ['Gem', 'Endor']);
+  const gem = players[0];
+  const gemId = order[0];
+  assert.equal(firstTurn.match?.hand?.credits, 20);
+  assert.equal(firstTurn.match?.supply.find((structure) => structure.name === 'Credit Foundry')?.buildCredits, 10);
+  const resources = firstTurn.match?.hand?.resources ?? [];
+  const payment = [resources.indexOf('Crystal'), resources.indexOf('Energy')].sort((a, b) => a - b);
+  assert.ok(payment.every((index) => index >= 0));
+
+  gem.send({ type: 'build', structure: 'Credit Foundry', location: 0, resources: payment, credits: 10 });
+  const built = await gem.next('state', (state) =>
+    state.match?.players.find((player) => player.id === gemId)?.buildLocations[0] === 'Credit Foundry');
+  assert.equal(built.match?.hand?.credits, 10);
+  gem.send({ type: 'end-turn' });
+  const otherTurn = await players[1].next('state', (state) =>
+    state.match?.currentTurn === order[1] && !state.match.mainActionTaken);
+  assert.ok(otherTurn.match);
+  players[1].send({ type: 'draw' });
+  await players[1].next('state', (state) => state.match?.currentTurn === order[1] && state.match.mainActionTaken);
+  players[1].send({ type: 'end-turn' });
+  const secondGemTurn = await gem.next('state', (state) =>
+    state.match?.currentTurn === gemId && !state.match.mainActionTaken);
+  assert.equal(secondGemTurn.match?.hand?.credits, 15);
+});
+
+test('Arak succeeds on rolls 1 and 40', { timeout: 10000 }, async () => {
+  for (const roll of [1, 40]) {
+    const result = await arakStrikeResult(roll);
+    assert.equal(result.life, 0, `roll ${roll} should ignore the chosen Defense`);
+  }
+});
+
+test('Arak fails on rolls 41 and 100', { timeout: 10000 }, async () => {
+  for (const roll of [41, 100]) {
+    const result = await arakStrikeResult(roll);
+    assert.equal(result.life, 1, `roll ${roll} should leave the chosen Defense effective`);
+    assert.equal(result.winner, null);
+  }
+});
+
+test('Arak rolls when a delayed Missile strikes, not when it launches', { timeout: 5000 }, async () => {
+  const shuffled = scriptedShuffle(
+    ['Energy', 'Energy', 'Energy', 'Energy', 'Crystal', 'Crystal', 'Overcharge', 'Energy'],
+    Array(10).fill(10),
+  );
+  let rolls = 0;
+  const randomIndex = (upper: number) => {
+    if (upper === 100) {
+      rolls++;
+      return 39;
+    }
+    return shuffled(upper);
+  };
+  const { players, order, firstTurn } = await setupMatch(2, randomIndex, ['Arak', 'Endor']);
+  const attacker = players[0];
+  const defender = players[1];
+  const [attackerId, defenderId] = order;
+  const resources = firstTurn.match?.hand?.resources ?? [];
+  const missilePayment = [resources.indexOf('Energy'), resources.lastIndexOf('Energy'), resources.indexOf('Crystal')]
+    .sort((a, b) => a - b);
+  assert.ok(missilePayment.every((index) => index >= 0));
+  attacker.send({ type: 'build', structure: 'Attack Missile', location: 0, resources: missilePayment, credits: 10 });
+  await attacker.next('state', (state) =>
+    state.match?.players.find((player) => player.id === attackerId)?.buildLocations[0] === 'Attack Missile');
+  attacker.send({ type: 'end-turn' });
+  const defenderTurn = await defender.next('state', (state) =>
+    state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
+  const energy = defenderTurn.match?.hand?.resources.indexOf('Energy') ?? -1;
+  assert.ok(energy >= 0);
+  defender.send({ type: 'build', structure: 'Ablative Plating', location: 0, resources: [energy], credits: 3 });
+  await defender.next('state', (state) =>
+    state.match?.players.find((player) => player.id === defenderId)?.buildLocations[0] === 'Ablative Plating');
+  defender.send({ type: 'end-turn' });
+  await attacker.next('state', (state) => state.match?.currentTurn === attackerId && !state.match.mainActionTaken);
+  attacker.send({ type: 'attack', weaponLocation: 0, target: defenderId, targetDefense: 0 });
+  const launched = await attacker.next('state', (state) =>
+    state.match?.currentTurn === attackerId && state.match.mainActionTaken);
+  assert.equal(launched.match?.players.find((player) => player.id === defenderId)?.life, 3);
+  assert.equal(rolls, 0);
+
+  attacker.send({ type: 'end-turn' });
+  await defender.next('state', (state) => state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
+  defender.send({ type: 'draw' });
+  await defender.next('state', (state) => state.match?.currentTurn === defenderId && state.match.mainActionTaken);
+  defender.send({ type: 'end-turn' });
+  const impact = await attacker.next('state', (state) => state.match?.stage === 'finished');
+  assert.equal(impact.match?.players.find((player) => player.id === defenderId)?.life, 0);
+  assert.equal(rolls, 1);
 });

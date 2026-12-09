@@ -53,7 +53,7 @@
           <ol id="turn-order"></ol>
           <div id="selection" hidden>
             <h3>Choose your Planet</h3>
-            <p>Each Planet can be selected once. Selection follows Turn order. Planet abilities other than setup are not yet active.</p>
+            <p>Each Planet can be selected once. Selection follows Turn order. Each Planet ability becomes active when the Match begins.</p>
             <div id="planets" class="choices"></div>
           </div>
           <h3>Your Planet</h3>
@@ -106,6 +106,10 @@
             <select id="attack-target"></select>
             <label for="attack-target-location">Attack target</label>
             <select id="attack-target-location"></select>
+            <div id="attack-defense-choice" hidden>
+              <label for="attack-target-defense">Defense to ignore if Arak's roll succeeds</label>
+              <select id="attack-target-defense"></select>
+            </div>
             <button type="submit">Attack</button>
           </form>
           <h3>Structure supply</h3>
