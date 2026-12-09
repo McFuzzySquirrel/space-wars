@@ -38,6 +38,7 @@ type Message = {
   saves?: { id: string; lastCompletedTurn: string | null }[];
   weaponLocation?: number;
   targetDefense?: number | 'shield';
+  defense?: number | 'shield';
   offer?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   request?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   match?: {
@@ -49,6 +50,7 @@ type Message = {
     mainActionTaken: boolean;
     powerPlayed: boolean;
     surveyCandidates?: string[];
+    defenseChoice?: { attacker: string; target: string; options: (number | 'shield')[] };
     winner: string | null;
     players: PlayerState[];
     hand?: { resources: string[]; credits: number };
@@ -110,6 +112,7 @@ async function setupMatch(
     return {
       send: (message: Message) => socket.send(JSON.stringify(message)),
       closed: () => once(socket, 'close'),
+      disconnect: () => socket.close(),
       clearStates: () => {
         for (let index = queue.length - 1; index >= 0; index--) {
           if (queue[index].type === 'state') queue.splice(index, 1);
@@ -185,7 +188,16 @@ async function setupMatch(
     }));
     return { admin, restored, saves: list.saves };
   };
-  return { host, control, players, order, firstTurn, restart, saveDir };
+  const reconnect = async (index: number) => {
+    const closed = players[index].closed();
+    players[index].disconnect();
+    await closed;
+    const player = await connect();
+    player.send({ type: 'reclaim', name: credentials[index].name, code: credentials[index].code });
+    await player.next('identity');
+    return player;
+  };
+  return { host, control, players, order, firstTurn, restart, reconnect, saveDir };
 }
 
 test('played tactical Power cards return to the deck when it is exhausted', { timeout: 15000 }, async () => {
@@ -266,12 +278,12 @@ test('forfeiting during a Survey Array choice returns both candidates to the nex
   assert.equal(drawn.match?.hand?.resources.at(-1), candidates[1]);
 });
 
-async function arakStrikeResult(roll: number) {
+async function arakStrikeResult(roll: number, forfeitWhileChoosing?: 'attacker' | 'target') {
   const shuffled = scriptedShuffle(
     ['Metal', 'Energy', 'Energy', 'Energy', 'Overcharge', 'Crystal', 'Crystal', 'Energy'],
     Array(10).fill(10),
   );
-  const { players, order, firstTurn } = await setupMatch(2,
+  const { control, players, order, firstTurn } = await setupMatch(2,
     (upper) => upper === 100 ? roll - 1 : shuffled(upper), ['Arak', 'Endor']);
   const attacker = players[0];
   const defender = players[1];
@@ -297,10 +309,28 @@ async function arakStrikeResult(roll: number) {
   attacker.send({ type: 'play-power', index: overcharge });
   await attacker.next('state', (state) => state.match?.currentTurn === attackerId && state.match.powerPlayed);
   attacker.send({ type: 'attack', weaponLocation: 0, target: defenderId, targetDefense: 0 });
-  const resolved = await attacker.nextResult((state) =>
+  assert.match((await attacker.next('error')).message ?? '', /only when the strike resolves/i);
+  attacker.send({ type: 'attack', weaponLocation: 0, target: defenderId });
+  let resolved = await attacker.nextResult((state) =>
     state.match?.stage === 'finished' ||
     (state.match?.currentTurn === attackerId && state.match.mainActionTaken));
   assert.equal(resolved.type, 'state');
+  if (roll <= 40) {
+    assert.deepEqual(resolved.match?.defenseChoice, { attacker: attackerId, target: defenderId, options: [0] });
+    assert.equal(resolved.match?.players.find((player) => player.id === defenderId)?.life, 3);
+    attacker.send({ type: 'end-turn' });
+    assert.match((await attacker.next('error')).message ?? '', /pending Defense/i);
+    if (forfeitWhileChoosing) {
+      control.send({ type: 'forfeit', id: forfeitWhileChoosing === 'attacker' ? attackerId : defenderId });
+      const observer = forfeitWhileChoosing === 'attacker' ? defender : attacker;
+      resolved = await observer.nextResult((state) => state.match?.stage === 'finished');
+    } else {
+      attacker.send({ type: 'choose-defense', defense: 0 });
+      resolved = await attacker.nextResult((state) => state.match?.stage === 'finished');
+    }
+    assert.equal(resolved.type, 'state');
+    assert.equal(resolved.match?.defenseChoice, undefined);
+  }
   return {
     life: resolved.match?.players.find((player) => player.id === defenderId)?.life,
     winner: resolved.match?.winner,
@@ -485,7 +515,7 @@ test('Attack Missile waits for the next attacker Turn and applies Breach at reso
   assert.equal(resolved.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 2);
 });
 
-test('launched strikes resolve at an eliminated attacker seat slot', { timeout: 5000 }, async () => {
+test('a successful Arak strike from an eliminated attacker does not bypass Defense', { timeout: 5000 }, async () => {
   const shuffled = scriptedShuffle(
     ['Energy', 'Energy', 'Energy', 'Energy', 'Crystal', 'Metal', 'Crystal', 'Crystal', 'Metal', 'Energy'],
     [10, 10, 10, 10, 10, 10, 10, 10, 10, 10],
@@ -493,10 +523,15 @@ test('launched strikes resolve at an eliminated attacker seat slot', { timeout: 
   );
   let faultPath = '';
   let failOnStrike = false;
+  let rolls = 0;
   const { control, players, order, firstTurn, restart, saveDir } = await setupMatch(3, (upper) => {
-    if (upper === 100 && failOnStrike) {
-      failOnStrike = false;
-      chmodSync(faultPath, 0o500);
+    if (upper === 100) {
+      rolls++;
+      if (failOnStrike) {
+        failOnStrike = false;
+        chmodSync(faultPath, 0o500);
+      }
+      return 0;
     }
     return shuffled(upper);
   }, ['Arak', 'Endor', 'Hermes']);
@@ -531,21 +566,24 @@ test('launched strikes resolve at an eliminated attacker seat slot', { timeout: 
   const launched = await attacker.next('state', (state) =>
     state.match?.currentTurn === attackerId && state.match.mainActionTaken);
   assert.equal(launched.match?.players.find((player) => player.id === defenderId)?.life, 3);
-  control.send({ type: 'forfeit', id: attackerId });
-  const forfeited = await defender.next('state', (state) =>
-    state.match?.currentTurn === defenderId &&
-    state.match.players.find((player) => player.id === attackerId)?.forfeited === true);
-  assert.equal(forfeited.match?.supply.find((structure) => structure.name === 'Attack Missile')?.available, 2);
-  assert.ok(forfeited.match?.players.find((player) => player.id === attackerId)?.buildLocations.every((site) => site === null));
+  attacker.send({ type: 'end-turn' });
+  await defender.next('state', (state) => state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
   defender.send({ type: 'draw' });
   await defender.next('state', (state) => state.match?.currentTurn === defenderId && state.match.mainActionTaken);
   defender.send({ type: 'end-turn' });
   await third.next('state', (state) => state.match?.currentTurn === thirdId && !state.match.mainActionTaken);
   third.send({ type: 'draw' });
   await third.next('state', (state) => state.match?.currentTurn === thirdId && state.match.mainActionTaken);
+  const disconnected = attacker.closed();
+  attacker.disconnect();
+  await disconnected;
+  defender.clearStates();
+  third.send({ type: 'end-turn' });
+  await defender.next('state', (state) =>
+    state.match?.currentTurn === attackerId && !state.match.turnStarted);
   const injectFailure = process.platform !== 'win32' && process.getuid?.() !== 0;
   failOnStrike = injectFailure;
-  third.send({ type: 'end-turn' });
+  control.send({ type: 'forfeit', id: attackerId });
   if (injectFailure) {
     try {
       await third.next('error');
@@ -569,6 +607,52 @@ test('launched strikes resolve at an eliminated attacker seat slot', { timeout: 
     state.match?.currentTurn === defenderId &&
     state.match.players.find((player) => player.id === defenderId)?.life === 1);
   assert.equal(recoveredSlot.match?.players.find((player) => player.id === attackerId)?.forfeited, true);
+  assert.ok(rolls >= 1);
+});
+
+test('Arak chooses a Defense on the Deflector Array redirect target, not the declared target', { timeout: 5000 }, async () => {
+  const shuffled = scriptedShuffle(
+    ['Metal', 'Metal', 'Energy', 'Energy', 'Crystal', 'Crystal', 'Crystal', 'Crystal', 'Metal', 'Energy'],
+    Array(12).fill(10), [2, 1],
+  );
+  const { players, order, firstTurn } = await setupMatch(3,
+    (upper) => upper === 100 ? 0 : shuffled(upper), ['Arak', 'Endor', 'Gem']);
+  const [attacker, defender, redirected] = players;
+  const [attackerId, defenderId, redirectedId] = order;
+  const metal = firstTurn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  assert.ok(metal >= 0);
+  attacker.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal], credits: 3 });
+  await attacker.next('state', (state) =>
+    state.match?.players.find((player) => player.id === attackerId)?.buildLocations[0] === 'Pulse Cannon');
+  attacker.send({ type: 'end-turn' });
+  const defenderTurn = await defender.next('state', (state) =>
+    state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
+  const resources = defenderTurn.match?.hand?.resources ?? [];
+  const payment = [resources.indexOf('Metal'), resources.indexOf('Crystal'), resources.lastIndexOf('Crystal')];
+  assert.ok(payment.every((index) => index >= 0));
+  defender.send({ type: 'build', structure: 'Deflector Array', location: 0, resources: payment, credits: 10 });
+  await defender.next('state', (state) =>
+    state.match?.players.find((player) => player.id === defenderId)?.buildLocations[0] === 'Deflector Array');
+  defender.send({ type: 'end-turn' });
+  const thirdTurn = await redirected.next('state', (state) =>
+    state.match?.currentTurn === redirectedId && !state.match.mainActionTaken);
+  const energy = thirdTurn.match?.hand?.resources.indexOf('Energy') ?? -1;
+  assert.ok(energy >= 0);
+  redirected.send({ type: 'build', structure: 'Ablative Plating', location: 1, resources: [energy], credits: 2 });
+  await redirected.next('state', (state) =>
+    state.match?.players.find((player) => player.id === redirectedId)?.buildLocations[1] === 'Ablative Plating');
+  redirected.send({ type: 'end-turn' });
+  await attacker.next('state', (state) => state.match?.currentTurn === attackerId && !state.match.mainActionTaken);
+  attacker.clearStates();
+  attacker.send({ type: 'attack', weaponLocation: 0, target: defenderId });
+  const pending = await attacker.nextResult((state) => !!state.match?.defenseChoice || state.match?.mainActionTaken === true);
+  assert.equal(pending.type, 'state');
+  assert.deepEqual(pending.match?.defenseChoice, { attacker: attackerId, target: redirectedId, options: [1] });
+  assert.equal(pending.match?.players.find((player) => player.id === defenderId)?.buildLocations[0], null);
+  attacker.send({ type: 'choose-defense', defense: 1 });
+  const resolved = await attacker.next('state', (state) =>
+    !state.match?.defenseChoice && state.match?.players.find((player) => player.id === redirectedId)?.life === 1);
+  assert.equal(resolved.match?.players.find((player) => player.id === defenderId)?.life, 3);
 });
 
 test('Deflector Array redirects a Planet attack to an adjacent living Player', { timeout: 5000 }, async () => {
@@ -932,9 +1016,46 @@ test('Arak fails on rolls 41 and 100', { timeout: 10000 }, async () => {
   }
 });
 
-test('Arak rolls when a delayed Missile strikes, not when it launches', { timeout: 5000 }, async () => {
+test('forfeiting while an Arak choice is pending resolves the strike without a bypass', { timeout: 5000 }, async () => {
+  const result = await arakStrikeResult(1, 'attacker');
+  assert.equal(result.life, 1);
+  assert.ok(result.winner);
+});
+
+test('a pending Arak strike fizzles if its target forfeits before the choice', { timeout: 5000 }, async () => {
+  const result = await arakStrikeResult(1, 'target');
+  assert.equal(result.life, 0);
+  assert.ok(result.winner);
+});
+
+test('a successful Arak strike resolves immediately when the target has no Defense', { timeout: 5000 }, async () => {
   const shuffled = scriptedShuffle(
-    ['Energy', 'Energy', 'Energy', 'Energy', 'Crystal', 'Crystal', 'Overcharge', 'Energy'],
+    ['Metal', 'Energy', 'Energy', 'Energy', 'Crystal', 'Crystal', 'Metal'],
+    Array(10).fill(10),
+  );
+  const { players, order, firstTurn } = await setupMatch(2,
+    (upper) => upper === 100 ? 0 : shuffled(upper), ['Arak', 'Endor']);
+  const metal = firstTurn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  assert.ok(metal >= 0);
+  players[0].send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal], credits: 3 });
+  await players[0].next('state', (state) =>
+    state.match?.players.find((player) => player.id === order[0])?.buildLocations[0] === 'Pulse Cannon');
+  players[0].send({ type: 'end-turn' });
+  await players[1].next('state', (state) => state.match?.currentTurn === order[1] && !state.match.mainActionTaken);
+  players[1].send({ type: 'draw' });
+  await players[1].next('state', (state) => state.match?.currentTurn === order[1] && state.match.mainActionTaken);
+  players[1].send({ type: 'end-turn' });
+  await players[0].next('state', (state) => state.match?.currentTurn === order[0] && !state.match.mainActionTaken);
+  players[0].clearStates();
+  players[0].send({ type: 'attack', weaponLocation: 0, target: order[1] });
+  const result = await players[0].next('state', (state) => state.match?.mainActionTaken === true);
+  assert.equal(result.match?.defenseChoice, undefined);
+  assert.equal(result.match?.players.find((player) => player.id === order[1])?.life, 1);
+});
+
+test('Arak chooses a newly installed Defense at Missile impact and can reconnect or recover before choosing', { timeout: 10000 }, async () => {
+  const shuffled = scriptedShuffle(
+    ['Energy', 'Energy', 'Energy', 'Energy', 'Crystal', 'Crystal', 'Overcharge', 'Energy', 'Shield'],
     Array(10).fill(10),
   );
   let rolls = 0;
@@ -945,7 +1066,7 @@ test('Arak rolls when a delayed Missile strikes, not when it launches', { timeou
     }
     return shuffled(upper);
   };
-  const { players, order, firstTurn } = await setupMatch(2, randomIndex, ['Arak', 'Endor']);
+  const { players, order, firstTurn, reconnect, restart } = await setupMatch(2, randomIndex, ['Arak', 'Endor']);
   const attacker = players[0];
   const defender = players[1];
   const [attackerId, defenderId] = order;
@@ -957,27 +1078,51 @@ test('Arak rolls when a delayed Missile strikes, not when it launches', { timeou
   await attacker.next('state', (state) =>
     state.match?.players.find((player) => player.id === attackerId)?.buildLocations[0] === 'Attack Missile');
   attacker.send({ type: 'end-turn' });
-  const defenderTurn = await defender.next('state', (state) =>
-    state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
-  const energy = defenderTurn.match?.hand?.resources.indexOf('Energy') ?? -1;
-  assert.ok(energy >= 0);
-  defender.send({ type: 'build', structure: 'Ablative Plating', location: 0, resources: [energy], credits: 3 });
   await defender.next('state', (state) =>
-    state.match?.players.find((player) => player.id === defenderId)?.buildLocations[0] === 'Ablative Plating');
+    state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
+  defender.send({ type: 'draw' });
+  await defender.next('state', (state) => state.match?.currentTurn === defenderId && state.match.mainActionTaken);
   defender.send({ type: 'end-turn' });
   await attacker.next('state', (state) => state.match?.currentTurn === attackerId && !state.match.mainActionTaken);
-  attacker.send({ type: 'attack', weaponLocation: 0, target: defenderId, targetDefense: 0 });
+  attacker.send({ type: 'attack', weaponLocation: 0, target: defenderId });
   const launched = await attacker.next('state', (state) =>
     state.match?.currentTurn === attackerId && state.match.mainActionTaken);
   assert.equal(launched.match?.players.find((player) => player.id === defenderId)?.life, 3);
   assert.equal(rolls, 0);
 
   attacker.send({ type: 'end-turn' });
-  await defender.next('state', (state) => state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
-  defender.send({ type: 'draw' });
-  await defender.next('state', (state) => state.match?.currentTurn === defenderId && state.match.mainActionTaken);
+  const defenderTurn = await defender.next('state', (state) => state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
+  const energy = defenderTurn.match?.hand?.resources.indexOf('Energy') ?? -1;
+  const shield = defenderTurn.match?.hand?.resources.indexOf('Shield') ?? -1;
+  assert.ok(energy >= 0);
+  assert.ok(shield >= 0);
+  defender.send({ type: 'play-power', index: shield });
+  const shielded = await defender.next('state', (state) => state.match?.currentTurn === defenderId && state.match.powerPlayed);
+  const paidEnergy = shielded.match?.hand?.resources.indexOf('Energy') ?? -1;
+  assert.ok(paidEnergy >= 0);
+  defender.send({ type: 'build', structure: 'Ablative Plating', location: 0, resources: [paidEnergy], credits: 3 });
+  await defender.next('state', (state) =>
+    state.match?.players.find((player) => player.id === defenderId)?.buildLocations[0] === 'Ablative Plating');
   defender.send({ type: 'end-turn' });
-  const impact = await attacker.next('state', (state) => state.match?.stage === 'finished');
-  assert.equal(impact.match?.players.find((player) => player.id === defenderId)?.life, 0);
-  assert.equal(rolls, 1);
+  const waiting = await attacker.next('state', (state) => !!state.match?.defenseChoice);
+  assert.deepEqual(waiting.match?.defenseChoice, { attacker: attackerId, target: defenderId, options: [0, 'shield'] });
+  assert.equal(waiting.match?.players.find((player) => player.id === defenderId)?.life, 3);
+  assert.equal(waiting.match?.turnStarted, false);
+  defender.send({ type: 'choose-defense', defense: 0 });
+  assert.match((await defender.next('error')).message ?? '', /choice/i);
+  const returning = await reconnect(0);
+  const reconnected = await returning.next('state', (state) => !!state.match?.defenseChoice);
+  assert.deepEqual(reconnected.match?.defenseChoice, waiting.match?.defenseChoice);
+  returning.send({ type: 'choose-defense', defense: 2 });
+  assert.match((await returning.next('error')).message ?? '', /active Defense/i);
+  const recovered = await restart();
+  const restored = recovered.restored[0];
+  const replayed = await restored.next('state', (state) => !!state.match?.defenseChoice);
+  assert.deepEqual(replayed.match?.defenseChoice, waiting.match?.defenseChoice);
+  restored.send({ type: 'choose-defense', defense: 'shield' });
+  const impact = await restored.next('state', (state) =>
+    state.match?.currentTurn === attackerId && state.match.turnStarted && !state.match.defenseChoice);
+  assert.equal(impact.match?.players.find((player) => player.id === defenderId)?.life, 1);
+  assert.equal(impact.match?.hand?.resources.length, (launched.match?.hand?.resources.length ?? 0) + 1);
+  assert.equal(rolls, 2);
 });

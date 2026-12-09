@@ -64,6 +64,11 @@
           <h3>Your hand</h3>
           <p id="hand"></p>
           <h3>Main action</h3>
+          <form id="defense-choice-form" hidden>
+            <label for="defense-choice">Choose a Defense to ignore for this strike</label>
+            <select id="defense-choice"></select>
+            <button type="submit">Ignore Defense</button>
+          </form>
           <div id="survey" class="choices"></div>
           <div id="actions" class="choices"></div>
           <form id="build-form">
@@ -106,10 +111,6 @@
             <select id="attack-target"></select>
             <label for="attack-target-location">Attack target</label>
             <select id="attack-target-location"></select>
-            <div id="attack-defense-choice" hidden>
-              <label for="attack-target-defense">Defense to ignore if Arak's roll succeeds</label>
-              <select id="attack-target-defense"></select>
-            </div>
             <button type="submit">Attack</button>
           </form>
           <h3>Structure supply</h3>

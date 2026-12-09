@@ -71,12 +71,13 @@ type Strike = {
   attacker: string;
   target: string;
   targetLocation?: number;
-  targetDefense?: { kind: 'plating'; location: number; structure: Installed } | { kind: 'shield' };
   damage: number;
   breach: boolean;
   nextTurn: number;
   repeatsRemaining: number;
 };
+
+type PendingDefense = { strike: Strike; target: string; due: boolean };
 
 function selected<T>(hand: T[], indices: unknown): T[] | null {
   if (!Array.isArray(indices) || !indices.every((index) => Number.isInteger(index) && index >= 0 && index < hand.length) ||
@@ -145,6 +146,7 @@ export class Match {
   private readonly turnsTaken = new Map<string, number>();
   private strikes: Strike[] = [];
   private nextStrikeOrder = 0;
+  private pendingDefense: PendingDefense | null = null;
   onCheckpoint?: (completedSeat: string | null) => void;
 
   save(): string {
@@ -154,7 +156,7 @@ export class Match {
       winner: this.winner, currentTurn: this.currentTurn, turnStarted: this.turnStarted,
       mainActionTaken: this.mainActionTaken, trades: this.trades, surveyCandidates: this.surveyCandidates,
       powerPlayed: this.powerPlayed, turnsTaken: this.turnsTaken, strikes: this.strikes,
-      nextStrikeOrder: this.nextStrikeOrder,
+      nextStrikeOrder: this.nextStrikeOrder, pendingDefense: this.pendingDefense,
     }).toString('base64');
   }
 
@@ -164,7 +166,7 @@ export class Match {
       creditDeck: ReturnType<Deck<Credit>['state']>; supply: Match['supply']; stage: Match['stage'];
       winner: string | null; currentTurn: string | null; turnStarted: boolean; mainActionTaken: boolean;
       trades: Trade[]; surveyCandidates: ResourcePower[]; powerPlayed: boolean;
-      turnsTaken: Map<string, number>; strikes: Strike[]; nextStrikeOrder: number;
+      turnsTaken: Map<string, number>; strikes: Strike[]; nextStrikeOrder: number; pendingDefense?: PendingDefense | null;
     };
     if (!Array.isArray(state.order) || !Array.isArray(state.players) || !(state.turnsTaken instanceof Map)) {
       throw new Error('Invalid saved Match.');
@@ -186,6 +188,7 @@ export class Match {
     for (const [id, count] of state.turnsTaken) match.turnsTaken.set(id, count);
     match.strikes = state.strikes;
     match.nextStrikeOrder = state.nextStrikeOrder;
+    match.pendingDefense = state.pendingDefense ?? null;
     return match;
   }
 
@@ -252,8 +255,12 @@ export class Match {
     const player = this.players.find((entry) => entry.id === this.currentTurn);
     if (!player) throw new Error('Current Turn Seat not found.');
     this.turnsTaken.set(player.id, (this.turnsTaken.get(player.id) ?? 0) + 1);
-    const turnNumber = this.turnsTaken.get(player.id) ?? 0;
     this.resolveDueStrikes(player.id);
+    if (this.pendingDefense) return;
+    this.completeTurnStart(player);
+  }
+
+  private completeTurnStart(player: Player): void {
     if (this.stage !== 'ready' || player.forfeited) {
       this.turnStarted = false;
       if (this.stage !== 'ready') this.onCheckpoint?.(player.id);
@@ -273,7 +280,7 @@ export class Match {
       }
     }
     if (resource !== undefined) player.resources.push(resource);
-    if (player.planet === 'Hermes' && turnNumber % 2 === 0) {
+    if (player.planet === 'Hermes' && (this.turnsTaken.get(player.id) ?? 0) % 2 === 0) {
       const card = this.resourceDeck.draw();
       if (card !== undefined) player.resources.push(card);
     }
@@ -282,20 +289,20 @@ export class Match {
   }
 
   resumeTurn(id: string, connected: (id: string) => boolean): void {
-    if (this.stage === 'ready' && this.currentTurn === id && !this.turnStarted) {
+    if (this.stage === 'ready' && this.currentTurn === id && !this.turnStarted && !this.pendingDefense) {
       this.startTurn();
-      if (this.stage === 'ready' && !this.turnStarted) this.advanceAfter(id, connected);
+      if (this.stage === 'ready' && !this.turnStarted && !this.pendingDefense) this.advanceAfter(id, connected);
     }
   }
 
-  resumeEliminatedSlot(): void {
-    if (this.stage !== 'ready' || this.turnStarted || !this.currentTurn) return;
+  resumeEliminatedSlot(connected: (id: string) => boolean = () => false): void {
+    if (this.stage !== 'ready' || this.turnStarted || !this.currentTurn || this.pendingDefense) return;
     const id = this.currentTurn;
     if (!this.players.find((player) => player.id === id)?.forfeited) return;
     this.turnsTaken.set(id, (this.turnsTaken.get(id) ?? 0) + 1);
     this.resolveDueStrikes(id);
     if (this.stage !== 'ready') this.onCheckpoint?.(id);
-    else this.advanceAfter(id, () => false);
+    else this.advanceAfter(id, connected);
   }
 
   private finishTurnStart(player: Player): void {
@@ -366,7 +373,6 @@ export class Match {
     targetId: unknown,
     targetLocation: unknown,
     connected: (id: string) => boolean,
-    targetDefense?: unknown,
   ): string | null {
     if (this.stage !== 'ready' || this.currentTurn !== id || !this.turnStarted) return 'It is not your Turn.';
     if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
@@ -388,25 +394,12 @@ export class Match {
           targetLocation < 0 || targetLocation >= target.locations.length)) {
       return 'Select a valid Build location or the Planet.';
     }
-    let defenseChoice: Strike['targetDefense'];
-    if (targetDefense !== undefined) {
-      if (attacker.planet !== 'Arak') return 'Only Arak can choose a Defense to ignore.';
-      if (targetDefense === 'shield' && target.shielded) defenseChoice = { kind: 'shield' };
-      else if (typeof targetDefense === 'number' && Number.isInteger(targetDefense) &&
-          target.locations[targetDefense]?.name === 'Ablative Plating') {
-        const structure = target.locations[targetDefense];
-        if (structure) defenseChoice = { kind: 'plating', location: targetDefense, structure };
-      }
-      if (!defenseChoice) return 'Select an active target Defense to ignore.';
-    }
-
     const delayed = weapon.name === 'Attack Missile';
     const strike: Strike = {
       order: this.nextStrikeOrder++,
       attacker: id,
       target: targetId,
       ...(targetLocation === undefined ? {} : { targetLocation }),
-      ...(defenseChoice ? { targetDefense: defenseChoice } : {}),
       damage: (delayed ? 3 : 2) + (attacker.overcharge ? 1 : 0),
       breach: attacker.breach,
       nextTurn: (this.turnsTaken.get(id) ?? 0) + (delayed ? 1 : 0),
@@ -417,10 +410,8 @@ export class Match {
     attacker.breach = false;
     if (delayed) this.strikes.push(strike);
     else {
-      this.resolveStrike(strike);
-      this.finishIfDecided();
-      if (this.currentTurn === null) this.onCheckpoint?.(id);
-      if (attacker.forfeited && this.stage === 'ready') this.advanceAfter(id, connected);
+      this.resolveStrike(strike, false);
+      if (!this.pendingDefense) this.completeImmediateStrike(id, connected);
     }
     return null;
   }
@@ -448,17 +439,31 @@ export class Match {
     for (const strike of due) {
       const index = this.strikes.indexOf(strike);
       if (index >= 0) this.strikes.splice(index, 1);
-      this.resolveStrike(strike);
-      if (strike.repeatsRemaining > 0 && !this.players.find((player) => player.id === strike.target)?.forfeited) {
-        strike.repeatsRemaining--;
-        strike.nextTurn++;
-        this.strikes.push(strike);
-      }
+      this.resolveStrike(strike, true);
+      if (this.pendingDefense) return;
+      this.scheduleRepeat(strike);
     }
     this.finishIfDecided();
   }
 
-  private resolveStrike(strike: Strike): void {
+  private scheduleRepeat(strike: Strike): void {
+    if (strike.repeatsRemaining > 0 && !this.players.find((player) => player.id === strike.target)?.forfeited) {
+      strike.repeatsRemaining--;
+      strike.nextTurn++;
+      this.strikes.push(strike);
+    }
+  }
+
+  private defenseOptions(target: Player): (number | 'shield')[] {
+    const options: (number | 'shield')[] = [];
+    target.locations.forEach((structure, index) => {
+      if (structure?.name === 'Ablative Plating') options.push(index);
+    });
+    if (target.shielded) options.push('shield');
+    return options;
+  }
+
+  private resolveStrike(strike: Strike, due: boolean): void {
     let target = this.players.find((player) => player.id === strike.target && !player.forfeited);
     if (!target) return;
     if (strike.targetLocation === undefined) {
@@ -474,14 +479,17 @@ export class Match {
         }
       }
     }
-    const defense = target.locations.filter((structure) => structure?.name === 'Ablative Plating').length +
-      (target.shielded ? 1 : 0);
     const attacker = this.players.find((player) => player.id === strike.attacker);
     const arakSuccess = attacker?.planet === 'Arak' && this.randomIndex(100) < 40;
-    const ignoresChosenDefense = arakSuccess && (strike.targetDefense?.kind === 'plating'
-      ? target.locations[strike.targetDefense.location] === strike.targetDefense.structure
-      : strike.targetDefense?.kind === 'shield' && target.shielded);
-    const defenseToIgnore = ignoresChosenDefense ? 1 : 0;
+    if (arakSuccess && !attacker?.forfeited && this.defenseOptions(target).length) {
+      this.pendingDefense = { strike, target: target.id, due };
+      return;
+    }
+    this.applyStrike(strike, target, 0);
+  }
+
+  private applyStrike(strike: Strike, target: Player, defenseToIgnore: number): void {
+    const defense = this.defenseOptions(target).length;
     const damage = Math.max(0, strike.damage -
       Math.max(0, defense - (strike.breach ? 1 : 0) - defenseToIgnore));
     if (damage === 0) return;
@@ -492,6 +500,46 @@ export class Match {
     }
     target.life = Math.max(0, (target.life ?? 0) - damage);
     if (target.life === 0) this.eliminate(target);
+  }
+
+  get awaitingDefense(): boolean { return this.pendingDefense !== null; }
+
+  chooseDefense(id: string, choice: unknown, connected: (id: string) => boolean): string | null {
+    const pending = this.pendingDefense;
+    if (!pending || pending.strike.attacker !== id) return 'There is no Defense choice for your Seat.';
+    const target = this.players.find((player) => player.id === pending.target && !player.forfeited);
+    if (!target || !this.defenseOptions(target).some((option) => option === choice)) {
+      return 'Select an active Defense on the strike target.';
+    }
+    this.completeDefense(1, connected);
+    return null;
+  }
+
+  private completeImmediateStrike(attackerId: string, connected: (id: string) => boolean): void {
+    this.finishIfDecided();
+    if (this.currentTurn === null) this.onCheckpoint?.(attackerId);
+    else if (this.players.find((player) => player.id === attackerId)?.forfeited && this.stage === 'ready') {
+      this.advanceAfter(attackerId, connected);
+    }
+  }
+
+  private completeDefense(ignored: number, connected: (id: string) => boolean): void {
+    const pending = this.pendingDefense;
+    if (!pending) throw new Error('No Defense choice is pending.');
+    this.pendingDefense = null;
+    const target = this.players.find((player) => player.id === pending.target && !player.forfeited);
+    if (target) this.applyStrike(pending.strike, target, ignored);
+    if (!pending.due) {
+      this.completeImmediateStrike(pending.strike.attacker, connected);
+      return;
+    }
+    this.scheduleRepeat(pending.strike);
+    this.resolveDueStrikes(pending.strike.attacker);
+    if (this.pendingDefense) return;
+    const player = this.players.find((entry) => entry.id === pending.strike.attacker);
+    if (!player) throw new Error('Strike attacker not found.');
+    this.completeTurnStart(player);
+    if (this.stage === 'ready' && !this.turnStarted) this.advanceAfter(player.id, connected);
   }
 
   private eliminate(player: Player): void {
@@ -548,7 +596,7 @@ export class Match {
       }
       if (!connected(nextId)) return;
       this.startTurn();
-      if (this.turnStarted) return;
+      if (this.turnStarted || this.pendingDefense) return;
       completed = nextId;
     }
     this.finishIfDecided();
@@ -736,13 +784,24 @@ export class Match {
       return null;
     }
     const wasCurrentTurn = this.currentTurn === id;
+    const wasTurnStarted = this.turnStarted;
     if (wasCurrentTurn) {
       this.resourceDeck.returnToTop(this.surveyCandidates);
       this.surveyCandidates = [];
     }
     this.eliminate(player);
+    if (this.pendingDefense) {
+      if (id === this.pendingDefense.strike.attacker || id === this.pendingDefense.target) {
+        this.completeDefense(0, connected);
+      }
+      return null;
+    }
     this.finishIfDecided();
     if (wasCurrentTurn && this.stage === 'ready') {
+      if (!wasTurnStarted) {
+        this.resumeEliminatedSlot(connected);
+        return null;
+      }
       this.turnStarted = false;
       this.mainActionTaken = false;
       this.powerPlayed = false;
@@ -753,10 +812,17 @@ export class Match {
 
   snapshot(viewer: string | undefined, paused: boolean) {
     const own = this.players.find((player) => player.id === viewer && !player.forfeited);
+    const defenseTarget = this.pendingDefense && this.players.find((player) => player.id === this.pendingDefense?.target);
+    if (this.pendingDefense && !defenseTarget) throw new Error('Pending Defense target not found.');
     return {
       stage: this.stage, order: this.order, choosing: this.choosing, paused, winner: this.winner,
       currentTurn: this.currentTurn, turnStarted: this.turnStarted, mainActionTaken: this.mainActionTaken,
       powerPlayed: this.powerPlayed,
+      ...(this.pendingDefense && defenseTarget ? { defenseChoice: {
+        attacker: this.pendingDefense.strike.attacker,
+        target: this.pendingDefense.target,
+        options: this.defenseOptions(defenseTarget),
+      } } : {}),
       ...(own ? { trades: this.trades.filter((trade) => trade.from === own.id || trade.to === own.id)
         .map(({ id, from, to, offer, request }) => ({ id, from, to, offer, request })) } : {}),
       ...(own?.id === this.currentTurn ? { surveyCandidates: this.surveyCandidates } : {}),
