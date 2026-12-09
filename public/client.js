@@ -19,7 +19,175 @@ let isHost = false;
 let credentials;
 let hostSeatId;
 let hostIdentityLoaded = false;
+let seatConnected = false;
 let matchLog = [];
+let hintsDismissed = false;
+let inspectReturnFocus;
+const projectiles = new Set();
+
+const cardEffects = {
+  Metal: 'A resource used to build structures or exchange for space credits.',
+  Energy: 'A resource used to build structures or exchange for space credits.',
+  Crystal: 'A resource used to build structures or exchange for space credits.',
+  'Supply Cache': 'Draw one additional Resource/Power card.',
+  Overcharge: 'Add one damage to your next attack this turn.',
+  Breach: 'Ignore one defense on your next attack this turn.',
+  Shield: 'Gain one defense until the start of your next turn.',
+};
+try {
+  hintsDismissed = localStorage.getItem('space-wars-hide-hints') === 'true';
+} catch (error) {
+  message.textContent = `Could not read your tips preference: ${error.message}`;
+}
+
+function inspectCard({ name, type, effect, cost, index, available }) {
+  const dialog = $('#card-dialog');
+  inspectReturnFocus = document.activeElement;
+  $('#card-dialog-title').textContent = name;
+  $('#card-dialog-type').textContent = type;
+  $('#card-dialog-art').dataset.card = name.toLowerCase().replaceAll(' ', '-');
+  $('#card-dialog-cost').textContent = cost || '';
+  $('#card-dialog-effect').textContent = effect;
+  const actions = $('#card-dialog-actions');
+  actions.replaceChildren();
+  if (type === 'Power' && index !== undefined) {
+    const match = state?.match;
+    const canPlay = match?.stage === 'ready' && !match.paused && match.currentTurn === match.viewerId &&
+      match.turnStarted && !match.mainActionTaken && !match.powerPlayed && !match.defenseChoice && !match.surveyCandidates?.length;
+    actions.append(button('Play this card', () => {
+      if (state?.match?.hand?.resources[index] !== name) {
+        message.textContent = 'Your hand changed. Open the card again to play it.';
+        dialog.close();
+        return;
+      }
+      send(playerSocket, { type: 'play-power', index });
+      dialog.close();
+    }, !canPlay));
+    if (!canPlay) {
+      const reason = document.createElement('p');
+      reason.textContent = 'Play one Power card on your turn, before your main action and after any required choice.';
+      actions.append(reason);
+    }
+  }
+  if (available !== undefined) {
+    const match = state?.match;
+    const own = match?.players.find((player) => player.id === match.viewerId);
+    const canBuild = available > 0 && match?.stage === 'ready' && !match.paused &&
+      match.currentTurn === match.viewerId && match.turnStarted && !match.mainActionTaken &&
+      !match.defenseChoice && !match.surveyCandidates?.length && own?.buildLocations.some((site) => !site);
+    actions.append(button('Choose for build', () => {
+      inspectReturnFocus = null;
+      dialog.close();
+      $('#build-option').open = true;
+      $('#build-structure').value = name;
+      setBuildCredit();
+      $('#build-structure').focus();
+    }, !canBuild));
+    if (!canBuild) {
+      const reason = document.createElement('p');
+      reason.textContent = available < 1 ? 'This structure is out of supply.' :
+        own && !own.buildLocations.some((site) => !site) ? 'You need an empty build site.' :
+          'Build during your turn, before taking a main action and after any required choice.';
+      actions.append(reason);
+    }
+  }
+  if (!dialog.open) dialog.showModal();
+}
+
+function renderLog() {
+  const log = $('#match-log');
+  log.replaceChildren();
+  if (!matchLog.length) {
+    const empty = document.createElement('li');
+    empty.textContent = 'Waiting for the next move.';
+    log.append(empty);
+  }
+  for (const entry of matchLog) {
+    const item = document.createElement('li');
+    item.textContent = entry;
+    log.append(item);
+  }
+}
+
+function animateLaunch(player, target) {
+  if (document.documentElement.classList.contains('no-motion') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const nodes = [...document.querySelectorAll('[data-player-id]')];
+  const source = nodes.find((element) => element.dataset.playerId === player);
+  const destination = nodes.find((element) => element.dataset.playerId === target);
+  if (!source || !destination) return;
+  const from = source.getBoundingClientRect();
+  const to = destination.getBoundingClientRect();
+  const projectile = document.createElement('span');
+  projectile.className = 'attack-projectile';
+  projectile.setAttribute('aria-hidden', 'true');
+  projectile.style.left = `${from.left + from.width / 2}px`;
+  projectile.style.top = `${from.top + from.height / 2}px`;
+  document.body.append(projectile);
+  const animation = projectile.animate([
+    { transform: 'translate(-50%, -50%) scale(.6)', opacity: 1 },
+    { transform: `translate(${to.left + to.width / 2 - from.left - from.width / 2}px, ${to.top + to.height / 2 - from.top - from.height / 2}px) scale(1.2)`, opacity: 0 },
+  ], { duration: 450, easing: 'ease-out' });
+  projectiles.add(animation);
+  const remove = () => { projectiles.delete(animation); projectile.remove(); };
+  animation.onfinish = remove;
+  animation.oncancel = remove;
+}
+
+function recordMatchEvent(event) {
+  if (!state?.match || !event || typeof event !== 'object') return;
+  const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'A player';
+  let text;
+  if (event.kind === 'draw') text = 'You drew a card.';
+  else if (event.kind === 'planet') text = `${name(event.player)} chose ${event.planet}.`;
+  else if (event.kind === 'turn') text = `${name(event.player)} started a turn.`;
+  else if (event.kind === 'build') text = `${name(event.player)} built ${event.structure} at site ${event.location + 1}.`;
+  else if (event.kind === 'salvage') text = `${name(event.player)} salvaged ${event.structure} at site ${event.location + 1}.`;
+  else if (event.kind === 'exchange') text = `${name(event.player)} exchanged a resource for credits.`;
+  else if (event.kind === 'launch') text = `${name(event.player)} launched ${event.delayed ? 'a delayed missile' : 'an attack'} at ${name(event.target)}.`;
+  else if (event.kind === 'redirect') text = `A deflector redirected the strike to ${name(event.target)}.`;
+  else if (event.kind === 'strike') {
+    text = event.location === undefined
+      ? `${name(event.target)} ${event.damage ? `lost ${event.damage} life` : 'blocked the strike'}.`
+      : `${name(event.target)}'s site ${event.location + 1} ${event.destroyed ? 'was destroyed' : 'survived the strike'}.`;
+  }
+  if (!text) return;
+  matchLog.unshift(text);
+  matchLog = matchLog.slice(0, 8);
+  renderLog();
+  if (event.kind === 'launch' && !event.delayed) animateLaunch(event.player, event.target);
+  const targetId = event.kind === 'build' ? event.player : event.target;
+  const target = event.kind === 'draw' ? $('#hand') : event.kind === 'launch' ?
+    [...document.querySelectorAll('[data-player-id]')].find((element) => element.dataset.playerId === event.player) :
+    [...document.querySelectorAll('[data-player-id]')].find((element) => element.dataset.playerId === targetId);
+  if (target && ['build', 'strike', 'launch', 'draw'].includes(event.kind)) {
+    target.classList.remove('event-build', 'event-strike', 'event-launch', 'event-draw');
+    void target.offsetWidth;
+    target.classList.add(`event-${event.kind}`);
+  }
+}
+
+$('#card-dialog-close').addEventListener('click', () => $('#card-dialog').close());
+$('#card-dialog').addEventListener('close', () => {
+  if (inspectReturnFocus?.isConnected) inspectReturnFocus.focus();
+});
+$('#dismiss-hints').addEventListener('click', () => {
+  hintsDismissed = true;
+  $('#game-hint').hidden = true;
+  try { localStorage.setItem('space-wars-hide-hints', 'true'); }
+  catch (error) { message.textContent = `Could not save your tips preference: ${error.message}`; }
+});
+for (const toggle of [$('#motion-toggle'), $('#lobby-motion-toggle')]) {
+  toggle.addEventListener('click', () => {
+    const disabled = !document.documentElement.classList.contains('no-motion');
+    for (const control of [$('#motion-toggle'), $('#lobby-motion-toggle')]) {
+      control.setAttribute('aria-pressed', String(disabled));
+      control.textContent = disabled ? 'Enable animations' : 'Skip animations';
+    }
+    document.documentElement.classList.toggle('no-motion', disabled);
+    if (disabled) for (const animation of projectiles) animation.cancel();
+  });
+}
 
 const planetAbilities = {
   Hermes: 'Draw one additional Resource/Power card on each even-numbered own Turn.',
@@ -27,9 +195,31 @@ const planetAbilities = {
   Arak: 'Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense. Defensive Structures cost 150%.',
   Gem: 'Structures cost 65%; reduce only the normal Turn-start Space-credit draw by one, minimum zero.',
 };
+const planetStrengths = {
+  Hermes: 'More resources',
+  Endor: 'More room to build',
+  Arak: 'Break through defenses',
+  Gem: 'Lower build costs',
+};
+
+function planetArtwork(planet) {
+  const art = document.createElement('span');
+  art.className = 'planet-art';
+  art.dataset.planet = planet.toLowerCase();
+  art.setAttribute('aria-hidden', 'true');
+  return art;
+}
+
 for (const [planet, description] of Object.entries(planetAbilities)) {
-  const item = document.createElement('li');
-  item.textContent = `${planet} — ${description}`;
+  const item = document.createElement('article');
+  item.className = 'ability-reference-item';
+  const info = document.createElement('div');
+  const heading = document.createElement('h3');
+  heading.textContent = planet;
+  const text = document.createElement('p');
+  text.textContent = description;
+  info.append(heading, text);
+  item.append(planetArtwork(planet), info);
   $('#planet-abilities').append(item);
 }
 
@@ -77,14 +267,37 @@ function button(label, action, disabled = false) {
 function render() {
   if (!state) return;
   $('#phase').textContent = state.phase === 'match' ? 'Match started — roster locked.' : 'Lobby open.';
-  $('#request-form').hidden = state.phase !== 'lobby';
+  const connected = state.seats.filter((seat) => seat.connected).length;
+  const remaining = Math.max(0, 2 - state.seats.length);
+  const lobbyReady = state.seats.length >= 2 && connected === state.seats.length;
+  $('#roster-summary').textContent = `${connected} connected · ${state.seats.length} of 4 seats claimed`;
+  $('#start-help').textContent = state.phase !== 'lobby' ? 'The match has started.'
+    : remaining ? `Waiting for ${remaining} more ${remaining === 1 ? 'player' : 'players'}.`
+      : !lobbyReady ? 'Waiting for all players to connect.' : 'Everyone is connected. Ready to launch.';
+  $('#request-form').hidden = state.phase !== 'lobby' || seatConnected;
+  $('.reclaim-details').hidden = seatConnected;
+  $('#launch-controls').hidden = !isHost || state.phase !== 'lobby';
   $('#rename-form').hidden = state.phase !== 'lobby';
   const list = $('#seats');
   list.replaceChildren();
   for (const seat of state.seats) {
     const item = document.createElement('li');
+    item.className = 'lobby-seat';
     const forfeited = state.match?.players.find((player) => player.id === seat.id)?.forfeited;
-    item.append(document.createTextNode(`${seat.name} — ${forfeited ? 'forfeited' : seat.connected ? 'connected' : 'disconnected'} `));
+    const identity = document.createElement('span');
+    identity.className = 'lobby-seat-name';
+    const badge = document.createElement('span');
+    badge.className = 'lobby-seat-avatar';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = seat.name.charAt(0).toUpperCase();
+    const details = document.createElement('span');
+    const playerName = document.createElement('strong');
+    playerName.textContent = `${seat.name}${seat.host && seat.name.toLowerCase() !== 'host' ? ' · Host' : ''}`;
+    const connection = document.createElement('small');
+    connection.textContent = forfeited ? 'Forfeited' : seat.connected ? 'Connected' : 'Disconnected';
+    details.append(playerName, connection);
+    identity.append(badge, details);
+    item.append(identity);
     if (isHost && state.phase === 'lobby' && !seat.connected && !seat.host) {
       item.append(button('Remove', () => send(controlSocket, { type: 'remove', id: seat.id })));
     }
@@ -101,6 +314,14 @@ function render() {
       }
     }
     list.append(item);
+  }
+  if (state.phase === 'lobby') {
+    for (let index = state.seats.length; index < 4; index++) {
+      const item = document.createElement('li');
+      item.className = 'lobby-seat lobby-seat-open';
+      item.textContent = 'Open seat';
+      list.append(item);
+    }
   }
   $('#start').disabled = state.phase !== 'lobby' || state.seats.length < 2 ||
     state.seats.some((seat) => !seat.connected);
@@ -143,18 +364,22 @@ function renderMatch() {
       : match.stage === 'selection' ? `${name(match.choosing)} chooses a Planet.`
         : match.defenseChoice ? `${name(match.defenseChoice.attacker)} chooses a Defense on ${name(match.defenseChoice.target)}.`
         : `${name(match.currentTurn)}'s Turn${match.mainActionTaken ? ' · Main action taken' : ''}.`;
-  const currentStatus = $('#match-status').textContent;
-  if (matchLog[0] !== currentStatus) {
-    matchLog.unshift(currentStatus);
-    matchLog = matchLog.slice(0, 5);
-  }
-  const log = $('#match-log');
-  log.replaceChildren();
-  for (const entry of matchLog) {
-    const item = document.createElement('li');
-    item.textContent = entry;
-    log.append(item);
-  }
+  renderLog();
+  const myTurn = match.stage === 'ready' && match.currentTurn === match.viewerId;
+  $('#game-hint').hidden = hintsDismissed || !own || match.stage === 'finished';
+  $('#game-hint-text').textContent = match.stage === 'selection'
+    ? 'Choose a planet when your turn arrives. Each has a different ability.'
+    : match.defenseChoice ? 'Resolve the defense choice before continuing.'
+      : match.surveyCandidates?.length ? 'Choose a card from your survey to start your turn.'
+        : myTurn ? 'Inspect your cards, then choose one main action. Select an empty site to build.'
+          : 'Inspect your cards and planets while you wait. You can propose a trade at any time.';
+  $('#action-help').textContent = match.paused ? 'Waiting for a disconnected player.'
+    : match.stage !== 'ready' ? 'Actions become available after planet selection.'
+      : match.defenseChoice ? 'Resolve the defense choice first.'
+        : !myTurn ? 'Actions become available on your turn. Trades can be proposed anytime.'
+          : match.surveyCandidates?.length ? 'Choose a survey card first.'
+            : match.mainActionTaken ? 'Main action complete. End your turn when ready.'
+              : 'Choose one main action. You may play one power card first.';
   const order = $('#turn-order');
   order.replaceChildren();
   const opponents = $('#opponents');
@@ -172,12 +397,20 @@ function renderMatch() {
     item.append(title, detail);
     order.append(item);
     if (id !== match.viewerId) {
-      const target = button('', () => {
+      const target = document.createElement('div');
+      target.className = 'opponent';
+      target.dataset.playerId = id;
+      target.dataset.planet = (player.planet || '').toLowerCase();
+      const targetButton = button('', () => {
         $('#attack-option').open = true;
         $('#attack-target').value = id;
         renderAttackLocations(match, id);
-      }, match.stage !== 'ready' || !adjacent.includes(id) || player.forfeited);
-      target.className = 'opponent';
+        $('#attack-form').scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      }, match.stage !== 'ready' || match.paused || !myTurn || !match.turnStarted || match.mainActionTaken ||
+        !!match.defenseChoice || !!match.surveyCandidates?.length ||
+        !own?.buildLocations.some((card) => card === 'Pulse Cannon' || card === 'Attack Missile') ||
+        !adjacent.includes(id) || player.forfeited);
+      targetButton.className = 'opponent-select';
       const avatar = document.createElement('span');
       avatar.className = 'opponent-avatar';
       avatar.textContent = name(id).charAt(0).toUpperCase();
@@ -185,37 +418,88 @@ function renderMatch() {
       const playerName = document.createElement('strong');
       playerName.textContent = name(id);
       const playerInfo = document.createElement('small');
-      const sites = player.buildLocations.map((structure, index) => `${index + 1}: ${structure || 'Empty'}`).join(', ');
-      playerInfo.textContent = `${player.forfeited ? 'Eliminated' : `${player.planet || 'Choosing'}${player.life === null ? '' : ` · ${player.life} life`}${adjacent.includes(id) ? ' · in range' : ''}`} · ${seat?.connected ? 'connected' : 'disconnected'}${sites ? ` · Sites ${sites}` : ''}`;
+      playerInfo.textContent = `${player.forfeited ? 'Eliminated' : `${player.planet || 'Choosing'}${player.life === null ? '' : ` · ${player.life} life · ${player.defense} defense`}${adjacent.includes(id) ? ' · in range' : ''}`} · ${seat?.connected ? 'connected' : 'disconnected'}`;
       info.append(playerName, playerInfo);
-      target.append(avatar, info);
+      targetButton.append(avatar, info);
+      target.append(targetButton);
+      const sites = document.createElement('div');
+      sites.className = 'opponent-sites';
+      for (const [siteIndex, structure] of player.buildLocations.entries()) {
+        const site = button(`Site ${siteIndex + 1}: ${structure || 'empty'}`, () => {
+          $('#attack-option').open = true;
+          $('#attack-target').value = id;
+          renderAttackLocations(match, id);
+          $('#attack-target-location').value = `site:${siteIndex}`;
+          $('#attack-form').scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        }, targetButton.disabled);
+        sites.append(site);
+      }
+      target.append(sites);
       opponents.append(target);
     }
   }
   $('#selection').hidden = match.stage !== 'selection' || !own;
   const choices = $('#planets');
+  const focusedPlanet = document.activeElement?.dataset.planetChoice;
   choices.replaceChildren();
   for (const [planet, description] of Object.entries(planetAbilities)) {
-    const used = match.players.some((player) => player.planet === planet && !player.forfeited);
-    const choice = button(`${planet} — ${description}`, () => send(playerSocket, { type: 'choose-planet', planet }),
-      used || match.paused || match.choosing !== match.viewerId);
-    choices.append(choice);
+    const owner = match.players.find((player) => player.planet === planet && !player.forfeited);
+    const card = document.createElement('article');
+    card.className = 'planet-choice';
+    const heading = document.createElement('h4');
+    heading.textContent = planet;
+    const strength = document.createElement('strong');
+    strength.className = 'planet-strength';
+    strength.textContent = planetStrengths[planet];
+    const effect = document.createElement('p');
+    effect.textContent = description;
+    const availability = document.createElement('p');
+    availability.className = 'planet-availability';
+    availability.textContent = owner ? owner.id === match.viewerId ? 'Your planet' : `Claimed by ${name(owner.id)}`
+      : match.paused ? 'Selection paused'
+        : match.choosing !== match.viewerId ? 'Available · waiting for your turn' : 'Available';
+    const choice = button(`Choose ${planet}`, () => send(playerSocket, { type: 'choose-planet', planet }),
+      !!owner || match.paused || match.choosing !== match.viewerId);
+    choice.dataset.planetChoice = planet;
+    card.append(planetArtwork(planet), heading, strength, effect, availability, choice);
+    choices.append(card);
+  }
+  if (focusedPlanet) choices.querySelector(`[data-planet-choice="${focusedPlanet}"]:not(:disabled)`)?.focus();
+  const ability = $('#own-ability');
+  ability.hidden = !own?.planet;
+  ability.replaceChildren();
+  if (own?.planet) {
+    const label = document.createElement('strong');
+    label.textContent = `${own.planet} ability`;
+    const effect = document.createElement('p');
+    effect.textContent = planetAbilities[own.planet];
+    ability.append(label, effect);
   }
   $('#planet-summary').textContent = own?.planet
-    ? `${own.planet} — ${planetAbilities[own.planet]} · ${own.life} life` : 'No Planet selected.';
+    ? `${own.planet} · ${own.life} life · ${own.defense} defense` : 'No Planet selected.';
   const surface = $('#planet-surface');
+  surface.dataset.playerId = match.viewerId || '';
+  surface.dataset.planet = (own?.planet || '').toLowerCase();
   surface.replaceChildren();
   for (const [index, structure] of (own?.buildLocations || []).entries()) {
-    const site = document.createElement('span');
+    const site = button('', () => {
+      const selector = structure ? '#salvage-location' : '#build-location';
+      $(structure ? '#salvage-option' : '#build-option').open = true;
+      $(selector).value = String(index);
+      $(selector).dispatchEvent(new Event('change'));
+      $(selector).focus();
+    }, !myTurn || match.paused || !match.turnStarted || match.mainActionTaken || !!match.defenseChoice || !!match.surveyCandidates?.length);
     site.className = `surface-site${structure ? ' filled' : ''}`;
     const number = document.createElement('b');
     number.textContent = String(index + 1).padStart(2, '0');
     const label = document.createElement('span');
-    label.textContent = structure || 'Empty build site';
+    label.textContent = structure || 'Empty';
+    site.setAttribute('aria-label', `Site ${index + 1}: ${structure || 'empty build site'}`);
     site.append(number, label);
     surface.append(site);
   }
   const hand = $('#hand');
+  $('#hand-panel').hidden = match.stage === 'selection';
   const handSummary = $('#hand-summary');
   hand.replaceChildren();
   handSummary.replaceChildren();
@@ -231,15 +515,19 @@ function renderMatch() {
       box.append(caption, amount);
       handSummary.append(box);
     }
-    for (const card of match.hand.resources) {
+    for (const [index, card] of match.hand.resources.entries()) {
       const power = !['Metal', 'Energy', 'Crystal'].includes(card);
-      const item = document.createElement('div');
+      const item = button('', () => inspectCard({ name: card, type: power ? 'Power' : 'Resource', effect: cardEffects[card], index }));
       item.className = `hand-card${power ? ' power' : ''}`;
       const type = document.createElement('span');
       type.textContent = power ? 'Power' : 'Resource';
       const cardName = document.createElement('strong');
       cardName.textContent = card;
-      item.append(type, cardName);
+      const art = document.createElement('span');
+      art.className = 'card-art';
+      art.dataset.card = card.toLowerCase().replaceAll(' ', '-');
+      art.setAttribute('aria-hidden', 'true');
+      item.append(type, art, cardName);
       hand.append(item);
     }
     if (!match.hand.resources.length) hand.textContent = 'No Resource or Power cards.';
@@ -250,10 +538,12 @@ function renderMatch() {
   const supply = $('#supply');
   supply.replaceChildren();
   for (const card of match.supply) {
-    const item = document.createElement('li');
+    const item = button('', () => inspectCard({ name: card.name, type: card.role, effect: card.effect,
+      cost: `${cost} · ${buildCredits} space credits`, available: card.available }));
     const cost = Object.entries(card.cost).map(([resource, amount]) => `${amount} ${resource}`).join(', ');
     const buildCredits = card.buildCredits ?? card.credits;
-    item.textContent = `${card.name} (${card.role}) · ${card.available} available · ${cost}, ${card.credits} printed credits; your cost ${buildCredits} — ${card.effect}`;
+    item.className = 'supply-card';
+    item.textContent = `${card.name} · ${card.available} available · ${cost}, ${buildCredits} credits`;
     supply.append(item);
   }
   $('#forfeit').hidden = (match.stage !== 'selection' && match.stage !== 'ready') || !own;
@@ -288,7 +578,7 @@ function renderAttackLocations(match, targetId) {
 }
 
 function renderEconomy(match, own, name) {
-  const active = match.stage === 'ready' && match.currentTurn === match.viewerId;
+  const active = match.stage === 'ready' && !match.paused && match.currentTurn === match.viewerId;
   const canAct = active && match.turnStarted && !match.defenseChoice && !match.mainActionTaken && !(match.surveyCandidates?.length);
   const defenseForm = $('#defense-choice-form');
   defenseForm.hidden = !own || match.defenseChoice?.attacker !== match.viewerId;
@@ -301,18 +591,13 @@ function renderEconomy(match, own, name) {
   if ([...defense.options].some((option) => option.value === previousDefense)) defense.value = previousDefense;
   const actions = $('#actions');
   const exchangeActions = $('#exchange-actions');
-  const powerActions = $('#power-actions');
   actions.replaceChildren();
   exchangeActions.replaceChildren();
-  powerActions.replaceChildren();
   if (own && match.stage === 'ready') {
     actions.append(button('Draw instead', () => send(playerSocket, { type: 'draw' }), !canAct));
     for (const [index, card] of match.hand.resources.entries()) {
       if (['Metal', 'Energy', 'Crystal'].includes(card)) {
         exchangeActions.append(button(`Exchange ${card} for credit`, () => send(playerSocket, { type: 'exchange', index }), !canAct));
-      }
-      if (['Supply Cache', 'Overcharge', 'Breach', 'Shield'].includes(card)) {
-        powerActions.append(button(`Play ${card}`, () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
       }
     }
     $('#end-turn').replaceChildren(button('End Turn →', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken || !!match.defenseChoice));
@@ -327,6 +612,13 @@ function renderEconomy(match, own, name) {
   const oldTarget = target.value;
   const weapons = (own?.buildLocations || []).flatMap((card, index) =>
     card === 'Pulse Cannon' || card === 'Attack Missile' ? [{ card, index }] : []);
+  $('#attack-reason').textContent = !weapons.length ? 'Build a weapon to attack.'
+    : !adjacentLiving(match, match.viewerId).length ? 'No living targets in range.'
+      : 'Select a weapon and a target in range.';
+  $('#build-reason').textContent = match.stage !== 'ready' ? 'Choose a planet before building.'
+    : own && !own.buildLocations.some((site) => !site)
+    ? 'No empty build sites. Salvage a structure to make room.'
+    : 'Choose a structure, an empty site and its payment.';
   weapon.replaceChildren();
   for (const entry of weapons) weapon.add(new Option(`Site ${entry.index + 1}: ${entry.card}`, String(entry.index)));
   if ([...weapon.options].some((option) => option.value === oldWeapon)) weapon.value = oldWeapon;
@@ -357,12 +649,17 @@ function renderEconomy(match, own, name) {
   if ([...structure.options].some((option) => option.value === oldStructure)) structure.value = oldStructure;
   if ([...location.options].some((option) => option.value === oldLocation)) location.value = oldLocation;
   const resourcePayments = $('#build-resources');
+  const handKey = JSON.stringify(match.hand?.resources || []);
+  const selectedPayments = resourcePayments.dataset.handKey === handKey
+    ? new Set([...resourcePayments.querySelectorAll('input:checked')].map((input) => input.value)) : new Set();
   resourcePayments.replaceChildren();
+  resourcePayments.dataset.handKey = handKey;
   for (const [index, card] of (match.hand?.resources || []).entries()) {
     const label = document.createElement('label');
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.value = String(index);
+    checkbox.checked = selectedPayments.has(checkbox.value);
     checkbox.disabled = !canAct;
     label.append(checkbox, document.createTextNode(` ${card} `));
     resourcePayments.append(label);
@@ -470,7 +767,13 @@ function connectPlayer() {
     const data = JSON.parse(event.data);
     if (data.type === 'lobby') count.textContent = `${data.connectedClients} ${data.connectedClients === 1 ? 'connection' : 'connections'} to the host`;
     if (data.type === 'state') { state = data; render(); }
-    if (data.type === 'identity') { saveIdentity(data); message.textContent = 'Your Seat is connected.'; }
+    if (data.type === 'match-event') recordMatchEvent(data.event);
+    if (data.type === 'identity') {
+      seatConnected = true;
+      message.textContent = '';
+      saveIdentity(data);
+      render();
+    }
     if (data.type === 'code-reset' && credentials?.code === data.code) {
       credentials = undefined;
       try {
@@ -481,6 +784,7 @@ function connectPlayer() {
       $('#private-code').textContent = data.message;
       $('#reclaim-code').value = '';
       message.textContent = data.message;
+      render();
     }
     if (data.type === 'requested') message.textContent = 'Seat requested; waiting for Host approval.';
     if (data.type === 'rejected') message.textContent = data.message || 'The Host rejected your request. You may request again.';
@@ -489,6 +793,10 @@ function connectPlayer() {
   });
   socket.addEventListener('close', (event) => {
     if (playerSocket !== socket) return;
+    seatConnected = false;
+    render();
+    matchLog = [];
+    renderLog();
     if (event.code === 4001) {
       status.textContent = 'This Seat was reclaimed on another connection.';
       $('#identity').textContent = 'Your Player connection was replaced.';
@@ -522,6 +830,25 @@ function connectControl() {
       $('#host-name').value = data.seat.name;
       hostPanel.hidden = false;
       $('#host-status').textContent = 'Host controls connected.';
+      const addresses = $('#host-addresses');
+      addresses.replaceChildren();
+      if (!data.hostEntries.length) {
+        addresses.textContent = 'No LAN address is available. Connect the host computer to a network and restart.';
+      }
+      for (const entry of data.hostEntries) {
+        const card = document.createElement('div');
+        card.className = 'address';
+        const link = document.createElement('a');
+        link.href = entry.url;
+        link.textContent = entry.url;
+        const image = document.createElement('img');
+        image.src = entry.qr;
+        image.alt = 'Private host-control QR code';
+        image.width = 180;
+        image.height = 180;
+        card.append(link, image);
+        addresses.append(card);
+      }
       if (!hostIdentityLoaded) {
         hostIdentityLoaded = true;
         saveIdentity({ name: data.seat.name, code: data.code });

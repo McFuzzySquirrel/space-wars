@@ -6,6 +6,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { startHost } from '../src/host.js';
+import { Match } from '../src/match.js';
 
 type PlayerState = {
   id: string;
@@ -39,6 +40,7 @@ type Message = {
   weaponLocation?: number;
   targetDefense?: number | 'shield';
   defense?: number | 'shield';
+  event?: { kind: string; player: string; target?: string; delayed?: boolean; damage?: number; structure?: string };
   offer?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   request?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   match?: {
@@ -117,6 +119,13 @@ async function setupMatch(
         for (let index = queue.length - 1; index >= 0; index--) {
           if (queue[index].type === 'state') queue.splice(index, 1);
         }
+      },
+      takeEvents: () => {
+        const events = queue.filter((message) => message.type === 'match-event');
+        for (let index = queue.length - 1; index >= 0; index--) {
+          if (queue[index].type === 'match-event') queue.splice(index, 1);
+        }
+        return events.map((message) => message.event);
       },
       async next(type: string, predicate: (message: Message) => boolean = () => true): Promise<Message> {
         while (true) {
@@ -199,6 +208,46 @@ async function setupMatch(
   };
   return { host, control, players, order, firstTurn, restart, reconnect, saveDir };
 }
+
+test('live events describe successful public actions without exposing private draws or replaying on reconnect', { timeout: 5000 }, async () => {
+  const { players, control, order, firstTurn, reconnect } = await setupMatch(2, scriptedShuffle(
+    ['Metal', 'Energy', 'Metal', 'Energy', 'Crystal', 'Crystal', 'Metal'],
+    Array(8).fill(10),
+  ));
+  const [first, second] = players;
+  await first.next('match-event', (message) => message.event?.kind === 'draw');
+  second.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [0], credits: 3 });
+  await second.next('error');
+  assert.ok(second.takeEvents().every((event) => event?.kind !== 'draw'));
+  control.takeEvents();
+
+  first.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [], credits: 3 });
+  await first.next('error');
+  assert.ok(first.takeEvents().every((event) => event?.kind !== 'build'));
+  first.send({ type: 'build', structure: 'Pulse Cannon', location: 0,
+    resources: [firstTurn.match!.hand!.resources.indexOf('Metal')], credits: 3 });
+  const built = await first.next('match-event', (message) => message.event?.kind === 'build');
+  assert.deepEqual(built.event, { kind: 'build', player: order[0], structure: 'Pulse Cannon', location: 0 });
+  const seen = await second.next('match-event', (message) => message.event?.kind === 'build');
+  assert.deepEqual(seen.event, built.event);
+  assert.ok(control.takeEvents().every((event) => event?.kind !== 'draw'));
+
+  const returned = await reconnect(0);
+  returned.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [], credits: 3 });
+  await returned.next('error');
+  assert.deepEqual(returned.takeEvents(), []);
+});
+
+test('live events are not saved or replayed when a match is restored', () => {
+  const match = new Match(['one', 'two'], (upper) => upper - 1);
+  assert.equal(match.choose('one', 'Endor'), null);
+  assert.equal(match.choose('two', 'Gem'), null);
+  assert.ok(match.takeEvents().some((event) => event.kind === 'planet'));
+  assert.equal(match.drawAction('one'), null);
+  const restored = Match.restore(match.save(), (upper) => upper - 1);
+  assert.deepEqual(restored.takeEvents(), []);
+  assert.ok(match.takeEvents().some((event) => event.kind === 'draw'));
+});
 
 test('played tactical Power cards return to the deck when it is exhausted', { timeout: 15000 }, async () => {
   const { players, order } = await setupMatch(2, scriptedShuffle(
@@ -500,6 +549,8 @@ test('Attack Missile waits for the next attacker Turn and applies Breach at reso
   const launched = await attacker.next('state', (state) =>
     state.match?.currentTurn === attackerId && state.match.mainActionTaken);
   assert.equal(launched.match?.players.find((player) => player.id === defenderId)?.life, 3);
+  const launch = await attacker.next('match-event', (message) => message.event?.kind === 'launch');
+  assert.deepEqual(launch.event, { kind: 'launch', player: attackerId, target: defenderId, delayed: true });
   attacker.send({ type: 'end-turn' });
   const defenderSetupTurn = await defender.next('state', (state) =>
     state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
@@ -512,6 +563,8 @@ test('Attack Missile waits for the next attacker Turn and applies Breach at reso
   const resolved = await attacker.next('state', (state) =>
     state.match?.stage === 'finished' && state.match.players.find((player) => player.id === defenderId)?.life === 0);
   assert.equal(resolved.match?.winner, attackerId);
+  const impact = await attacker.next('match-event', (message) => message.event?.kind === 'strike');
+  assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: defenderId, damage: 3 });
   assert.equal(resolved.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 2);
 });
 
@@ -693,6 +746,10 @@ test('Deflector Array redirects a Planet attack to an adjacent living Player', {
     state.match?.currentTurn === attackerId && state.match.mainActionTaken &&
     state.match.players.find((player) => player.id === thirdId)?.life === 1);
   assert.equal(redirected.match?.players.find((player) => player.id === defenderId)?.life, 3);
+  const redirect = await attacker.next('match-event', (message) => message.event?.kind === 'redirect');
+  assert.deepEqual(redirect.event, { kind: 'redirect', player: attackerId, target: thirdId });
+  const impact = await attacker.next('match-event', (message) => message.event?.kind === 'strike');
+  assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: thirdId, damage: 2 });
   assert.equal(redirected.match?.players.find((player) => player.id === defenderId)?.buildLocations[0], null);
   assert.equal(redirected.match?.supply.find((structure) => structure.name === 'Deflector Array')?.available, 2);
 });
