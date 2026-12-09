@@ -10,18 +10,23 @@
 </head>
 <body>
   <main>
-    <header>
-      <p class="eyebrow">Space Wars</p>
-      <h1>Lobby</h1>
-      <p>Connect your crew on the same local network.</p>
+    <header class="lobby-hero">
+      <div class="lobby-hero-copy">
+        <p class="lobby-brand"><span class="brand-mark" aria-hidden="true">✧</span> Space Wars</p>
+        <h1>Gather your crew.<br>Claim a planet.</h1>
+        <p>Build, trade and battle until one planet remains.</p>
+        <div class="lobby-facts"><span>2–4 players</span><span>One local network</span></div>
+      </div>
+      <div class="lobby-orbit" aria-hidden="true"><span></span><i></i><b></b></div>
+      <button id="lobby-motion-toggle" type="button" aria-pressed="false">Skip animations</button>
     </header>
-    <section aria-labelledby="connection-title">
+    <section id="connection-panel" aria-labelledby="connection-title">
       <h2 id="connection-title">Connection</h2>
       <p id="status" role="status" aria-live="polite">Connecting to the host...</p>
       <p id="count">Waiting for Lobby state.</p>
       <p id="message" role="status" aria-live="polite"></p>
     </section>
-    <section aria-labelledby="seat-title">
+    <section id="seat-panel" aria-labelledby="seat-title">
       <h2 id="seat-title">Your Seat</h2>
       <p id="identity">You do not have a Seat yet.</p>
       <p id="private-code" class="private-code" hidden></p>
@@ -30,78 +35,85 @@
         <input id="request-name" required autocomplete="nickname">
         <button type="submit">Request a Seat</button>
       </form>
-      <form id="reclaim-form">
-        <label for="reclaim-name">Display name</label>
-        <input id="reclaim-name" required autocomplete="nickname">
-        <label for="reclaim-code">Reconnect code</label>
-        <input id="reclaim-code" required autocomplete="off">
-        <button type="submit">Reclaim Seat</button>
-      </form>
+      <details class="reclaim-details">
+        <summary>Already have a seat?</summary>
+        <form id="reclaim-form">
+          <label for="reclaim-name">Display name</label>
+          <input id="reclaim-name" required autocomplete="nickname">
+          <label for="reclaim-code">Reconnect code</label>
+          <input id="reclaim-code" required autocomplete="off">
+          <button type="submit">Reclaim Seat</button>
+        </form>
+      </details>
     </section>
-    <section aria-labelledby="roster-title">
+    <section id="roster-panel" aria-labelledby="roster-title">
       <h2 id="roster-title">Roster</h2>
       <p id="phase">Waiting for Lobby state.</p>
+      <p id="roster-summary" role="status"></p>
       <ul id="seats"></ul>
+      <div id="launch-controls" hidden>
+        <p id="start-help"></p>
+        <button id="start" type="button">Start Match</button>
+      </div>
     </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
-      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><span id="fleet-connection"></span></div>
-      <p class="eyebrow">Fleet command</p>
-      <h1 id="fleet-title">Your command table.</h1>
-      <p>Read the turn, scan the planets and choose one main action.</p>
+      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button></div></div>
+      <div class="fleet-heading">
+        <div><h1 id="fleet-title">The command table</h1><p>Build your planet. Outlast the galaxy.</p></div>
+        <p id="match-status" class="turn-banner" role="status"></p>
+      </div>
       <p id="fleet-message" role="status" aria-live="polite"></p>
+      <div id="game-hint" class="game-hint" hidden>
+        <p id="game-hint-text"></p><button id="dismiss-hints" type="button">Dismiss tips</button>
+      </div>
       <div class="fleet-grid">
         <div class="fleet-main">
-          <div class="fleet-panel">
-            <p class="fleet-kicker">Turn order</p>
-            <h2>Living planets</h2>
+          <div class="fleet-panel" id="turn-panel">
+            <h2>Turn order</h2>
           <ol id="turn-order"></ol>
           </div>
           <div id="selection" hidden>
-            <h3>Choose your Planet</h3>
-            <p>Each Planet can be selected once. Selection follows Turn order. Each Planet ability becomes active when the Match begins.</p>
+            <h3>Choose your planet</h3>
+            <p>Every planet has its own advantage. Each can be claimed once, in turn order.</p>
             <div id="planets" class="choices"></div>
           </div>
-          <div class="fleet-panel">
-            <p class="fleet-kicker">Battlefield</p>
-            <h2>Planets in range</h2>
+          <div class="fleet-panel" id="battlefield-panel">
+            <h2>The battlefield</h2>
             <div class="battle-board">
               <div id="opponents" class="opponent-list"></div>
               <div class="planet-card">
-                <p class="fleet-kicker">Planet · You</p>
                 <h3>Your Planet</h3>
                 <p id="planet-summary"></p>
+                <div id="own-ability" class="own-ability" hidden></div>
                 <div id="planet-surface" aria-label="Planet Build locations"></div>
               </div>
             </div>
           </div>
-          <div class="fleet-panel">
-            <p class="fleet-kicker">Your hand</p>
-            <h2>Choose with the action in mind</h2>
+          <div class="fleet-panel" id="hand-panel">
+            <h2>Your hand <span class="section-hint">Select a card to inspect it</span></h2>
             <div id="hand-summary" class="resource-pile"></div>
             <div id="hand" class="hand"></div>
-            <div id="power-actions" class="choices"></div>
           </div>
           <details class="fleet-panel">
             <summary>Structure supply</summary>
-            <ul id="supply"></ul>
+            <div id="supply" class="supply-grid"></div>
           </details>
           <details class="fleet-panel">
             <summary>Planet abilities</summary>
-            <ul id="planet-abilities"></ul>
+            <div id="planet-abilities" class="ability-reference"></div>
           </details>
         </div>
         <aside class="fleet-side">
           <div class="fleet-panel">
-          <p class="fleet-kicker">One main action</p>
-          <h2>Choose what to do</h2>
-          <p id="match-status" class="turn-banner" role="status"></p>
+          <h2>Choose an action</h2>
+          <p id="action-help" class="action-help"></p>
           <form id="defense-choice-form" hidden>
             <label for="defense-choice">Choose a Defense to ignore for this strike</label>
             <select id="defense-choice"></select>
             <button type="submit">Ignore Defense</button>
           </form>
           <div id="survey" class="choices"></div>
-          <details class="action-option"><summary><span class="action-icon">B</span><span><strong>Build a Structure</strong><small>Pay its listed resources and credits.</small></span></summary>
+          <details class="action-option" id="build-option"><summary><span class="action-icon">B</span><span><strong>Build a Structure</strong><small id="build-reason">Pay its listed resources and credits.</small></span></summary>
           <form id="build-form">
             <label for="build-structure">Structure</label>
             <select id="build-structure"></select>
@@ -113,7 +125,7 @@
             <button type="submit">Build Structure</button>
           </form>
           </details>
-          <details class="action-option" id="attack-option"><summary><span class="action-icon">A</span><span><strong>Attack</strong><small>Installed weapon · select one legal target.</small></span></summary>
+          <details class="action-option" id="attack-option"><summary><span class="action-icon">A</span><span><strong>Attack</strong><small id="attack-reason">Installed weapon · select one legal target.</small></span></summary>
           <form id="attack-form" hidden>
             <label for="attack-weapon">Installed Weapon</label>
             <select id="attack-weapon"></select>
@@ -124,7 +136,7 @@
             <button type="submit">Attack</button>
           </form>
           </details>
-          <details class="action-option"><summary><span class="action-icon">S</span><span><strong>Salvage</strong><small>Remove one of your Structures.</small></span></summary>
+          <details class="action-option" id="salvage-option"><summary><span class="action-icon">S</span><span><strong>Salvage</strong><small>Remove one of your Structures.</small></span></summary>
           <form id="salvage-form">
             <label for="salvage-location">Structure to Salvage</label>
             <select id="salvage-location"></select>
@@ -141,7 +153,6 @@
           <p class="fleet-note">Power cards: at most one per turn. Player trades are by mutual consent; Structure trades use the main action.</p>
           </div>
           <div class="fleet-panel">
-          <p class="fleet-kicker">Table talk</p>
           <h2>Trade with a player</h2>
           <p>Cards and Space credits trade by mutual consent. Nothing moves until both players agree.</p>
           <details><summary>Request trade</summary>
@@ -161,11 +172,18 @@
           <div id="trades"></div>
           </div>
           <div class="fleet-panel">
-            <p class="fleet-kicker">Recent events</p>
-            <h2>Match log</h2>
-            <p class="fleet-note">Status changes observed on this device.</p>
-            <ol id="match-log"></ol>
+            <h2>Battle feed</h2>
+            <p class="fleet-note">Live events since connecting.</p>
+            <ol id="match-log" aria-live="polite"></ol>
           </div>
+          <dialog id="card-dialog" aria-labelledby="card-dialog-title">
+            <div class="card-dialog-top"><span id="card-dialog-type"></span><button id="card-dialog-close" type="button" aria-label="Close card details">×</button></div>
+            <div id="card-dialog-art" class="card-art" aria-hidden="true"></div>
+            <h2 id="card-dialog-title"></h2>
+            <p id="card-dialog-cost"></p>
+            <p id="card-dialog-effect"></p>
+            <div id="card-dialog-actions"></div>
+          </dialog>
           <div id="end-turn"></div>
           <button id="forfeit" type="button" hidden>Forfeit Seat</button>
         </aside>
@@ -176,6 +194,12 @@
       <p>Verify a Player outside the game before resetting their code; share the replacement privately.</p>
       <p id="host-status" role="status"></p>
       <p id="reset-code" class="private-code" hidden></p>
+      <details>
+        <summary>Move host controls to another device</summary>
+        <p>On a trusted network, scan a private host QR code on your other device. Anyone with this link can manage the game. Do not share it with players or show it in screenshots.</p>
+        <p>Opening it reclaims the Host Seat on that device. The host computer must keep running.</p>
+        <div id="host-addresses"></div>
+      </details>
       <form id="rename-form">
         <label for="host-name">Host display name</label>
         <input id="host-name" required>
@@ -183,12 +207,11 @@
       </form>
       <h3>Seat requests</h3>
       <ul id="requests"></ul>
-      <button id="start" type="button">Start Match</button>
       <h3>Saved Matches</h3>
       <p>Choose a saved Match to resume it. Players can reclaim their Seats with their existing codes.</p>
       <ul id="saved-matches"></ul>
     </section>
-    <section aria-labelledby="join-title">
+    <section id="join-panel" aria-labelledby="join-title">
       <h2 id="join-title">Invite your crew</h2>
       <p>Open a LAN address or scan its code on another device connected to the same network.</p>
       <div id="addresses"><p>Loading addresses...</p></div>

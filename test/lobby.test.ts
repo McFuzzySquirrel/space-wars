@@ -682,7 +682,7 @@ test('host rejects and approves requests, and duplicate pending names cannot bot
   assert.match((await control.next('error')).message ?? '', /name/i);
 });
 
-test('only local host control can manage at most four seats and start a connected roster', { timeout: 5000 }, async () => {
+test('only authenticated host control can manage at most four seats and start a connected roster', { timeout: 5000 }, async () => {
   const { host, connect } = await setup();
   const control = await connect();
   control.send({ type: 'host', token: host.controlToken });

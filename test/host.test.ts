@@ -1,6 +1,10 @@
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import QRCode from 'qrcode';
 import WebSocket from 'ws';
 import { startHost } from '../src/host.js';
 
@@ -76,6 +80,98 @@ test('the host serves a self-contained client and scannable joining information'
     assert.equal(new URL(entry.url).port, String(host.port));
     assert.match(entry.qr, /^data:image\/png;base64,/);
   }
+});
+
+test('a remote host can reclaim its Seat and manage the Lobby with a private link', { timeout: 10000 }, async (t) => {
+  const address = Object.values(networkInterfaces()).flatMap((entries) => entries ?? [])
+    .find((entry) => entry.family === 'IPv4' && !entry.internal)?.address;
+  if (!address) {
+    t.skip('No non-loopback IPv4 address is available.');
+    return;
+  }
+  const saveDir = mkdtempSync(join(tmpdir(), 'space-wars-remote-host-'));
+  const clients: WebSocket[] = [];
+  let closeHost: (() => Promise<void>) | undefined;
+  t.after(async () => {
+    clients.forEach((client) => client.terminate());
+    await closeHost?.();
+    rmSync(saveDir, { recursive: true, force: true });
+  });
+  const host = await startHost({ port: 0, host: '0.0.0.0', saveDir });
+  closeHost = host.close;
+  type Message = {
+    type: string;
+    message?: string;
+    seat?: { id: string; name: string };
+    code?: string;
+    id?: string;
+    hostEntries?: { url: string; qr: string }[];
+    seats?: { id: string; name: string; connected: boolean }[];
+  };
+  const connect = async (target = address) => {
+    const socket = new WebSocket(`ws://${target}:${host.port}/lobby`);
+    clients.push(socket);
+    const messages: Message[] = [];
+    let notify = () => {};
+    socket.on('message', (data) => { messages.push(JSON.parse(data.toString())); notify(); });
+    await once(socket, 'open');
+    return {
+      socket,
+      send: (value: object) => socket.send(JSON.stringify(value)),
+      next: async (type: string, predicate: (value: Message) => boolean = () => true) => {
+        while (true) {
+          const index = messages.findIndex((value) => value.type === type && predicate(value));
+          if (index >= 0) return messages.splice(index, 1)[0];
+          await new Promise<void>((resolve) => { notify = resolve; });
+        }
+      },
+    };
+  };
+
+  const joinResponse = await fetch(`http://${address}:${host.port}/join.json`);
+  assert.equal(joinResponse.status, 200);
+  assert.doesNotMatch(await joinResponse.text(), new RegExp(host.controlToken));
+  const guest = await connect();
+  const guestState = await guest.next('state');
+  assert.doesNotMatch(JSON.stringify(guestState), new RegExp(host.controlToken));
+  guest.send({ type: 'host', token: 'wrong-token' });
+  assert.match((await guest.next('error')).message ?? '', /not authorized/i);
+  guest.send({ type: 'start' });
+  assert.match((await guest.next('error')).message ?? '', /not authorized/i);
+
+  const localControl = await connect('127.0.0.1');
+  localControl.send({ type: 'host', token: host.controlToken });
+  const localWelcome = await localControl.next('host');
+  assert.ok(localWelcome.seat && localWelcome.code);
+  const originalPlayer = await connect('127.0.0.1');
+  originalPlayer.send({ type: 'reclaim', name: localWelcome.seat.name, code: localWelcome.code });
+  await originalPlayer.next('identity');
+  const originalPlayerClosed = once(originalPlayer.socket, 'close');
+
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat && welcome.code && welcome.hostEntries);
+  assert.equal(welcome.seat.id, localWelcome.seat.id);
+  assert.equal(welcome.code, localWelcome.code);
+  const hostLink = welcome.hostEntries.find((entry) => new URL(entry.url).hostname === address);
+  assert.ok(hostLink);
+  assert.equal(new URL(hostLink.url).hash, `#host=${host.controlToken}`);
+  assert.equal(hostLink.qr, await QRCode.toDataURL(hostLink.url));
+
+  const player = await connect();
+  player.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await player.next('identity');
+  assert.equal((await originalPlayerClosed)[0], 4001);
+  guest.send({ type: 'request', name: 'Alice' });
+  const request = await guest.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await guest.next('identity');
+  control.send({ type: 'rename', name: 'Captain' });
+  await control.next('renamed');
+  await player.next('state', (state) => !!state.seats?.some((seat) => seat.name === 'Captain' && seat.connected));
+  control.send({ type: 'start' });
+  await player.next('state', (state) => 'match' in state);
 });
 
 test('stopping the host notifies connected Players before disconnecting them', { timeout: 5000 }, async () => {

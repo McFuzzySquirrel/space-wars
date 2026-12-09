@@ -11,6 +11,12 @@ Open the **host-only** localhost link printed in the terminal on the host
 computer. Keep that link private: it grants access to the separate Host
 controls. The Host is automatically assigned a Seat and can change the
 default name `Host` in the Lobby.
+To play and manage the game from another device on the same trusted network,
+open **Move host controls to another device** under Host controls and scan the
+private QR code or open its link on that device. This reclaims the Host Seat
+there; the host computer must keep running. Anyone with the private link can
+manage the game, and connections are unencrypted. Do not share that link or
+QR code with other players. Restarting the host invalidates old host links.
 Share a LAN URL or QR code (not the host-only link) with other devices on the
 same network. If several addresses are listed, use one reachable from the
 other device.
@@ -23,12 +29,24 @@ with the name and code can reclaim that Seat, replacing its prior connection.
 Disconnected Lobby Players keep their Seats until the Host removes them.
 
 The Host can start with two to four connected Players. Starting locks the
-roster and randomizes the Turn order. Players choose distinct Planets in that
+roster and randomizes the Turn order. The Lobby shows connected and open seats
+and tells the Host when the crew is ready. Players choose distinct Planets in that
 order; selection pauses if any remaining Player disconnects and resumes on
 reconnection. A Player or the Host can permanently forfeit a Seat during
 selection. If only one Player remains, that Player wins immediately.
+Planet selection shows each ability and whether the Planet is available; your
+own Planet's ability remains visible on the battlefield. The Planet abilities
+section contains a reference for all Planets.
 
 Once selection is complete, the first Player draws their Turn-start cards.
+Select a card in your hand or the Structure supply to inspect its rules and
+cost. Power cards can be played from their detail view. Select your Planet's
+sites to build or salvage, or select an in-range opponent and target site when
+attacking; the action controls also provide selection alternatives.
+Dismissible tips are remembered on the current device. Use **Skip animations**
+to disable match effects; the browser's reduced-motion preference is also
+respected. The battle feed shows live events only and starts fresh after a
+reconnect or reload. Other Players cannot see your private card draws.
 Use Fleet command to build, Salvage, exchange a Resource card, draw instead,
 play a Supply Cache, or propose a trade. Space credit draws add their printed
 value to a fungible balance; drawn cards return to the credit discard pile.

@@ -30,6 +30,7 @@ export async function startHost(options: { port: number; host: string; randomInd
     ['/style.css', { content: files[2], type: 'text/css; charset=utf-8' }],
   ]);
   let joinEntries: { url: string; qr: string }[] = [];
+  let hostEntries: { url: string; qr: string }[] = [];
   const server = createServer((request, response) => {
     if (request.method !== 'GET') {
       response.writeHead(405, { Allow: 'GET' }).end('Method not allowed');
@@ -65,6 +66,9 @@ export async function startHost(options: { port: number; host: string; randomInd
   let storageFailed = false;
   const send = (client: WebSocket, value: object) => {
     if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
+  };
+  const sendHost = (client: WebSocket) => {
+    send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code, hostEntries });
   };
   const nameKey = (name: string) => name.trim().toLowerCase();
   const code = () => {
@@ -115,6 +119,7 @@ export async function startHost(options: { port: number; host: string; randomInd
   };
   const publish = () => {
     if (storageFailed) return;
+    const events = match?.takeEvents() ?? [];
     const forfeited = new Set(match?.players.filter((player) => player.forfeited).map((player) => player.id));
     const roster = seats.map((seat) => ({
       id: seat.id, name: seat.name, host: seat === hostSeat,
@@ -127,6 +132,9 @@ export async function startHost(options: { port: number; host: string; randomInd
     for (const client of sockets.clients) {
       const viewer = seats.find((seat) => seat.client === client);
       send(client, { type: 'state', phase, seats: roster, ...(match ? { match: match.snapshot(viewer?.id, !!paused) } : {}) });
+      for (const event of events) {
+        if (event.kind !== 'draw' || viewer?.id === event.player) send(client, { type: 'match-event', event });
+      }
       if (controls.has(client)) {
         send(client, { type: 'requests', requests: pending.map(({ id, name }) => ({
           id, name, eligible: !seats.some((seat) => nameKey(seat.name) === nameKey(name)),
@@ -143,7 +151,7 @@ export async function startHost(options: { port: number; host: string; randomInd
     }
   }
 
-  sockets.on('connection', (client, request) => {
+  sockets.on('connection', (client) => {
     client.on('error', (error) => console.error('Lobby connection error:', error.message));
     broadcast();
     publish();
@@ -166,12 +174,11 @@ export async function startHost(options: { port: number; host: string; randomInd
       }
       try {
       if (action.type === 'host' && action.token === controlToken &&
-          ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '') &&
           !seats.some((seat) => seat.client === client)) {
         const pendingIndex = pending.findIndex((entry) => entry.client === client);
         if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
         controls.add(client);
-        send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code });
+        sendHost(client);
         saveList(client);
         publish();
       } else if (action.type === 'list-saves' && controls.has(client)) {
@@ -225,7 +232,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           }
         }
         restored.resumeEliminatedSlot();
-        send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code });
+        sendHost(client);
         publish();
       } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
           typeof action.code === 'string') {
@@ -458,6 +465,14 @@ export async function startHost(options: { port: number; host: string; randomInd
   if (urls.length === 0) urls.push(`http://127.0.0.1:${port}/`);
   try {
     joinEntries = await Promise.all(urls.map(async (url) => ({ url, qr: await QRCode.toDataURL(url) })));
+    hostEntries = await Promise.all(urls.filter((url) => {
+      const hostname = new URL(url).hostname;
+      return !hostname.startsWith('127.') && hostname !== 'localhost' && hostname !== '[::1]';
+    })
+      .map(async (url) => {
+        const hostUrl = `${url}#host=${controlToken}`;
+        return { url: hostUrl, qr: await QRCode.toDataURL(hostUrl) };
+      }));
   } catch (error) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     throw error;

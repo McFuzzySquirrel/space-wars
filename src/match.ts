@@ -78,6 +78,16 @@ type Strike = {
 };
 
 type PendingDefense = { strike: Strike; target: string; due: boolean };
+export type MatchEvent =
+  | { kind: 'draw'; player: string }
+  | { kind: 'planet'; player: string; planet: Planet }
+  | { kind: 'turn'; player: string }
+  | { kind: 'build'; player: string; structure: string; location: number }
+  | { kind: 'salvage'; player: string; structure: string; location: number }
+  | { kind: 'exchange'; player: string }
+  | { kind: 'launch'; player: string; target: string; delayed: boolean }
+  | { kind: 'redirect'; player: string; target: string }
+  | { kind: 'strike'; player: string; target: string; damage: number; location?: number; destroyed?: boolean };
 
 function selected<T>(hand: T[], indices: unknown): T[] | null {
   if (!Array.isArray(indices) || !indices.every((index) => Number.isInteger(index) && index >= 0 && index < hand.length) ||
@@ -147,7 +157,17 @@ export class Match {
   private strikes: Strike[] = [];
   private nextStrikeOrder = 0;
   private pendingDefense: PendingDefense | null = null;
+  private events: MatchEvent[] = [];
   onCheckpoint?: (completedSeat: string | null) => void;
+
+  takeEvents(): MatchEvent[] {
+    return this.events.splice(0);
+  }
+
+  private giveResource(player: Player, card: ResourcePower): void {
+    player.resources.push(card);
+    this.events.push({ kind: 'draw', player: player.id });
+  }
 
   save(): string {
     return serialize({
@@ -228,6 +248,7 @@ export class Match {
     player.life = 3;
     player.locations = Array(planet === 'Endor' ? 5 : 4).fill(null);
     if (!this.choosing) this.deal();
+    this.events.push({ kind: 'planet', player: id, planet });
     return null;
   }
 
@@ -268,6 +289,7 @@ export class Match {
     }
     player.shielded = false;
     this.turnStarted = true;
+    this.events.push({ kind: 'turn', player: player.id });
     this.mainActionTaken = false;
     this.powerPlayed = false;
     this.surveyCandidates = [];
@@ -279,10 +301,10 @@ export class Match {
         if (card !== undefined) this.surveyCandidates.push(card);
       }
     }
-    if (resource !== undefined) player.resources.push(resource);
+    if (resource !== undefined) this.giveResource(player, resource);
     if (player.planet === 'Hermes' && (this.turnsTaken.get(player.id) ?? 0) % 2 === 0) {
       const card = this.resourceDeck.draw();
-      if (card !== undefined) player.resources.push(card);
+      if (card !== undefined) this.giveResource(player, card);
     }
     this.drawCredit(player, player.planet === 'Gem' ? 1 : 0);
     if (!this.surveyCandidates.length) this.finishTurnStart(player);
@@ -309,7 +331,7 @@ export class Match {
     for (const structure of player.locations) {
       if (structure?.name === 'Mine') {
         const card = this.resourceDeck.draw();
-        if (card !== undefined) player.resources.push(card);
+        if (card !== undefined) this.giveResource(player, card);
       } else if (structure?.name === 'Credit Foundry') {
         this.drawCredit(player);
       }
@@ -337,7 +359,7 @@ export class Match {
     }
     const player = this.players.find((entry) => entry.id === id);
     if (!player) return 'Seat not found.';
-    player.resources.push(this.surveyCandidates.splice(index, 1)[0]);
+    this.giveResource(player, this.surveyCandidates.splice(index, 1)[0]);
     this.resourceDeck.returnToTop(this.surveyCandidates);
     this.surveyCandidates = [];
     this.finishTurnStart(player);
@@ -359,7 +381,7 @@ export class Match {
     this.resourceDeck.discard([card]);
     if (card === 'Supply Cache') {
       const drawn = this.resourceDeck.draw();
-      if (drawn !== undefined) player.resources.push(drawn);
+      if (drawn !== undefined) this.giveResource(player, drawn);
     } else if (card === 'Overcharge') player.overcharge = true;
     else if (card === 'Breach') player.breach = true;
     else if (card === 'Shield') player.shielded = true;
@@ -408,6 +430,7 @@ export class Match {
     this.mainActionTaken = true;
     attacker.overcharge = false;
     attacker.breach = false;
+    this.events.push({ kind: 'launch', player: id, target: targetId, delayed });
     if (delayed) this.strikes.push(strike);
     else {
       this.resolveStrike(strike, false);
@@ -476,6 +499,7 @@ export class Match {
           const redirectedId = candidates[this.randomIndex(candidates.length)];
           target = this.players.find((player) => player.id === redirectedId && !player.forfeited);
           if (!target) throw new Error('Deflector Array selected a non-living Player.');
+          this.events.push({ kind: 'redirect', player: strike.attacker, target: redirectedId });
         }
       }
     }
@@ -492,13 +516,16 @@ export class Match {
     const defense = this.defenseOptions(target).length;
     const damage = Math.max(0, strike.damage -
       Math.max(0, defense - (strike.breach ? 1 : 0) - defenseToIgnore));
-    if (damage === 0) return;
     if (strike.targetLocation !== undefined) {
       const structure = target.locations[strike.targetLocation];
-      if (structure) this.returnStructure(target, strike.targetLocation, structure);
+      if (damage > 0 && structure) this.returnStructure(target, strike.targetLocation, structure);
+      this.events.push({ kind: 'strike', player: strike.attacker, target: target.id, damage,
+        location: strike.targetLocation, destroyed: damage > 0 && !!structure });
       return;
     }
-    target.life = Math.max(0, (target.life ?? 0) - damage);
+    const previousLife = target.life ?? 0;
+    target.life = Math.max(0, previousLife - damage);
+    this.events.push({ kind: 'strike', player: strike.attacker, target: target.id, damage: previousLife - target.life });
     if (target.life === 0) this.eliminate(target);
   }
 
@@ -609,7 +636,7 @@ export class Match {
     const player = this.players.find((entry) => entry.id === id);
     if (!player) return 'Seat not found.';
     const card = this.resourceDeck.draw();
-    if (card !== undefined) player.resources.push(card);
+    if (card !== undefined) this.giveResource(player, card);
     this.mainActionTaken = true;
     return null;
   }
@@ -625,6 +652,7 @@ export class Match {
     this.resourceDeck.discard(player.resources.splice(index, 1));
     this.drawCredit(player);
     this.mainActionTaken = true;
+    this.events.push({ kind: 'exchange', player: id });
     return null;
   }
 
@@ -649,6 +677,7 @@ export class Match {
     const payment = removeSelected(player.resources, resources as number[]);
     player.credits -= credits;
     player.locations[location] = { name: design.name, resources: payment, creditCost: design.credits };
+    this.events.push({ kind: 'build', player: id, structure: design.name, location });
     design.available--;
     this.mainActionTaken = true;
     return null;
@@ -674,6 +703,7 @@ export class Match {
     player.credits += Math.floor(installed.creditCost / 2);
     this.returnStructure(player, location, installed);
     this.mainActionTaken = true;
+    this.events.push({ kind: 'salvage', player: id, structure: installed.name, location });
     return null;
   }
 
