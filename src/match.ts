@@ -4,6 +4,7 @@ export type Planet = 'Hermes' | 'Endor' | 'Arak' | 'Gem';
 export const planets: Planet[] = ['Hermes', 'Endor', 'Arak', 'Gem'];
 export type ResourcePower = 'Metal' | 'Energy' | 'Crystal' | 'Supply Cache' | 'Overcharge' | 'Breach' | 'Shield';
 export type Credit = 1 | 5 | 10;
+export class MatchSetupError extends Error {}
 
 export const structures = [
   { name: 'Pulse Cannon', role: 'Weapon', cost: { Metal: 1 }, credits: 3, effect: '2 immediate damage at normal range' },
@@ -70,7 +71,7 @@ export class Match {
     ];
     const credits: Credit[] = ([1, 5, 10] as const).flatMap((card) => Array<Credit>(12).fill(card));
     if (ids.length < 2 || ids.length > 4 || resources.length < ids.length * 4 || credits.length < ids.length * 3) {
-      throw new Error('Insufficient deck capacity or invalid roster for Match setup.');
+      throw new MatchSetupError('Insufficient deck capacity or invalid roster for Match setup.');
     }
     this.order = [...ids];
     shuffle(this.order);

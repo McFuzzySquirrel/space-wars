@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
-import { Match } from './match.js';
+import { Match, MatchSetupError } from './match.js';
 
 export async function startHost(options: { port: number; host: string }) {
   const files = await Promise.all(['index.html', 'client.js', 'style.css'].map((name) =>
@@ -191,7 +191,13 @@ export async function startHost(options: { port: number; host: string }) {
           send(client, { type: 'error', message: 'Starting requires 2–4 connected Players in the Lobby.' });
           return;
         }
-        match = new Match(seats.map((seat) => seat.id));
+        try {
+          match = new Match(seats.map((seat) => seat.id));
+        } catch (error) {
+          if (!(error instanceof MatchSetupError)) throw error;
+          send(client, { type: 'error', message: error.message });
+          return;
+        }
         phase = 'match';
         for (const entry of pending.splice(0)) send(entry.client, { type: 'rejected', message: 'The roster is locked.' });
         publish();
