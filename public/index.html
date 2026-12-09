@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101829">
+  <title>Space Wars Lobby</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/client.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Space Wars</p>
+      <h1>Lobby</h1>
+      <p>Connect your crew on the same local network.</p>
+    </header>
+    <section aria-labelledby="connection-title">
+      <h2 id="connection-title">Connection</h2>
+      <p id="status" role="status" aria-live="polite">Connecting to the host...</p>
+      <p id="count">Waiting for Lobby state.</p>
+      <p class="note">Connections are not Seats. Seat requests and approval are coming later.</p>
+    </section>
+    <section aria-labelledby="join-title">
+      <h2 id="join-title">Invite your crew</h2>
+      <p>Open a LAN address or scan its code on another device connected to the same network.</p>
+      <div id="addresses"><p>Loading addresses...</p></div>
+    </section>
+  </main>
+</body>
+</html>
