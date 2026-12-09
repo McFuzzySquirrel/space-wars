@@ -58,7 +58,7 @@ test('four Players can join, reclaim, observe private state, and finish a Match'
     fetch(`http://127.0.0.1:${host.port}/`).then((response) => response.text()),
     fetch(`http://127.0.0.1:${host.port}/client.js`).then((response) => response.text()),
   ]);
-  assert.match(page, /<script src="\/client\.js"/);
+  assert.match(page, /<script type="module" src="\/client\.js"/);
   assert.doesNotMatch(page, /(?:src|href)="https?:\/\//);
   assert.doesNotMatch(clientSource, /https?:\/\//);
 

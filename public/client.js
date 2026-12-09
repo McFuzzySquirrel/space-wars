@@ -1,3 +1,5 @@
+import { buildPayment } from '/build-payment.js';
+
 const $ = (selector) => document.querySelector(selector);
 const status = $('#status');
 const count = $('#count');
@@ -34,6 +36,29 @@ const cardEffects = {
   Breach: 'Ignore one defense on your next attack this turn.',
   Shield: 'Gain one defense until the start of your next turn.',
 };
+
+function structureArtwork(name) {
+  const namespace = $('.structure-symbols').namespaceURI;
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.classList.add('structure-art');
+  svg.setAttribute('viewBox', '0 0 64 64');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(namespace, 'use');
+  use.setAttribute('href', `#structure-${name.toLowerCase().replaceAll(' ', '-')}`);
+  svg.append(use);
+  return svg;
+}
+
+function paymentDescription(payment) {
+  const missing = [...payment.missing];
+  if (payment.creditsMissing) missing.push(`${payment.creditsMissing} credits`);
+  return missing.length ? `Need ${missing.join(', ')} more.` : 'You can afford this structure.';
+}
+
+function canTakeMainAction(match) {
+  return match?.stage === 'ready' && !match.paused && match.currentTurn === match.viewerId &&
+    match.turnStarted && !match.mainActionTaken && !match.defenseChoice && !match.surveyCandidates?.length;
+}
 try {
   hintsDismissed = localStorage.getItem('space-wars-hide-hints') === 'true';
 } catch (error) {
@@ -45,7 +70,11 @@ function inspectCard({ name, type, effect, cost, index, available }) {
   inspectReturnFocus = document.activeElement;
   $('#card-dialog-title').textContent = name;
   $('#card-dialog-type').textContent = type;
-  $('#card-dialog-art').dataset.card = name.toLowerCase().replaceAll(' ', '-');
+  const art = $('#card-dialog-art');
+  art.replaceChildren();
+  art.dataset.card = name.toLowerCase().replaceAll(' ', '-');
+  art.classList.toggle('structure-illustration', available !== undefined);
+  if (available !== undefined) art.append(structureArtwork(name));
   $('#card-dialog-cost').textContent = cost || '';
   $('#card-dialog-effect').textContent = effect;
   const actions = $('#card-dialog-actions');
@@ -72,20 +101,31 @@ function inspectCard({ name, type, effect, cost, index, available }) {
   if (available !== undefined) {
     const match = state?.match;
     const own = match?.players.find((player) => player.id === match.viewerId);
-    const canBuild = available > 0 && match?.stage === 'ready' && !match.paused &&
-      match.currentTurn === match.viewerId && match.turnStarted && !match.mainActionTaken &&
-      !match.defenseChoice && !match.surveyCandidates?.length && own?.buildLocations.some((site) => !site);
+    const design = match?.supply.find((card) => card.name === name);
+    const payment = design && match.hand ? buildPayment(design, match.hand) : null;
+    const canBuild = available > 0 && payment?.affordable && canTakeMainAction(match) &&
+      own?.buildLocations.some((site) => !site);
     actions.append(button('Choose for build', () => {
+      const current = state?.match;
+      const currentDesign = current?.supply.find((card) => card.name === name);
+      const currentPlayer = current?.players.find((player) => player.id === current.viewerId);
+      if (!currentDesign?.available || !current?.hand || !buildPayment(currentDesign, current.hand).affordable ||
+          !canTakeMainAction(current) || !currentPlayer?.buildLocations.some((site) => !site)) {
+        message.textContent = 'This structure is no longer available to build.';
+        dialog.close();
+        return;
+      }
       inspectReturnFocus = null;
       dialog.close();
       $('#build-option').open = true;
       $('#build-structure').value = name;
-      setBuildCredit();
+      updateBuildPayment(true);
       $('#build-structure').focus();
     }, !canBuild));
     if (!canBuild) {
       const reason = document.createElement('p');
       reason.textContent = available < 1 ? 'This structure is out of supply.' :
+        payment && !payment.affordable ? paymentDescription(payment) :
         own && !own.buildLocations.some((site) => !site) ? 'You need an empty build site.' :
           'Build during your turn, before taking a main action and after any required choice.';
       actions.append(reason);
@@ -171,6 +211,10 @@ $('#card-dialog-close').addEventListener('click', () => $('#card-dialog').close(
 $('#card-dialog').addEventListener('close', () => {
   if (inspectReturnFocus?.isConnected) inspectReturnFocus.focus();
 });
+for (const trigger of document.querySelectorAll('[data-open-guide]')) {
+  trigger.addEventListener('click', () => $('#guide-dialog').showModal());
+}
+$('#guide-close').addEventListener('click', () => $('#guide-dialog').close());
 $('#dismiss-hints').addEventListener('click', () => {
   hintsDismissed = true;
   $('#game-hint').hidden = true;
@@ -432,6 +476,7 @@ function renderMatch() {
           $('#attack-target-location').value = `site:${siteIndex}`;
           $('#attack-form').scrollIntoView({ behavior: 'auto', block: 'nearest' });
         }, targetButton.disabled);
+        if (structure) site.prepend(structureArtwork(structure));
         sites.append(site);
       }
       target.append(sites);
@@ -493,9 +538,13 @@ function renderMatch() {
     const number = document.createElement('b');
     number.textContent = String(index + 1).padStart(2, '0');
     const label = document.createElement('span');
-    label.textContent = structure || 'Empty';
-    site.setAttribute('aria-label', `Site ${index + 1}: ${structure || 'empty build site'}`);
-    site.append(number, label);
+    label.textContent = '+';
+    const siteDescription = `Site ${index + 1}: ${structure || 'empty build site'}`;
+    site.setAttribute('aria-label', siteDescription);
+    site.title = siteDescription;
+    site.append(number);
+    if (structure) site.append(structureArtwork(structure));
+    else site.append(label);
     surface.append(site);
   }
   const hand = $('#hand');
@@ -542,8 +591,18 @@ function renderMatch() {
       cost: `${cost} · ${buildCredits} space credits`, available: card.available }));
     const cost = Object.entries(card.cost).map(([resource, amount]) => `${amount} ${resource}`).join(', ');
     const buildCredits = card.buildCredits ?? card.credits;
-    item.className = 'supply-card';
-    item.textContent = `${card.name} · ${card.available} available · ${cost}, ${buildCredits} credits`;
+    const payment = match.hand ? buildPayment(card, match.hand) : null;
+    const unavailable = !card.available || (payment && !payment.affordable);
+    item.className = `supply-card${unavailable ? ' unavailable' : ''}`;
+    const text = document.createElement('span');
+    const heading = document.createElement('strong');
+    heading.textContent = card.name;
+    const details = document.createElement('span');
+    details.textContent = `${card.available} available · ${cost}, ${buildCredits} credits`;
+    const availability = document.createElement('small');
+    availability.textContent = !card.available ? 'Out of supply.' : payment ? paymentDescription(payment) : '';
+    text.append(heading, details, availability);
+    item.append(structureArtwork(card.name), text);
     supply.append(item);
   }
   $('#forfeit').hidden = (match.stage !== 'selection' && match.stage !== 'ready') || !own;
@@ -579,7 +638,7 @@ function renderAttackLocations(match, targetId) {
 
 function renderEconomy(match, own, name) {
   const active = match.stage === 'ready' && !match.paused && match.currentTurn === match.viewerId;
-  const canAct = active && match.turnStarted && !match.defenseChoice && !match.mainActionTaken && !(match.surveyCandidates?.length);
+  const canAct = canTakeMainAction(match);
   const defenseForm = $('#defense-choice-form');
   defenseForm.hidden = !own || match.defenseChoice?.attacker !== match.viewerId;
   const defense = $('#defense-choice');
@@ -618,7 +677,7 @@ function renderEconomy(match, own, name) {
   $('#build-reason').textContent = match.stage !== 'ready' ? 'Choose a planet before building.'
     : own && !own.buildLocations.some((site) => !site)
     ? 'No empty build sites. Salvage a structure to make room.'
-    : 'Choose a structure, an empty site and its payment.';
+    : 'Choose a structure and an empty site. Required resources are paid automatically.';
   weapon.replaceChildren();
   for (const entry of weapons) weapon.add(new Option(`Site ${entry.index + 1}: ${entry.card}`, String(entry.index)));
   if ([...weapon.options].some((option) => option.value === oldWeapon)) weapon.value = oldWeapon;
@@ -642,30 +701,21 @@ function renderEconomy(match, own, name) {
   const oldLocation = location.value;
   structure.replaceChildren();
   location.replaceChildren();
-  for (const card of match.supply.filter((entry) => entry.available)) structure.add(new Option(card.name, card.name));
+  structure.add(new Option('Choose a structure', ''));
+  for (const card of match.supply) {
+    const payment = match.hand ? buildPayment(card, match.hand) : null;
+    const option = new Option(card.name, card.name);
+    option.disabled = !card.available || !payment?.affordable;
+    structure.add(option);
+  }
   for (const [index, card] of (own?.buildLocations || []).entries()) {
     if (!card) location.add(new Option(`Site ${index + 1}`, String(index)));
   }
-  if ([...structure.options].some((option) => option.value === oldStructure)) structure.value = oldStructure;
+  if ([...structure.options].some((option) => option.value === oldStructure && !option.disabled)) structure.value = oldStructure;
   if ([...location.options].some((option) => option.value === oldLocation)) location.value = oldLocation;
-  const resourcePayments = $('#build-resources');
-  const handKey = JSON.stringify(match.hand?.resources || []);
-  const selectedPayments = resourcePayments.dataset.handKey === handKey
-    ? new Set([...resourcePayments.querySelectorAll('input:checked')].map((input) => input.value)) : new Set();
-  resourcePayments.replaceChildren();
-  resourcePayments.dataset.handKey = handKey;
-  for (const [index, card] of (match.hand?.resources || []).entries()) {
-    const label = document.createElement('label');
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.value = String(index);
-    checkbox.checked = selectedPayments.has(checkbox.value);
-    checkbox.disabled = !canAct;
-    label.append(checkbox, document.createTextNode(` ${card} `));
-    resourcePayments.append(label);
-  }
-  if (!$('#build-credits').value || structure.value !== oldStructure) setBuildCredit();
+  updateBuildPayment(structure.value !== oldStructure || !$('#build-credits').value);
   for (const input of build.querySelectorAll('select, button, #build-credits')) input.disabled = !canAct;
+  build.querySelector('button[type="submit"]').disabled = !canAct || !structure.value || !location.options.length;
   const salvage = $('#salvage-form');
   salvage.hidden = !own || match.stage !== 'ready';
   const salvageLocation = $('#salvage-location');
@@ -701,9 +751,21 @@ function renderEconomy(match, own, name) {
   }
 }
 
-function setBuildCredit() {
+function updateBuildPayment(resetCredits) {
   const design = state.match.supply.find((card) => card.name === $('#build-structure').value);
-  $('#build-credits').value = design ? String(design.buildCredits ?? design.credits) : '';
+  const credits = $('#build-credits');
+  const hand = state.match.hand;
+  const payment = design && hand ? buildPayment(design, hand) : null;
+  $('#build-resources').textContent = design
+    ? `Automatic resource payment: ${Object.entries(design.cost).map(([resource, count]) => `${count} ${resource}`).join(', ')}.`
+    : 'Choose an affordable structure to see its resource payment.';
+  credits.min = payment ? String(payment.credits) : '0';
+  credits.max = hand ? String(hand.credits) : '0';
+  if (resetCredits) credits.value = payment ? String(payment.credits) : '';
+  const match = state.match;
+  const own = match.players.find((player) => player.id === match.viewerId);
+  $('#build-form button[type="submit"]').disabled = !canTakeMainAction(match) || !payment?.affordable ||
+    !design.available || !own?.buildLocations.some((site) => !site);
 }
 
 function renderSalvageResources(match, own, canAct) {
@@ -890,12 +952,22 @@ $('#reclaim-form').addEventListener('submit', (event) => {
   send(playerSocket, { type: 'reclaim', name: $('#reclaim-name').value, code: $('#reclaim-code').value });
 });
 $('#start').addEventListener('click', () => send(controlSocket, { type: 'start' }));
-$('#build-structure').addEventListener('change', setBuildCredit);
+$('#build-structure').addEventListener('change', () => updateBuildPayment(true));
 $('#build-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const resources = [...document.querySelectorAll('#build-resources input:checked')].map((input) => Number(input.value));
-  send(playerSocket, { type: 'build', structure: $('#build-structure').value, location: Number($('#build-location').value),
-    resources, credits: Number($('#build-credits').value) });
+  const match = state?.match;
+  const design = match?.supply.find((card) => card.name === $('#build-structure').value);
+  const own = match?.players.find((player) => player.id === match.viewerId);
+  const payment = design && match.hand ? buildPayment(design, match.hand) : null;
+  const location = Number($('#build-location').value);
+  const credits = Number($('#build-credits').value);
+  if (!canTakeMainAction(match) || !design?.available || !payment?.affordable ||
+      !$('#build-location').value || !own || own.buildLocations[location] !== null ||
+      !Number.isSafeInteger(credits) || credits < payment.credits || credits > match.hand.credits) {
+    message.textContent = 'The build is no longer available. Check the structure, site and payment.';
+    return;
+  }
+  send(playerSocket, { type: 'build', structure: design.name, location, resources: payment.indices, credits });
 });
 $('#salvage-location').addEventListener('change', () => {
   const match = state.match;
