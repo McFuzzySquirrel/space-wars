@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
+import { Match } from './match.js';
 
 export async function startHost(options: { port: number; host: string }) {
   const files = await Promise.all(['index.html', 'client.js', 'style.css'].map((name) =>
@@ -44,6 +45,7 @@ export async function startHost(options: { port: number; host: string }) {
   const controls = new Set<WebSocket>();
   const issuedCodes = new Set([hostSeat.code]);
   let phase: 'lobby' | 'match' = 'lobby';
+  let match: Match | undefined;
   const send = (client: WebSocket, value: object) => {
     if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
   };
@@ -56,8 +58,11 @@ export async function startHost(options: { port: number; host: string }) {
   };
   const publish = () => {
     const roster = seats.map((seat) => ({ id: seat.id, name: seat.name, host: seat === hostSeat, connected: seat.client?.readyState === WebSocket.OPEN }));
+    const paused = match?.stage === 'selection' && match.order.some((id) =>
+      !seats.some((seat) => seat.id === id && seat.client?.readyState === WebSocket.OPEN));
     for (const client of sockets.clients) {
-      send(client, { type: 'state', phase, seats: roster });
+      const viewer = seats.find((seat) => seat.client === client);
+      send(client, { type: 'state', phase, seats: roster, ...(match ? { match: match.snapshot(viewer?.id, !!paused) } : {}) });
       if (controls.has(client)) {
         send(client, { type: 'requests', requests: pending.map(({ id, name }) => ({
           id, name, eligible: !seats.some((seat) => nameKey(seat.name) === nameKey(name)),
@@ -101,7 +106,8 @@ export async function startHost(options: { port: number; host: string }) {
       } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
           typeof action.code === 'string') {
         const key = nameKey(action.name);
-        const seat = seats.find((entry) => nameKey(entry.name) === key && entry.code === action.code);
+        const seat = seats.find((entry) => nameKey(entry.name) === key && entry.code === action.code &&
+          !match?.players.some((player) => player.id === entry.id && player.forfeited));
         if (!seat || controls.has(client) || seats.some((entry) => entry.client === client && entry !== seat)) {
           send(client, { type: 'error', message: 'Invalid name or reconnect code.' });
           return;
@@ -185,12 +191,40 @@ export async function startHost(options: { port: number; host: string }) {
           send(client, { type: 'error', message: 'Starting requires 2–4 connected Players in the Lobby.' });
           return;
         }
+        match = new Match(seats.map((seat) => seat.id));
         phase = 'match';
         for (const entry of pending.splice(0)) send(entry.client, { type: 'rejected', message: 'The roster is locked.' });
         publish();
+      } else if (action.type === 'choose-planet') {
+        const seat = seats.find((entry) => entry.client === client);
+        if (!match || !seat) {
+          send(client, { type: 'error', message: 'Only seated Players can choose a Planet.' });
+          return;
+        }
+        if (match.order.some((id) => !seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))) {
+          send(client, { type: 'error', message: 'Planet selection is paused while a Player is disconnected.' });
+          return;
+        }
+        const error = match.choose(seat.id, action.planet);
+        if (error) send(client, { type: 'error', message: error });
+        else publish();
+      } else if (action.type === 'forfeit') {
+        const seat = controls.has(client) ? seats.find((entry) => entry.id === action.id) : seats.find((entry) => entry.client === client);
+        if (!match || !seat) {
+          send(client, { type: 'error', message: 'Only a Player or the Host can forfeit a Seat.' });
+          return;
+        }
+        const error = match.forfeit(seat.id);
+        if (error) send(client, { type: 'error', message: error });
+        else {
+          seat.client?.close(4002, 'Seat forfeited.');
+          seat.client = undefined;
+          seat.code = code();
+          publish();
+        }
       } else if (action.type === 'reset' && controls.has(client)) {
         const seat = seats.find((entry) => entry.id === action.id);
-        if (!seat) {
+        if (!seat || match?.players.some((player) => player.id === seat.id && player.forfeited)) {
           send(client, { type: 'error', message: 'Seat not found.' });
           return;
         }

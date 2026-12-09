@@ -24,3 +24,11 @@ ul { padding-left: 1.3rem; }
 li { margin: .75rem 0; overflow-wrap: anywhere; }
 li button { margin: .25rem .25rem 0 0; }
 .private-code { overflow-wrap: anywhere; color: #fff1a8; }
+main:has(#fleet:not([hidden])) { max-width: 1200px; }
+.fleet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+#planets { flex-direction: column; align-items: stretch; }
+#planets button { text-align: left; }
+#planet-surface { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; padding: 2rem; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #315c74, #152e45 70%); min-height: 160px; }
+#planet-surface span { padding: .6rem; background: #101829d9; border: 1px solid #78dded; border-radius: 8px; }
+@media (max-width: 700px) { .fleet-grid { grid-template-columns: 1fr; } }

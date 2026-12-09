@@ -23,8 +23,14 @@ with the name and code can reclaim that Seat, replacing its prior connection.
 Disconnected Lobby Players keep their Seats until the Host removes them.
 
 The Host can start with two to four connected Players. Starting locks the
-roster; gameplay setup is not yet available. A disconnected Match Player keeps
-their Seat. If a code is lost, the Host should verify the Player's identity
+roster and randomizes the Turn order. Players choose distinct Planets in that
+order; selection pauses if any remaining Player disconnects and resumes on
+reconnection. A Player or the Host can permanently forfeit a Seat during
+selection. If only one Player remains, that Player wins immediately.
+
+Once selection is complete, the Fleet command board displays the opening hands,
+Planet sites and shared Structure supply. Turn actions and combat are not yet
+available. A disconnected Match Player keeps their Seat. If a code is lost, the Host should verify the Player's identity
 outside the game, reset the code in Host controls, and share the new code
 privately. The old code stops working immediately. Host controls use their own
 connection and remain available if the Host's Player connection disconnects.

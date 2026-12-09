@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101829">
-  <title>Space Wars Lobby</title>
+  <title>Space Wars Fleet command</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/client.js" defer></script>
 </head>
@@ -42,6 +42,42 @@
       <h2 id="roster-title">Roster</h2>
       <p id="phase">Waiting for Lobby state.</p>
       <ul id="seats"></ul>
+    </section>
+    <section id="fleet" aria-labelledby="fleet-title" hidden>
+      <p class="eyebrow">Fleet command</p>
+      <h2 id="fleet-title">Match control</h2>
+      <p id="match-status" role="status"></p>
+      <div class="fleet-grid">
+        <div>
+          <h3>Turn order</h3>
+          <ol id="turn-order"></ol>
+          <div id="selection" hidden>
+            <h3>Choose your Planet</h3>
+            <p>Each Planet can be selected once. Selection follows Turn order.</p>
+            <div id="planets" class="choices"></div>
+          </div>
+          <h3>Your Planet</h3>
+          <p id="planet-summary"></p>
+          <div id="planet-surface" aria-label="Planet Build locations"></div>
+        </div>
+        <div>
+          <h3>Your hand</h3>
+          <p id="hand"></p>
+          <h3>Main action</h3>
+          <p>Turn actions will be available in a later release.</p>
+          <div class="choices">
+            <button type="button" disabled>Build</button><button type="button" disabled>Attack</button>
+            <button type="button" disabled>Salvage</button><button type="button" disabled>Exchange</button>
+            <button type="button" disabled>Draw</button>
+          </div>
+          <h3>Attack target</h3>
+          <p>Targets become available when combat is implemented.</p>
+          <div id="targets"></div>
+          <h3>Structure supply</h3>
+          <ul id="supply"></ul>
+        </div>
+      </div>
+      <button id="forfeit" type="button" hidden>Forfeit Seat</button>
     </section>
     <section id="host-controls" aria-labelledby="host-title" hidden>
       <h2 id="host-title">Host controls</h2>
