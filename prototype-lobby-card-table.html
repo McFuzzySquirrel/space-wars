@@ -123,8 +123,21 @@
     .planet-name { font-size: 14px; font-weight: 850; }
     .life { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 12px; font-weight: 800; }
     .life-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
-    .build-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 14px; }
-    .build-slot { min-height: 57px; padding: 7px 5px; border: 1px dashed #657a97; border-radius: 10px; background: #101a2b78; text-align: center; }
+    .planet-surface { position: relative; height: 136px; margin-top: 13px; overflow: hidden; border: 1px solid #748e82; border-radius: 50% / 48%; background: repeating-linear-gradient(166deg, transparent 0 17px, #c0d0b321 18px 19px), linear-gradient(145deg, #718e7e, #47695d 52%, #263f48); box-shadow: inset -18px -10px 24px #0b1626aa; }
+    .planet-surface::before { position: absolute; inset: 9px 7%; border: 1px solid #d4dfca35; border-radius: 50%; content: ""; transform: rotate(-7deg); }
+    .planet-surface::after { position: absolute; top: -37px; right: 3%; width: 90px; height: 90px; border: 1px solid #d4dfca3a; border-radius: 50%; content: ""; }
+    .surface-site { position: absolute; z-index: 1; display: flex; align-items: center; gap: 5px; width: 42%; min-height: 35px; padding: 4px 6px; border: 1px solid #849b89; border-radius: 9px; background: #14232beF; color: var(--ink); }
+    .surface-site b { display: grid; flex: 0 0 20px; width: 20px; height: 20px; place-items: center; border: 1px solid #80958b; border-radius: 50%; color: #c1d2c3; font-size: 9px; }
+    .surface-site span { overflow: hidden; color: #d3ded5; font-size: 9px; font-weight: 750; line-height: 1.15; text-overflow: ellipsis; }
+    .surface-site.site-1 { top: 14%; left: 7%; }
+    .surface-site.site-2 { top: 14%; right: 7%; }
+    .surface-site.site-3 { bottom: 13%; left: 7%; }
+    .surface-site.site-4 { right: 7%; bottom: 13%; }
+    .surface-site.filled { border-color: #dfc075; background: #3a3225eF; }
+    .surface-site.filled b { border-color: #dfc075; color: var(--gold); }
+    .surface-caption { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 10px; }
+    .build-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 14px; }
+    .build-slot { min-height: 50px; padding: 7px 5px; border: 1px dashed #657a97; border-radius: 10px; background: #101a2b78; text-align: center; }
     .build-slot b { display: block; color: #9bb1cf; font-size: 11px; }
     .build-slot span { display: block; margin-top: 3px; color: var(--dim); font-size: 9px; }
     .build-slot.filled { border-style: solid; border-color: #8d7449; background: #332c2070; }
@@ -163,6 +176,14 @@
     .feed-dot { flex: 0 0 7px; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--blue); }
     .log-time { color: var(--dim); font-size: 9px; }
     .empty-note { padding: 12px; border: 1px dashed #465873; border-radius: 10px; color: var(--muted); font-size: 11px; }
+    .trade-widget { margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--line); }
+    .variant-a .battle-side > .trade-widget { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(155deg, #1a2942f2, #142037f5); box-shadow: 0 16px 38px #050a151c, inset 0 1px #ffffff08; }
+    .trade-widget .panel-head { margin-bottom: 8px; }
+    .trade-form { display: grid; gap: 9px; margin-top: 10px; }
+    .trade-form label { display: grid; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 700; }
+    .trade-form input, .trade-form select { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid #364762; border-radius: 9px; background: #0f192a; color: var(--ink); font-size: 11px; }
+    .trade-pending { margin-top: 9px; padding: 9px; border: 1px dashed #6b5b39; border-radius: 10px; color: var(--gold); font-size: 10px; }
+    .trade-pending span { display: block; margin-top: 3px; color: var(--muted); }
 
     /* A: command-centre sidebar with a prominent shared seat and table view. */
     .variant-a .lobby-a { display: grid; grid-template-columns: minmax(280px, .82fr) minmax(430px, 1.35fr); gap: 16px; }
@@ -282,6 +303,9 @@
       .switch-help { display: none; }
       .build-slots { gap: 4px; }
       .build-slot { min-height: 52px; padding: 6px 2px; }
+      .planet-surface { height: 126px; }
+      .surface-site { width: 44%; min-height: 32px; padding: 3px 4px; }
+      .surface-site span { font-size: 8px; }
       .hand { justify-content: flex-start; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
@@ -309,6 +333,8 @@
       currentAction: "",
       target: "",
       actionUsed: false,
+      tradeOpen: false,
+      tradeRequests: [],
       turn: 1,
       feed: ["Nova drew a Resource/Power card and a Space credit card.", "You are up next. Start-of-turn draws are ready."]
     };
@@ -449,8 +475,13 @@
     const planet = (title = "Your planet · example") => `
       <div class="planet-card">
         <div class="planet-top"><div><span class="kicker">Planet · You</span><div class="planet-name">${title}</div></div><span class="life"><i class="life-dot"></i>3 life</span></div>
-        <div class="build-slots"><div class="build-slot filled"><b>Weapon</b><span>example</span></div><div class="build-slot"><b>02</b><span>Empty</span></div><div class="build-slot"><b>03</b><span>Empty</span></div><div class="build-slot"><b>04</b><span>Empty</span></div></div>
-        <div class="tiny muted" style="margin-top:8px">Four build locations · one Structure per location · starting life 3</div>
+        <div class="planet-surface" aria-label="Planet surface with four build locations">
+          <div class="surface-site site-1 filled"><b>01</b><span>Weapon · example</span></div>
+          <div class="surface-site site-2"><b>02</b><span>Empty build site</span></div>
+          <div class="surface-site site-3"><b>03</b><span>Empty build site</span></div>
+          <div class="surface-site site-4"><b>04</b><span>Empty build site</span></div>
+        </div>
+        <div class="surface-caption"><span>Four build sites · one Structure each</span><span>3 life</span></div>
       </div>
     `;
     const opponent = (name, life, kind, current = false, eliminated = false) => `
@@ -500,6 +531,29 @@
         <p class="tiny muted" style="margin:11px 0 0">Power cards: at most one per turn. Player trades are by mutual consent; Structure trades use the main action.</p>
       </div>
     `;
+    const tradeWidget = (asPanel = false) => `
+      <section class="trade-widget ${asPanel ? "panel" : ""}">
+        <div class="panel-head"><div><p class="kicker">Table talk</p><h2 class="section-title">Trade with a player</h2></div><span class="tiny-tag">Any turn</span></div>
+        <p class="small muted">Cards and Space credits trade by mutual consent. This proposal is a UI demo; nothing moves until both players agree.</p>
+        <button class="btn secondary" data-action="trade-open" ${mockState.tradeOpen ? "hidden" : ""}>Request trade</button>
+        ${mockState.tradeOpen ? `
+          <form class="trade-form" data-form="trade">
+            <label>Send to
+              <select name="recipient" aria-label="Trade recipient"><option>Nova</option><option>Orion</option></select>
+            </label>
+            <label>You offer
+              <input name="offer" maxlength="100" placeholder="Resource/Power cards or Space credits" required>
+            </label>
+            <label>You request
+              <input name="wanted" maxlength="100" placeholder="Resource/Power cards or Space credits" required>
+            </label>
+            <div class="button-row"><button class="btn" type="submit">Send trade request</button><button class="btn subtle" type="button" data-action="trade-close">Cancel</button></div>
+          </form>
+        ` : ""}
+        ${mockState.tradeRequests.map(request => `<div class="trade-pending">Waiting for ${esc(request.recipient)}<span>You offer: ${esc(request.offer)} · You request: ${esc(request.wanted)}</span></div>`).join("")}
+        <p class="tiny muted" style="margin:9px 0 0">Structure trades use your main action on your turn and need an open build location on the recipient planet.</p>
+      </section>
+    `;
     const battleA = () => `
       <div class="battle-a">
         <main class="battle-main">
@@ -509,7 +563,7 @@
           </section>
           <section class="panel"><div class="panel-head"><div><p class="kicker">Your hand</p><h2>Choose with the action in mind</h2></div><span class="seat-count">Sample cards · no exact catalog</span></div>${resources()}${hand()}</section>
         </main>
-        <aside class="battle-side">${actionPanel()}
+        <aside class="battle-side">${actionPanel()}${tradeWidget(true)}
           <section class="panel"><div class="panel-head"><div><p class="kicker">Recent events</p><h2>Match log</h2></div><span class="tiny-tag">Now</span></div><div class="feed">${mockState.feed.slice().reverse().slice(0, 4).map((item, index) => `<div class="feed-item"><i class="feed-dot"></i><span>${esc(item)}<br><span class="log-time">${index ? "Earlier" : "Just now"}</span></span></div>`).join("")}</div></section>
           <button class="btn secondary" style="width:100%" data-action="end-turn">End turn →</button>
         </aside>
@@ -533,6 +587,7 @@
         <aside class="panel"><p class="kicker">Decision point</p><h2 class="section-title">${mockState.actionUsed ? "Turn action resolved" : "Choose one main action"}</h2><p class="small muted">${mockState.currentAction ? `Selected: ${esc(mockState.currentAction)}` : "The action rail stays beside the table."}</p>
           ${mockState.currentAction === "Attack" ? `<p class="small muted">${mockState.target ? `Target selected: ${esc(mockState.target)}.` : "Select a living target beside the table."}</p>` : ""}
           <div class="action-list">${actionOptions()}</div><div class="button-row" style="margin-top:11px"><button class="btn" data-action="confirm" ${!mockState.currentAction || mockState.actionUsed || (mockState.currentAction === "Attack" && !mockState.target) ? "disabled" : ""}>Confirm</button><button class="btn secondary" data-action="extra-draw" ${mockState.actionUsed ? "disabled" : ""}>Draw instead</button></div>
+          ${tradeWidget()}
           <p class="tiny muted">At a shared timing point, triggers resolve in turn order after the current player’s effects.</p><button class="btn secondary" style="width:100%;margin-top:8px" data-action="end-turn">End turn →</button>
         </aside>
       </div>
@@ -556,6 +611,7 @@
         <aside class="panel battle-actions"><div class="panel-head"><div><p class="kicker">Available now</p><h2>Action menu</h2></div></div>
           ${mockState.currentAction === "Attack" ? `<p class="small muted">${mockState.target ? `Target selected: ${esc(mockState.target)}.` : "Select a living opponent from the rail."}</p>` : ""}
           <div class="action-list">${actionOptions()}</div><div class="button-row" style="margin-top:11px"><button class="btn" data-action="confirm" ${!mockState.currentAction || mockState.actionUsed || (mockState.currentAction === "Attack" && !mockState.target) ? "disabled" : ""}>Confirm action</button><button class="btn secondary" data-action="extra-draw" ${mockState.actionUsed ? "disabled" : ""}>Draw instead</button></div>
+          ${tradeWidget()}
           <hr class="rule" style="margin:14px 0"><div class="kicker">Opponents</div><div class="opponent-list" style="margin-top:9px">${opponent("Nova", "2", "purple")}${opponent("Orion", "3", "green")}</div>
           <button class="btn secondary" style="width:100%;margin-top:14px" data-action="end-turn">End turn →</button>
         </aside>
@@ -585,6 +641,7 @@
       }));
       document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", handleAction));
       document.querySelectorAll('[data-form="request"]').forEach(formElement => formElement.addEventListener("submit", requestSeat));
+      document.querySelectorAll('[data-form="trade"]').forEach(formElement => formElement.addEventListener("submit", requestTrade));
     };
     const syncUrl = () => {
       const url = new URL(location.href);
@@ -611,12 +668,35 @@
       render();
       showToast(`${name} requested a seat. Host approval is required.`);
     };
+    const requestTrade = event => {
+      event.preventDefault();
+      const formElement = event.currentTarget;
+      const recipient = formElement.elements.recipient.value;
+      const offer = formElement.elements.offer.value.trim();
+      const wanted = formElement.elements.wanted.value.trim();
+      if (!offer || !wanted) return showToast("Describe what you offer and what you want.");
+      mockState.tradeRequests.push({ recipient, offer, wanted });
+      mockState.feed.unshift(`You sent a trade request to ${recipient}. No cards moved.`);
+      mockState.tradeOpen = false;
+      render();
+      showToast(`Trade request sent to ${recipient}.`);
+    };
     const handleAction = event => {
       const button = event.currentTarget;
       const action = button.dataset.action;
       if (action === "previous") return cycle(-1);
       if (action === "next") return cycle(1);
       if (action === "info") return showToast("Prototype only: controls show the proposed flow; no server or match state exists.");
+      if (action === "trade-open") {
+        mockState.tradeOpen = true;
+        render();
+        return;
+      }
+      if (action === "trade-close") {
+        mockState.tradeOpen = false;
+        render();
+        return;
+      }
       if (action === "approve" || action === "decline") {
         const index = Number(button.dataset.index);
         const request = mockState.requests[index];
