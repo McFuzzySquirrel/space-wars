@@ -47,9 +47,12 @@ arrives. If a code is lost, the Host should verify the Player's identity
 outside the game, reset the code in Host controls, and share the new code
 privately. The old code stops working immediately. Host controls use their own
 connection and remain available if the Host's Player connection disconnects.
-This Lobby and its codes exist only while the host process is running.
-Stopping the host notifies connected Players, but Match recovery is not yet
-available.
+Stopping the host notifies connected Players. Matches are saved on the host
+computer in `~/.space-wars/saves`. After restarting, open Host controls and
+explicitly select a saved Match; the host never loads one automatically.
+The Host can rename its label. Players reclaim their Seats using the same
+names and codes. Gameplay since the last completed Turn is rolled back, while
+Seat forfeits and code resets are retained.
 
 After dependencies are installed, hosting and joining do not use the internet.
 If another device cannot connect, check that both devices are on the same LAN,
