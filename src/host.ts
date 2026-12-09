@@ -115,8 +115,11 @@ export async function startHost(options: { port: number; host: string; randomInd
   };
   const publish = () => {
     if (storageFailed) return;
-    disconnectEliminatedSeats();
-    const roster = seats.map((seat) => ({ id: seat.id, name: seat.name, host: seat === hostSeat, connected: seat.client?.readyState === WebSocket.OPEN }));
+    const forfeited = new Set(match?.players.filter((player) => player.forfeited).map((player) => player.id));
+    const roster = seats.map((seat) => ({
+      id: seat.id, name: seat.name, host: seat === hostSeat,
+      connected: seat.client?.readyState === WebSocket.OPEN && !forfeited.has(seat.id),
+    }));
     const paused = (match?.stage === 'selection' && match.order.some((id) =>
       !seats.some((seat) => seat.id === id && seat.client?.readyState === WebSocket.OPEN))) ||
       (match?.stage === 'ready' && !seats.some((seat) =>
@@ -130,6 +133,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         })) });
       }
     }
+    disconnectEliminatedSeats();
   };
 
   function broadcast() {

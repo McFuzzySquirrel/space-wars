@@ -109,6 +109,7 @@ async function setupMatch(
     await once(socket, 'open');
     return {
       send: (message: Message) => socket.send(JSON.stringify(message)),
+      closed: () => once(socket, 'close'),
       async next(type: string, predicate: (message: Message) => boolean = () => true): Promise<Message> {
         while (true) {
           const index = queue.findIndex((message) => message.type === type && predicate(message));
@@ -584,11 +585,18 @@ test('a Player can forfeit during a live Match and award the remaining Player th
     ['Metal', 'Energy', 'Metal', 'Energy', 'Crystal', 'Metal', 'Energy'],
     Array(8).fill(10),
   ));
+  const eliminatedClose = players[1].closed();
   players[1].send({ type: 'forfeit' });
   const result = await players[0].next('state', (state) =>
     state.match?.stage === 'finished' && state.match.players.find((player) => player.id === order[1])?.forfeited === true);
+  const eliminatedView = await players[1].next('state', (state) =>
+    state.match?.stage === 'finished' && state.match.players.find((player) => player.id === order[1])?.forfeited === true);
+  const [closeCode] = await eliminatedClose;
   assert.equal(result.match?.winner, order[0]);
   assert.equal(result.match?.players.find((player) => player.id === order[1])?.life, 0);
+  assert.equal(eliminatedView.match?.winner, order[0]);
+  assert.equal(eliminatedView.match?.hand, undefined);
+  assert.equal(closeCode, 4002);
 });
 
 test('Attack range skips to adjacent living Seats and rejects the opposite Planet', { timeout: 5000 }, async () => {
