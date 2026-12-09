@@ -6,9 +6,19 @@
   <meta name="theme-color" content="#101829">
   <title>Space Wars Fleet command</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/client.js" defer></script>
+  <script type="module" src="/client.js"></script>
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="structure-symbols" aria-hidden="true">
+    <symbol id="structure-pulse-cannon" viewBox="0 0 64 64"><path d="M7 47h50v7H7zM20 43l5-12h14l5 12zM29 29V11h6v18zM25 10h14v5H25z"/><circle cx="32" cy="36" r="3" class="structure-detail"/></symbol>
+    <symbol id="structure-attack-missile" viewBox="0 0 64 64"><path d="M32 5c-8 7-11 17-11 29l-7 11 8-2 5 8h10l5-8 8 2-7-11C43 22 40 12 32 5zM27 53h10l-5 7z"/><circle cx="32" cy="25" r="5" class="structure-detail"/></symbol>
+    <symbol id="structure-ablative-plating" viewBox="0 0 64 64"><path d="M32 5L53 13v15c0 14-9 24-21 31C20 52 11 42 11 28V13z"/><path d="M32 14l12 5v9c0 9-5 16-12 21-7-5-12-12-12-21v-9z" class="structure-detail"/></symbol>
+    <symbol id="structure-deflector-array" viewBox="0 0 64 64"><path d="M8 16c3 15 11 22 21 24v8H18v6h28v-6H35v-8c10-2 18-9 21-24-11 7-37 7-48 0zM30 7h4v19h-4z"/><circle cx="32" cy="30" r="4" class="structure-detail"/></symbol>
+    <symbol id="structure-credit-foundry" viewBox="0 0 64 64"><path d="M8 55V27l13 7V20l13 7V13h9v16l13 7v19z"/><circle cx="39" cy="43" r="8" class="structure-detail"/><path d="M37 38h4v10h-4z"/></symbol>
+    <symbol id="structure-mine" viewBox="0 0 64 64"><path d="M6 54l8-22 8 8 10-28 11 28 7-8 8 22z"/><path d="M25 54V43l7-7 7 7v11z" class="structure-detail"/><path d="M15 22l8-8 4 4-8 8zM21 13l4-4 12 12-4 4z"/></symbol>
+    <symbol id="structure-recycling-centre" viewBox="0 0 64 64"><path d="M27 6h12l8 14-6 3-6-10h-6l4 4-5 5-11-11 11-7zM53 25l6 10-8 14-6-4 6-10-3-5-2 6-7-2 4-15 15 4zM43 54H20l-7-12 6-4 5 9h12l-4-4 5-5 11 11z"/></symbol>
+    <symbol id="structure-survey-array" viewBox="0 0 64 64"><path d="M29 31h6v19h13v6H16v-6h13zM10 15l4-4 25 25-4 4C24 39 11 26 10 15zM40 11l4 4-11 11-4-4zM43 5c8 1 15 8 16 16l-5 1C53 16 48 11 42 10z"/></symbol>
+  </svg>
   <main>
     <header class="lobby-hero">
       <div class="lobby-hero-copy">
@@ -19,6 +29,7 @@
       </div>
       <div class="lobby-orbit" aria-hidden="true"><span></span><i></i><b></b></div>
       <button id="lobby-motion-toggle" type="button" aria-pressed="false">Skip animations</button>
+      <button class="guide-trigger lobby-guide-trigger" type="button" data-open-guide>How to play</button>
     </header>
     <section id="connection-panel" aria-labelledby="connection-title">
       <h2 id="connection-title">Connection</h2>
@@ -57,7 +68,7 @@
       </div>
     </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
-      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button></div></div>
+      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button></div></div>
       <div class="fleet-heading">
         <div><h1 id="fleet-title">The command table</h1><p>Build your planet. Outlast the galaxy.</p></div>
         <p id="match-status" class="turn-banner" role="status"></p>
@@ -119,7 +130,7 @@
             <select id="build-structure"></select>
             <label for="build-location">Open Build location</label>
             <select id="build-location"></select>
-            <fieldset><legend>Resource payment</legend><div id="build-resources"></div></fieldset>
+            <p id="build-resources" aria-live="polite"></p>
             <label for="build-credits">Space credits to spend (overpayment is spent)</label>
             <input id="build-credits" type="number" min="0" step="1" required>
             <button type="submit">Build Structure</button>
@@ -217,5 +228,30 @@
       <div id="addresses"><p>Loading addresses...</p></div>
     </section>
   </main>
+  <dialog id="guide-dialog" aria-labelledby="guide-title">
+    <div class="guide-header">
+      <h2 id="guide-title">How to play</h2>
+      <button id="guide-close" type="button" aria-label="Close how to play">×</button>
+    </div>
+    <p>Build your planet, protect it and outlast the other players. The last planet standing wins.</p>
+    <h3>Start a match</h3>
+    <ol>
+      <li>The host shares a player link or QR code. Players request seats and the host approves them. Keep reconnect codes private.</li>
+      <li>When 2–4 connected players are seated, the host starts the match. Each player chooses a different planet in the displayed order.</li>
+    </ol>
+    <h3>Your turn</h3>
+    <p>You draw a resource or power card and space credits automatically at the start of your turn. Planet and structure abilities can change these draws. Resolve any prompted choices first.</p>
+    <p>You may play one power card before taking one main action, then select <strong>End Turn</strong>.</p>
+    <ul>
+      <li><strong>Build:</strong> Choose an affordable structure and an empty site. Required resource cards are selected automatically and credits are prefilled; any overpayment is spent.</li>
+      <li><strong>Attack:</strong> Use an installed weapon against a neighboring living planet or one of its sites. Defenses can reduce damage; some weapons strike later.</li>
+      <li><strong>Salvage:</strong> Remove one of your structures to recover part of its cost.</li>
+      <li><strong>Exchange or draw:</strong> Exchange a resource card for credits, or draw an extra resource/power card instead.</li>
+    </ul>
+    <h3>Trade and inspect</h3>
+    <p>Select cards or structures to inspect their costs and effects. Grayed-out structures can still be inspected. Trades require both players to agree; a structure trade also uses the proposer's main action.</p>
+    <h3>Need a break?</h3>
+    <p>Reconnect using your seat name and code. Use <strong>Skip animations</strong> to disable motion. If the host restarts, they can load the last completed-turn save.</p>
+  </dialog>
 </body>
 </html>

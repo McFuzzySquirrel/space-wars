@@ -305,3 +305,65 @@ main:not(:has(#fleet:not([hidden]))) button:focus-visible, .reclaim-details summ
 }
 @media (prefers-reduced-motion: reduce) { .lobby-orbit { animation: none; } }
 .no-motion .lobby-orbit { animation: none; }
+
+.structure-symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
+.structure-art { display: block; flex: 0 0 auto; width: 2.8rem; height: 2.8rem; fill: #ffda98; }
+.structure-art .structure-detail { fill: #344a4b; }
+.supply-card { display: flex; align-items: center; gap: .65rem; }
+.supply-card > span, .supply-card strong, .supply-card span span, .supply-card small { display: block; }
+.supply-card small { margin-top: .25rem; color: #e0e8d8; font-weight: 400; }
+.supply-card.unavailable { background: #394443; color: #c4cfca; }
+.supply-card.unavailable .structure-art { fill: #a0aaa4; }
+.supply-card.unavailable small { color: #d3dad6; }
+.structure-illustration { display: grid; place-items: center; background: #425956; }
+.structure-illustration .structure-art { width: 8rem; height: 8rem; }
+.surface-site { justify-content: center; padding: .3rem; }
+.surface-site b { position: absolute; top: .15rem; left: .15rem; width: .9rem; height: .9rem; font-size: .55rem; }
+.surface-site span { font-size: 1.1rem; }
+.surface-site .structure-art { width: 1.8rem; height: 1.8rem; }
+.opponent-sites button { display: inline-flex; align-items: center; gap: .3rem; text-align: left; }
+.opponent-sites .structure-art { width: 1.4rem; height: 1.4rem; }
+#build-resources { width: 100%; margin: 0; color: #d7e4dc; font-size: .8rem; }
+
+.planet-art, .opponent-avatar { position: relative; overflow: hidden; }
+.planet-art::after, .opponent-avatar::after, #planet-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(110deg, transparent 20%, #fff8df28 40%, transparent 60%);
+  background-size: 220% 100%;
+  animation: planet-atmosphere 12s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+#planet-surface::before {
+  z-index: 0;
+  background-image: radial-gradient(ellipse 30% 12% at 50% 30%, #fff4d8d0, transparent),
+    radial-gradient(ellipse 30% 12% at 50% 70%, #fff4d8d0, transparent),
+    radial-gradient(ellipse 20% 9% at 70% 50%, #fff4d8b0, transparent);
+  background-size: 240px 100%;
+  animation: surface-clouds 8s linear infinite;
+}
+.surface-site { position: relative; z-index: 1; }
+#planet-surface.event-build::before, #planet-surface.event-strike::before,
+#planet-surface.event-launch::before { animation: planet-event .65s ease-out, surface-clouds 8s linear infinite; }
+.opponent.event-build .opponent-avatar::after, .opponent.event-strike .opponent-avatar::after,
+.opponent.event-launch .opponent-avatar::after { animation: planet-event .65s ease-out, planet-atmosphere 12s ease-in-out infinite alternate; }
+@keyframes planet-atmosphere { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@keyframes surface-clouds { from { background-position: 0 0; } to { background-position: 240px 0; } }
+@keyframes planet-event { 0% { opacity: 0; } 40% { opacity: 1; background-color: #fff3b688; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #fleet *::before, #fleet *::after { animation: none !important; }
+}
+.no-motion #fleet *::before, .no-motion #fleet *::after { animation: none !important; }
+
+.guide-trigger { padding: .4rem .6rem; border: 1px solid #8a9f91; background: #1b3333; color: #f9f4e8; font-size: .75rem; }
+.lobby-guide-trigger { position: absolute; z-index: 2; top: .8rem; right: 9.5rem; }
+#guide-dialog { width: min(42rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.4rem; border: 2px solid #d5bd85; border-radius: .75rem; background: #e9dfc2; color: #24352f; }
+#guide-dialog::backdrop { background: #071415d9; }
+.guide-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.guide-header h2 { margin: 0; font-size: 1.5rem; }
+#guide-close { padding: .1rem .4rem; background: transparent; color: #24352f; font-size: 1.8rem; line-height: 1; }
+#guide-dialog h3 { margin: 1.2rem 0 .4rem; }
+#guide-dialog p, #guide-dialog li { line-height: 1.5; }
+#guide-dialog button:focus-visible { outline: 3px solid #294d45; outline-offset: 3px; }

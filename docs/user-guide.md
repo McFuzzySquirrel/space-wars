@@ -20,10 +20,12 @@ The Host has a Seat automatically and can change its name in the Lobby. A discon
 
 ## Main Workflows
 
+Select **How to play** in the Lobby or command table for a quick rules and controls reference.
+
 1. The Host starts the Match when two to four seated players are connected. The roster then locks.
 2. Players choose distinct Planets in the randomized order shown. Review the ability cards before choosing; the battlefield and **Planet abilities** reference show abilities during play.
 3. On your Turn, choose a Main action: draw, exchange a Resource card, build, salvage, attack, or complete an eligible Structure trade. Available controls and card details explain the current choices and costs. You may play at most one Power card before your Main action. End the Turn after taking your Main action.
-4. Select a card in your hand or the Structure supply to inspect it. Select your Planet's sites for building or salvage, or use the action controls. Attacks offer legal targets and, where applicable, a target site.
+4. Select a card in your hand or the illustrated Structure supply to inspect it. Structures you cannot afford are grayed out but can still be inspected; their details show what you need. Select your Planet's sites for building or salvage, or use the action controls. When building, choose an affordable Structure and an empty site: the required Resource cards are selected automatically, and the required Space credits are prefilled. You may spend more credits if you wish; overpayment is spent. Attacks offer legal targets and, where applicable, a target site.
 5. To trade, open **Request trade**, specify cards and/or Space credits and any Structure sites, and submit. Nothing transfers until the recipient accepts. Structure transfers require a valid open destination and the proposer's unused Main action.
 
 The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
@@ -46,7 +48,7 @@ The game has no player-upload workflow. Match saves stay on the host computer; s
 
 ## Accessibility and Mobile Use
 
-The interface supports desktop and mobile layouts, labeled controls, keyboard-operable buttons and forms, and status announcements. **Skip animations** reduces interface effects; the browser's reduced-motion preference is also respected. Tips can be dismissed and that preference is remembered on the device.
+The interface supports desktop and mobile layouts, labeled controls, keyboard-operable buttons and forms, and status announcements. Planet artwork has ambient and game-event animations. **Skip animations** disables these effects; the browser's reduced-motion preference is also respected. Tips can be dismissed and that preference is remembered on the device.
 
 ## Privacy and Data Handling
 

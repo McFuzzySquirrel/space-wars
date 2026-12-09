@@ -22,12 +22,13 @@ function persistence<T>(operation: () => T): T {
 
 export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number; saveDir?: string }) {
   const store = new SaveStore(options.saveDir ?? join(homedir(), '.space-wars', 'saves'));
-  const files = await Promise.all(['index.html', 'client.js', 'style.css'].map((name) =>
+  const files = await Promise.all(['index.html', 'client.js', 'style.css', 'build-payment.js'].map((name) =>
     readFile(new URL(`../public/${name}`, import.meta.url))));
   const assets = new Map([
     ['/', { content: files[0], type: 'text/html; charset=utf-8' }],
     ['/client.js', { content: files[1], type: 'text/javascript; charset=utf-8' }],
     ['/style.css', { content: files[2], type: 'text/css; charset=utf-8' }],
+    ['/build-payment.js', { content: files[3], type: 'text/javascript; charset=utf-8' }],
   ]);
   let joinEntries: { url: string; qr: string }[] = [];
   let hostEntries: { url: string; qr: string }[] = [];
