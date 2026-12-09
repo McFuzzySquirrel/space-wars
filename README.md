@@ -2,6 +2,10 @@
 
 Space Wars is a turn-based card battle for two to four players on the same local network. Build and defend your planet, trade resources, and outlast the other players.
 
+![Space Wars showcase](docs/showcase/space-wars.gif)
+
+[View the screenshot gallery](docs/showcase/README.md) for the lobby, planet selection, command table, battlefield, and mobile layouts.
+
 ## Getting Started
 
 ### Requirements

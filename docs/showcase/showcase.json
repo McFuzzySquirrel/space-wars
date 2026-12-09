@@ -1,0 +1,45 @@
+{
+  "name": "Space Wars",
+  "generatedAt": "2026-12-09T20:44:22.535Z",
+  "scenes": [
+    {
+      "name": "walkthrough",
+      "screenshots": [
+        {
+          "name": "01-lobby",
+          "path": "screens/01-lobby.png"
+        },
+        {
+          "name": "02-crew-ready",
+          "path": "screens/02-crew-ready.png"
+        },
+        {
+          "name": "03-mobile-lobby",
+          "path": "screens/03-mobile-lobby.png"
+        },
+        {
+          "name": "04-planet-selection",
+          "path": "screens/04-planet-selection.png"
+        },
+        {
+          "name": "05-command-table",
+          "path": "screens/05-command-table.png"
+        },
+        {
+          "name": "06-card-detail",
+          "path": "screens/06-card-detail.png"
+        },
+        {
+          "name": "07-battlefield",
+          "path": "screens/07-battlefield.png"
+        },
+        {
+          "name": "08-mobile-command-table",
+          "path": "screens/08-mobile-command-table.png"
+        }
+      ]
+    }
+  ],
+  "gif": "space-wars.gif",
+  "video": "space-wars.webm"
+}

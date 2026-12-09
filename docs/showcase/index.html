@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Space Wars screenshots</title>
+  <style>
+    :root { color-scheme: light; --ink: #1b163b; --muted: #6b6685; --line: #e7e3f2; --surface: #fff; --canvas: #f7f5fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Inter, system-ui, sans-serif; }
+    main { max-width: 1200px; margin: 0 auto; padding: 48px 20px 80px; }
+    h1 { font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -0.04em; margin: 0 0 8px; }
+    p.lede { color: var(--muted); max-width: 60ch; margin: 0 0 32px; }
+    .motion { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 40px; }
+    .motion img, .motion video { width: 100%; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+    figure { margin: 0; }
+    figcaption { margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .scene { margin-top: 40px; }
+    .scene h2 { font-size: 1.2rem; margin: 0 0 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .shot button { padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); cursor: zoom-in; display: block; width: 100%; }
+    .shot img { width: 100%; display: block; }
+    dialog { max-width: min(96vw, 1400px); max-height: 92vh; padding: 0; border: 0; background: transparent; }
+    dialog::backdrop { background: rgba(27, 22, 59, 0.75); }
+    dialog img { max-width: 100%; max-height: 88vh; display: block; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Space Wars screenshots</h1>
+    <p class="lede">A three-player demo of the LAN lobby, planet selection and command table, captured at desktop and mobile sizes.</p>
+    <figure class="motion"><img src="space-wars.gif" alt="Space Wars showcase GIF" /><figcaption>GIF tour</figcaption></figure>
+<figure class="motion"><video src="space-wars.webm" controls autoplay loop muted playsinline></video><figcaption>WebM tour</figcaption></figure>
+    <section class="scene"><h2>walkthrough</h2><div class="grid"><figure class="shot"><button type="button" data-src="screens/01-lobby.png"><img src="screens/01-lobby.png" alt="walkthrough 01-lobby" loading="lazy" /></button><figcaption>01-lobby</figcaption></figure>
+<figure class="shot"><button type="button" data-src="screens/02-crew-ready.png"><img src="screens/02-crew-ready.png" alt="walkthrough 02-crew-ready" loading="lazy" /></button><figcaption>02-crew-ready</figcaption></figure>
+<figure class="shot"><button type="button" data-src="screens/03-mobile-lobby.png"><img src="screens/03-mobile-lobby.png" alt="walkthrough 03-mobile-lobby" loading="lazy" /></button><figcaption>03-mobile-lobby</figcaption></figure>
+<figure class="shot"><button type="button" data-src="screens/04-planet-selection.png"><img src="screens/04-planet-selection.png" alt="walkthrough 04-planet-selection" loading="lazy" /></button><figcaption>04-planet-selection</figcaption></figure>
+<figure class="shot"><button type="button" data-src="screens/05-command-table.png"><img src="screens/05-command-table.png" alt="walkthrough 05-command-table" loading="lazy" /></button><figcaption>05-command-table</figcaption></figure>
+<figure class="shot"><button type="button" data-src="screens/06-card-detail.png"><img src="screens/06-card-detail.png" alt="walkthrough 06-card-detail" loading="lazy" /></button><figcaption>06-card-detail</figcaption></figure>
+<figure class="shot"><button type="button" data-src="screens/07-battlefield.png"><img src="screens/07-battlefield.png" alt="walkthrough 07-battlefield" loading="lazy" /></button><figcaption>07-battlefield</figcaption></figure>
+<figure class="shot"><button type="button" data-src="screens/08-mobile-command-table.png"><img src="screens/08-mobile-command-table.png" alt="walkthrough 08-mobile-command-table" loading="lazy" /></button><figcaption>08-mobile-command-table</figcaption></figure></div></section>
+  </main>
+  <dialog id="lightbox"><img alt="" /></dialog>
+  <script>
+    const dialog = document.getElementById('lightbox');
+    const image = dialog.querySelector('img');
+    document.querySelectorAll('.shot button').forEach((button) => {
+      button.addEventListener('click', () => {
+        image.src = button.dataset.src;
+        image.alt = button.querySelector('img').alt;
+        dialog.showModal();
+      });
+    });
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  </script>
+</body>
+</html>
