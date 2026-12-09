@@ -123,8 +123,8 @@
     .planet-name { font-size: 14px; font-weight: 850; }
     .life { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 12px; font-weight: 800; }
     .life-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
-    .planet-surface { position: relative; height: 136px; margin-top: 13px; overflow: hidden; border: 1px solid #748e82; border-radius: 50% / 48%; background: repeating-linear-gradient(166deg, transparent 0 17px, #c0d0b321 18px 19px), linear-gradient(145deg, #718e7e, #47695d 52%, #263f48); box-shadow: inset -18px -10px 24px #0b1626aa; }
-    .planet-surface::before { position: absolute; inset: 9px 7%; border: 1px solid #d4dfca35; border-radius: 50%; content: ""; transform: rotate(-7deg); }
+    .planet-surface { position: relative; width: min(100%, 14rem); aspect-ratio: 1; height: auto; margin: 13px auto 0; overflow: hidden; border: 1px solid #748e82; border-radius: 50%; background: repeating-linear-gradient(166deg, transparent 0 17px, #c0d0b321 18px 19px), linear-gradient(145deg, #718e7e, #47695d 52%, #263f48); box-shadow: inset -18px -10px 24px #0b1626aa; }
+    .planet-surface::before { position: absolute; inset: 9%; border: 1px solid #d4dfca35; border-radius: 50%; content: ""; transform: rotate(-7deg); }
     .planet-surface::after { position: absolute; top: -37px; right: 3%; width: 90px; height: 90px; border: 1px solid #d4dfca3a; border-radius: 50%; content: ""; }
     .surface-site { position: absolute; z-index: 1; display: flex; align-items: center; gap: 5px; width: 42%; min-height: 35px; padding: 4px 6px; border: 1px solid #849b89; border-radius: 9px; background: #14232beF; color: var(--ink); }
     .surface-site b { display: grid; flex: 0 0 20px; width: 20px; height: 20px; place-items: center; border: 1px solid #80958b; border-radius: 50%; color: #c1d2c3; font-size: 9px; }
@@ -303,7 +303,7 @@
       .switch-help { display: none; }
       .build-slots { gap: 4px; }
       .build-slot { min-height: 52px; padding: 6px 2px; }
-      .planet-surface { height: 126px; }
+      .planet-surface { width: min(100%, 13rem); }
       .surface-site { width: 44%; min-height: 32px; padding: 3px 4px; }
       .surface-site span { font-size: 8px; }
       .hand { justify-content: flex-start; }
