@@ -727,6 +727,54 @@ test('forfeiting the last unchosen Seat completes setup for the remaining Player
   assert.equal(ready.match?.hand?.credits.length, 3);
 });
 
+test('setup completed by forfeiting a Seat waits to start a disconnected first Player’s Turn', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup((upper) => upper - 1);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const first = await connect();
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  const clients = new Map([[welcome.seat.id, first]]);
+  for (const name of ['Alice', 'Bob']) {
+    const client = await connect();
+    client.send({ type: 'request', name });
+    const request = await client.next('requested');
+    control.send({ type: 'approve', id: request.id });
+    await client.next('identity');
+    const roster = await control.next('state', (state) => state.seats?.some((seat) => seat.name === name) === true);
+    const seat = roster.seats?.find((entry) => entry.name === name);
+    assert.ok(seat);
+    clients.set(seat.id, client);
+  }
+  control.send({ type: 'start' });
+  const started = await control.next('state', (state) => state.match?.stage === 'selection');
+  assert.ok(started.match);
+  const [firstId, secondId, thirdId] = started.match.order;
+  assert.equal(firstId, welcome.seat.id);
+  const second = clients.get(secondId);
+  assert.ok(second);
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === secondId);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  await control.next('state', (state) => state.match?.choosing === thirdId);
+  first.socket.close();
+  await control.next('state', (state) => state.match?.paused === true);
+  control.send({ type: 'forfeit', id: thirdId });
+  const waiting = await second.next('state', (state) => state.match?.stage === 'ready');
+  assert.equal(waiting.match?.currentTurn, firstId);
+  assert.equal(waiting.match?.paused, true);
+  assert.equal(waiting.match?.turnStarted, false);
+  const returning = await connect();
+  returning.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await returning.next('identity');
+  const resumed = await returning.next('state', (state) => state.match?.stage === 'ready' && !state.match.paused);
+  assert.equal(resumed.match?.turnStarted, true);
+  assert.equal(resumed.match?.hand?.resources.length, 4);
+  assert.equal(resumed.match?.hand?.credits.length, 3);
+});
+
 test('only the current Player can take one Main action before ending a Turn', { timeout: 5000 }, async () => {
   const { host, connect } = await setup((upper) => upper === 2 ? 1 : randomInt(upper));
   const control = await connect();

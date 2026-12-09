@@ -244,7 +244,8 @@ export async function startHost(options: { port: number; host: string; randomInd
           send(client, { type: 'error', message: 'Only a Player or the Host can forfeit a Seat.' });
           return;
         }
-        const error = match.forfeit(seat.id);
+        const error = match.forfeit(seat.id, (id) =>
+          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
         if (error) send(client, { type: 'error', message: error });
         else {
           seat.client?.close(4002, 'Seat forfeited.');

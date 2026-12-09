@@ -157,7 +157,7 @@ export class Match {
     return null;
   }
 
-  private deal(): void {
+  private deal(startImmediately = true): void {
     const active = this.players.filter((player) => !player.forfeited);
     for (let round = 0; round < 3; round++) {
       for (const player of active) {
@@ -175,7 +175,7 @@ export class Match {
     }
     this.stage = 'ready';
     this.currentTurn = this.order[0];
-    this.startTurn();
+    if (startImmediately) this.startTurn();
   }
 
   private startTurn(): void {
@@ -399,7 +399,7 @@ export class Match {
     return null;
   }
 
-  forfeit(id: string): string | null {
+  forfeit(id: string, connected: (id: string) => boolean): string | null {
     const player = this.players.find((entry) => entry.id === id);
     if (this.stage !== 'selection' || !player || player.forfeited) return 'That Seat cannot forfeit during setup.';
     player.forfeited = true;
@@ -412,7 +412,7 @@ export class Match {
     if (remaining.length === 1) {
       this.stage = 'finished';
       this.winner = remaining[0].id;
-    } else if (!this.choosing) this.deal();
+    } else if (!this.choosing) this.deal(connected(this.order[0]));
     return null;
   }
 
