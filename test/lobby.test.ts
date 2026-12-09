@@ -897,8 +897,11 @@ test('only the current Player can take one Main action before ending a Turn', { 
   assert.equal(built.match?.supply.find((item) => item.name === choice?.structure)?.available, 1);
   const offered = built.match?.hand?.resources[0];
   assert.ok(offered);
+  control.clearStates();
   first.send({ type: 'offer-trade', to: secondId, offer: { resources: [offered], credits: [] }, request: { resources: [], credits: [] } });
   const pending = await second.next('state', (state) => (state.match?.trades?.length ?? 0) > 0);
+  const publicTrade = await control.next('state');
+  assert.equal(publicTrade.match?.trades, undefined);
   const pendingFrom = await first.next('state', (state) => (state.match?.trades?.length ?? 0) > 0);
   assert.deepEqual(pendingFrom.match?.hand, built.match?.hand);
   const trade = pending.match?.trades?.[0];
