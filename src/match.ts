@@ -55,6 +55,20 @@ type Player = {
   resources: ResourcePower[];
   credits: number;
   forfeited: boolean;
+  shielded: boolean;
+  overcharge: boolean;
+  breach: boolean;
+};
+
+type Strike = {
+  order: number;
+  attacker: string;
+  target: string;
+  targetLocation?: number;
+  damage: number;
+  breach: boolean;
+  nextTurn: number;
+  repeatsRemaining: number;
 };
 
 function selected<T>(hand: T[], indices: unknown): T[] | null {
@@ -112,6 +126,7 @@ export class Match {
   readonly resourceDeck: Deck<ResourcePower>;
   readonly creditDeck: Deck<Credit>;
   readonly supply = structures.map((design) => ({ ...design, available: 2 }));
+  private readonly randomIndex: (upper: number) => number;
   stage: 'selection' | 'ready' | 'finished' = 'selection';
   winner: string | null = null;
   currentTurn: string | null = null;
@@ -120,8 +135,12 @@ export class Match {
   private trades: Trade[] = [];
   private surveyCandidates: ResourcePower[] = [];
   private powerPlayed = false;
+  private readonly turnsTaken = new Map<string, number>();
+  private strikes: Strike[] = [];
+  private nextStrikeOrder = 0;
 
   constructor(ids: string[], randomIndex: (upper: number) => number = randomInt) {
+    this.randomIndex = randomIndex;
     const resources: ResourcePower[] = [
       ...(['Metal', 'Energy', 'Crystal'] as const).flatMap((card) => Array<ResourcePower>(20).fill(card)),
       ...(['Supply Cache', 'Overcharge', 'Breach', 'Shield'] as const).flatMap((card) => Array<ResourcePower>(4).fill(card)),
@@ -132,7 +151,10 @@ export class Match {
     }
     this.order = [...ids];
     shuffle(this.order, randomIndex);
-    this.players = this.order.map((id) => ({ id, planet: null, life: null, locations: [], resources: [], credits: 0, forfeited: false }));
+    this.players = this.order.map((id) => ({
+      id, planet: null, life: null, locations: [], resources: [], credits: 0,
+      forfeited: false, shielded: false, overcharge: false, breach: false,
+    }));
     this.resourceDeck = new Deck(resources, randomIndex);
     this.creditDeck = new Deck(credits, randomIndex);
   }
@@ -178,6 +200,13 @@ export class Match {
   private startTurn(): void {
     const player = this.players.find((entry) => entry.id === this.currentTurn);
     if (!player) throw new Error('Current Turn Seat not found.');
+    this.turnsTaken.set(player.id, (this.turnsTaken.get(player.id) ?? 0) + 1);
+    this.resolveDueStrikes(player.id);
+    if (this.stage !== 'ready' || player.forfeited) {
+      this.turnStarted = false;
+      return;
+    }
+    player.shielded = false;
     this.turnStarted = true;
     this.mainActionTaken = false;
     this.powerPlayed = false;
@@ -195,8 +224,11 @@ export class Match {
     if (!this.surveyCandidates.length) this.finishTurnStart(player);
   }
 
-  resumeTurn(id: string): void {
-    if (this.stage === 'ready' && this.currentTurn === id && !this.turnStarted) this.startTurn();
+  resumeTurn(id: string, connected: (id: string) => boolean): void {
+    if (this.stage === 'ready' && this.currentTurn === id && !this.turnStarted) {
+      this.startTurn();
+      if (this.stage === 'ready' && !this.turnStarted) this.advanceAfter(id, connected);
+    }
   }
 
   private finishTurnStart(player: Player): void {
@@ -239,14 +271,188 @@ export class Match {
     if (this.powerPlayed) return 'You have already played a Power card this Turn.';
     const player = this.players.find((entry) => entry.id === id);
     if (!player) return 'Seat not found.';
-    if (typeof index !== 'number' || !Number.isInteger(index) || player.resources[index] !== 'Supply Cache') {
-      return 'Only Supply Cache can be played until combat is available.';
+    if (typeof index !== 'number' || !Number.isInteger(index) ||
+        !['Supply Cache', 'Overcharge', 'Breach', 'Shield'].includes(player.resources[index])) {
+      return 'Select a Power card to play.';
     }
-    this.resourceDeck.discard(player.resources.splice(index, 1));
-    const card = this.resourceDeck.draw();
-    if (card !== undefined) player.resources.push(card);
+    const [card] = player.resources.splice(index, 1);
+    if (card === 'Supply Cache') {
+      this.resourceDeck.discard([card]);
+      const drawn = this.resourceDeck.draw();
+      if (drawn !== undefined) player.resources.push(drawn);
+    } else if (card === 'Overcharge') player.overcharge = true;
+    else if (card === 'Breach') player.breach = true;
+    else if (card === 'Shield') player.shielded = true;
     this.powerPlayed = true;
     return null;
+  }
+
+  attack(
+    id: string,
+    weaponLocation: unknown,
+    targetId: unknown,
+    targetLocation: unknown,
+    connected: (id: string) => boolean,
+  ): string | null {
+    if (this.stage !== 'ready' || this.currentTurn !== id || !this.turnStarted) return 'It is not your Turn.';
+    if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
+    if (this.mainActionTaken) return 'You have already taken a Main action.';
+    const attacker = this.players.find((player) => player.id === id && !player.forfeited);
+    if (!attacker) return 'Seat not found.';
+    if (typeof weaponLocation !== 'number' || !Number.isInteger(weaponLocation) ||
+        weaponLocation < 0 || weaponLocation >= attacker.locations.length) return 'Select an installed Weapon.';
+    const weapon = attacker.locations[weaponLocation];
+    if (!weapon || (weapon.name !== 'Pulse Cannon' && weapon.name !== 'Attack Missile')) {
+      return 'Select an installed Weapon.';
+    }
+    if (typeof targetId !== 'string') return 'Select a living Player as the Attack target.';
+    const target = this.players.find((player) => player.id === targetId && !player.forfeited);
+    if (!target || target === attacker) return 'Select a different living Player as the Attack target.';
+    if (!this.adjacentPlayers(id).includes(targetId)) return 'Attack target is out of range.';
+    if (targetLocation !== undefined &&
+        (typeof targetLocation !== 'number' || !Number.isInteger(targetLocation) ||
+          targetLocation < 0 || targetLocation >= target.locations.length)) {
+      return 'Select a valid Build location or the Planet.';
+    }
+
+    const delayed = weapon.name === 'Attack Missile';
+    const strike: Strike = {
+      order: this.nextStrikeOrder++,
+      attacker: id,
+      target: targetId,
+      ...(targetLocation === undefined ? {} : { targetLocation }),
+      damage: (delayed ? 3 : 2) + (attacker.overcharge ? 1 : 0),
+      breach: attacker.breach,
+      nextTurn: (this.turnsTaken.get(id) ?? 0) + (delayed ? 1 : 0),
+      repeatsRemaining: 0,
+    };
+    this.mainActionTaken = true;
+    attacker.overcharge = false;
+    attacker.breach = false;
+    if (delayed) this.strikes.push(strike);
+    else {
+      this.resolveStrike(strike);
+      this.finishIfDecided();
+      if (attacker.forfeited && this.stage === 'ready') this.advanceAfter(id, connected);
+    }
+    return null;
+  }
+
+  private adjacentPlayers(id: string): string[] {
+    const index = this.order.indexOf(id);
+    if (index < 0 || this.order.length < 2) return [];
+    const adjacent = new Set<string>();
+    for (const direction of [-1, 1]) {
+      for (let distance = 1; distance < this.order.length; distance++) {
+        const candidate = this.order[(index + direction * distance + this.order.length * 2) % this.order.length];
+        if (this.players.some((player) => player.id === candidate && !player.forfeited)) {
+          adjacent.add(candidate);
+          break;
+        }
+      }
+    }
+    return [...adjacent];
+  }
+
+  private resolveDueStrikes(attackerId: string): void {
+    const turn = this.turnsTaken.get(attackerId) ?? 0;
+    const due = this.strikes.filter((strike) => strike.attacker === attackerId && strike.nextTurn <= turn)
+      .sort((a, b) => a.order - b.order);
+    for (const strike of due) {
+      const index = this.strikes.indexOf(strike);
+      if (index >= 0) this.strikes.splice(index, 1);
+      this.resolveStrike(strike);
+      if (strike.repeatsRemaining > 0 && !this.players.find((player) => player.id === strike.target)?.forfeited) {
+        strike.repeatsRemaining--;
+        strike.nextTurn++;
+        this.strikes.push(strike);
+      }
+    }
+    this.finishIfDecided();
+  }
+
+  private resolveStrike(strike: Strike): void {
+    let target = this.players.find((player) => player.id === strike.target && !player.forfeited);
+    if (!target) return;
+    if (strike.targetLocation === undefined) {
+      const deflectorLocation = target.locations.findIndex((structure) => structure?.name === 'Deflector Array');
+      if (deflectorLocation >= 0) {
+        const deflector = target.locations[deflectorLocation];
+        if (deflector) this.returnStructure(target, deflectorLocation, deflector);
+        const candidates = this.adjacentPlayers(target.id);
+        if (candidates.length) {
+          const redirectedId = candidates[this.randomIndex(candidates.length)];
+          target = this.players.find((player) => player.id === redirectedId && !player.forfeited);
+          if (!target) throw new Error('Deflector Array selected a non-living Player.');
+        }
+      }
+    }
+    const defense = target.locations.filter((structure) => structure?.name === 'Ablative Plating').length +
+      (target.shielded ? 1 : 0);
+    const damage = Math.max(0, strike.damage - Math.max(0, defense - (strike.breach ? 1 : 0)));
+    if (damage === 0) return;
+    if (strike.targetLocation !== undefined) {
+      const structure = target.locations[strike.targetLocation];
+      if (structure) this.returnStructure(target, strike.targetLocation, structure);
+      return;
+    }
+    target.life = Math.max(0, (target.life ?? 0) - damage);
+    if (target.life === 0) this.eliminate(target);
+  }
+
+  private eliminate(player: Player): void {
+    if (player.forfeited) return;
+    player.forfeited = true;
+    player.life = 0;
+    for (const [location, structure] of player.locations.entries()) {
+      if (structure) this.returnStructure(player, location, structure);
+    }
+    this.resourceDeck.discard(player.resources.splice(0));
+    player.credits = 0;
+    player.shielded = false;
+    player.overcharge = false;
+    player.breach = false;
+    this.trades = this.trades.filter((trade) => trade.from !== player.id && trade.to !== player.id);
+    this.strikes = this.strikes.filter((strike) => strike.target !== player.id);
+  }
+
+  private finishIfDecided(): void {
+    if (this.stage !== 'ready') return;
+    const living = this.players.filter((player) => !player.forfeited);
+    if (living.length > 1) return;
+    this.stage = 'finished';
+    this.winner = living[0]?.id ?? null;
+    this.currentTurn = null;
+    this.turnStarted = false;
+    this.mainActionTaken = false;
+    this.powerPlayed = false;
+    this.surveyCandidates = [];
+    this.trades = [];
+    this.strikes = [];
+  }
+
+  private advanceAfter(id: string, connected: (id: string) => boolean): void {
+    let index = this.order.indexOf(id);
+    for (let visited = 0; visited < this.order.length && this.stage === 'ready'; visited++) {
+      index = (index + 1) % this.order.length;
+      const nextId = this.order[index];
+      const next = this.players.find((player) => player.id === nextId);
+      if (!next) throw new Error('Turn Seat not found.');
+      this.currentTurn = nextId;
+      this.turnStarted = false;
+      this.mainActionTaken = false;
+      this.powerPlayed = false;
+      this.surveyCandidates = [];
+      if (next.forfeited) {
+        this.turnsTaken.set(nextId, (this.turnsTaken.get(nextId) ?? 0) + 1);
+        this.resolveDueStrikes(nextId);
+        continue;
+      }
+      if (!connected(nextId)) return;
+      this.startTurn();
+      if (this.turnStarted) return;
+    }
+    this.finishIfDecided();
   }
 
   drawAction(id: string): string | null {
@@ -331,16 +537,19 @@ export class Match {
     design.available++;
   }
 
-  endTurn(id: string, nextConnected: boolean): string | null {
-    if (this.stage !== 'ready' || this.currentTurn !== id) return 'It is not your Turn.';
+  endTurn(id: string, connected: (id: string) => boolean): string | null {
+    if (this.stage !== 'ready' || this.currentTurn !== id || !this.turnStarted) return 'It is not your Turn.';
     if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
     if (!this.mainActionTaken) return 'Take a Main action before ending your Turn.';
+    const player = this.players.find((entry) => entry.id === id);
+    if (!player || player.forfeited) return 'That Player has been eliminated.';
     this.trades = this.trades.filter((trade) => trade.from !== id || (!trade.offer.structure && !trade.request.structure));
-    this.currentTurn = this.order[(this.order.indexOf(id) + 1) % this.order.length];
     this.turnStarted = false;
     this.mainActionTaken = false;
     this.powerPlayed = false;
-    if (nextConnected) this.startTurn();
+    player.overcharge = false;
+    player.breach = false;
+    this.advanceAfter(id, connected);
     return null;
   }
 
@@ -409,18 +618,33 @@ export class Match {
 
   forfeit(id: string, connected: (id: string) => boolean): string | null {
     const player = this.players.find((entry) => entry.id === id);
-    if (this.stage !== 'selection' || !player || player.forfeited) return 'That Seat cannot forfeit during setup.';
-    player.forfeited = true;
-    player.life = player.life === null ? null : 0;
-    player.locations = [];
-    player.planet = null;
-    const index = this.order.indexOf(id);
-    if (index >= 0) this.order.splice(index, 1);
-    const remaining = this.players.filter((entry) => !entry.forfeited);
-    if (remaining.length === 1) {
-      this.stage = 'finished';
-      this.winner = remaining[0].id;
-    } else if (!this.choosing) this.deal(connected(this.order[0]));
+    if (!player || player.forfeited || (this.stage !== 'selection' && this.stage !== 'ready')) {
+      return 'That Seat cannot forfeit now.';
+    }
+    if (this.stage === 'selection') {
+      player.forfeited = true;
+      player.life = player.life === null ? null : 0;
+      player.locations = [];
+      player.planet = null;
+      const index = this.order.indexOf(id);
+      if (index >= 0) this.order.splice(index, 1);
+      const remaining = this.players.filter((entry) => !entry.forfeited);
+      if (remaining.length <= 1) {
+        this.stage = 'finished';
+        this.winner = remaining[0]?.id ?? null;
+      } else if (!this.choosing) this.deal(connected(this.order[0]));
+      return null;
+    }
+    const wasCurrentTurn = this.currentTurn === id;
+    this.eliminate(player);
+    this.finishIfDecided();
+    if (wasCurrentTurn && this.stage === 'ready') {
+      this.turnStarted = false;
+      this.mainActionTaken = false;
+      this.powerPlayed = false;
+      this.surveyCandidates = [];
+      this.advanceAfter(id, connected);
+    }
     return null;
   }
 
@@ -433,8 +657,9 @@ export class Match {
       ...(own ? { trades: this.trades.filter((trade) => trade.from === own.id || trade.to === own.id)
         .map(({ id, from, to, offer, request }) => ({ id, from, to, offer, request })) } : {}),
       ...(own?.id === this.currentTurn ? { surveyCandidates: this.surveyCandidates } : {}),
-      players: this.players.map(({ id, planet, life, locations, forfeited }) => ({ id, planet, life, locations: locations.length,
-        buildLocations: locations.map((structure) => structure?.name ?? null), forfeited })),
+      players: this.players.map(({ id, planet, life, locations, forfeited, shielded }) => ({ id, planet, life,
+        locations: locations.length, buildLocations: locations.map((structure) => structure?.name ?? null), forfeited,
+        shielded, defense: locations.filter((structure) => structure?.name === 'Ablative Plating').length + (shielded ? 1 : 0) })),
       supply: this.supply,
       ...(own ? { viewerId: own.id, hand: { resources: own.resources, credits: own.credits } } : {}),
     };

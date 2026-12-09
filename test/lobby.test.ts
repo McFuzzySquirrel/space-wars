@@ -306,7 +306,7 @@ test('credit ledger pays an exact build cost and returns exact Salvage value', {
   const ready = await first.next('state', (state) => state.match?.stage === 'ready');
   assert.equal(ready.match?.hand?.credits, 30);
   first.send({ type: 'attack' });
-  assert.match((await first.next('error')).message ?? '', /unavailable/i);
+  assert.match((await first.next('error')).message ?? '', /installed weapon/i);
   const metal = ready.match?.hand?.resources.indexOf('Metal');
   assert.notEqual(metal, undefined);
   first.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal!], credits: 3 });

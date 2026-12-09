@@ -44,6 +44,7 @@ export async function startHost(options: { port: number; host: string; randomInd
   const pending: Pending[] = [];
   const controls = new Set<WebSocket>();
   const issuedCodes = new Set([hostSeat.code]);
+  const eliminatedSeats = new Set<string>();
   let phase: 'lobby' | 'match' = 'lobby';
   let match: Match | undefined;
   const send = (client: WebSocket, value: object) => {
@@ -56,7 +57,19 @@ export async function startHost(options: { port: number; host: string; randomInd
     issuedCodes.add(value);
     return value;
   };
+  const disconnectEliminatedSeats = () => {
+    if (!match) return;
+    for (const seat of seats) {
+      if (!eliminatedSeats.has(seat.id) && match.players.some((player) => player.id === seat.id && player.forfeited)) {
+        eliminatedSeats.add(seat.id);
+        seat.client?.close(4002, 'Seat forfeited.');
+        seat.client = undefined;
+        seat.code = code();
+      }
+    }
+  };
   const publish = () => {
+    disconnectEliminatedSeats();
     const roster = seats.map((seat) => ({ id: seat.id, name: seat.name, host: seat === hostSeat, connected: seat.client?.readyState === WebSocket.OPEN }));
     const paused = (match?.stage === 'selection' && match.order.some((id) =>
       !seats.some((seat) => seat.id === id && seat.client?.readyState === WebSocket.OPEN))) ||
@@ -118,7 +131,8 @@ export async function startHost(options: { port: number; host: string; randomInd
         if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
         if (seat.client !== client) seat.client?.close(4001, 'Seat reclaimed by another connection.');
         seat.client = client;
-        match?.resumeTurn(seat.id);
+        match?.resumeTurn(seat.id, (id) =>
+          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
         send(client, { type: 'identity', name: seat.name, code: seat.code });
         publish();
       } else if (action.type === 'request') {
@@ -223,19 +237,19 @@ export async function startHost(options: { port: number; host: string; randomInd
           send(client, { type: 'error', message: 'Only seated Players can take a Turn.' });
           return;
         }
-        const nextId = match.order[(match.order.indexOf(seat.id) + 1) % match.order.length];
+        const connected = (id: string) =>
+          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN);
         const error = action.type === 'draw' ? match.drawAction(seat.id)
           : action.type === 'exchange' ? match.exchange(seat.id, action.index)
             : action.type === 'build' ? match.build(seat.id, action.structure, action.location, action.resources, action.credits)
               : action.type === 'salvage' ? match.salvage(seat.id, action.location, action.resources)
               : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
               : action.type === 'play-power' ? match.playPower(seat.id, action.index)
-              : action.type === 'attack' ? 'Attack is unavailable until combat is implemented.'
+              : action.type === 'attack' ? match.attack(seat.id, action.weaponLocation, action.target, action.targetLocation, connected)
               : action.type === 'offer-trade' ? match.offerTrade(seat.id, action.to, action.offer, action.request)
                 : action.type === 'accept-trade' || action.type === 'decline-trade' ? match.respondTrade(seat.id, action.tradeId,
                   action.type === 'accept-trade', (id) => seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))
-              : match.endTurn(seat.id, seats.some((entry) =>
-                entry.id === nextId && entry.client?.readyState === WebSocket.OPEN));
+                : match.endTurn(seat.id, connected);
         if (error) send(client, { type: 'error', message: error });
         else publish();
       } else if (action.type === 'forfeit') {
@@ -247,12 +261,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         const error = match.forfeit(seat.id, (id) =>
           seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
         if (error) send(client, { type: 'error', message: error });
-        else {
-          seat.client?.close(4002, 'Seat forfeited.');
-          seat.client = undefined;
-          seat.code = code();
-          publish();
-        }
+        else publish();
       } else if (action.type === 'reset' && controls.has(client)) {
         const seat = seats.find((entry) => entry.id === action.id);
         if (!seat || match?.players.some((player) => player.id === seat.id && player.forfeited)) {
