@@ -1,5 +1,15 @@
 # Space Wars
 
+>**Before you read any further**
+>This game was thought of and created by my youngest son in grade school with some guidance from me - the guidance I gave him was to focus on the idea and the plan, which he did. The idea is his, the game is based on something he built on paper and which we played at home as a board game, but he always wanted to see if it could be digitises - which it is now.
+>He brought in the research, the notes and the rules he made and I got him setup using [Matt Pocock's Skills](https://github.com/mattpocock/skills), which as you may can be quite demanding on the questions it asks - which he diligently went through, challenged and progressed to end up with what we have here.
+>**If nothing else**, this goes to show that the more you spend on your idea, the planning and the spec - the more you can achieve what you set out to do, amazing things, no matter how old or young you are.
+>
+>Can`t wait to see how he improves this.
+>
+>The showcase skill that was used to provide the screenshots and showcase reel comes from my older son and you can find that here: [sixstringbny showcase-capture](https://github.com/SixStringBny/sixstring-toolbox/tree/main/skills/showcase-capture)
+
+
 Space Wars is a turn-based card battle for two to four players on the same local network. Build and defend your planet, trade resources, and outlast the other players.
 
 ![Space Wars showcase](docs/showcase/space-wars.gif)
