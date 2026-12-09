@@ -141,9 +141,12 @@ function renderMatch() {
     surface.append(site);
   }
   $('#hand').textContent = match.hand
-    ? `Resource/Power: ${match.hand.resources.join(', ') || 'none'} · Space credits: ${match.hand.credits.join(', ') || 'none'}`
+    ? `Resource/Power: ${match.hand.resources.join(', ') || 'none'} · Space credits: ${match.hand.credits}`
     : 'Reclaim a Seat to view your hand.';
   renderEconomy(match, own, name);
+  const targets = $('#targets');
+  targets.replaceChildren();
+  for (const id of match.order.filter((id) => id !== match.viewerId)) targets.append(button(name(id), () => {}, true));
   const supply = $('#supply');
   supply.replaceChildren();
   for (const card of match.supply) {
@@ -170,8 +173,8 @@ function renderEconomy(match, own, name) {
         actions.append(button('Play Supply Cache', () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
       }
     }
-    actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }),
-      !active || !match.mainActionTaken || !!match.pendingAttack));
+    actions.append(button('Attack (combat not available)', () => {}, true));
+    actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken));
   }
   const survey = $('#survey');
   survey.replaceChildren();
@@ -192,49 +195,30 @@ function renderEconomy(match, own, name) {
   }
   if ([...structure.options].some((option) => option.value === oldStructure)) structure.value = oldStructure;
   if ([...location.options].some((option) => option.value === oldLocation)) location.value = oldLocation;
-  for (const [selector, cards] of [['#build-resources', match.hand?.resources || []], ['#build-credits', match.hand?.credits || []]]) {
-    const container = $(selector);
-    container.replaceChildren();
-    for (const [index, card] of cards.entries()) {
-      const label = document.createElement('label');
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.value = String(index);
-      checkbox.disabled = !canAct;
-      label.append(checkbox, document.createTextNode(` ${card} `));
-      container.append(label);
-    }
+  const resourcePayments = $('#build-resources');
+  resourcePayments.replaceChildren();
+  for (const [index, card] of (match.hand?.resources || []).entries()) {
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = String(index);
+    checkbox.disabled = !canAct;
+    label.append(checkbox, document.createTextNode(` ${card} `));
+    resourcePayments.append(label);
   }
-  for (const input of build.querySelectorAll('select, button')) input.disabled = !canAct;
-  const attack = $('#attack-form');
-  attack.hidden = !own || match.stage !== 'ready';
-  const weapon = $('#attack-weapon');
-  const target = $('#attack-target');
-  const oldWeapon = weapon.value;
-  const oldTarget = target.value;
-  weapon.replaceChildren();
-  target.replaceChildren();
+  if (!$('#build-credits').value || structure.value !== oldStructure) setBuildCredit();
+  for (const input of build.querySelectorAll('select, button, #build-credits')) input.disabled = !canAct;
+  const salvage = $('#salvage-form');
+  salvage.hidden = !own || match.stage !== 'ready';
+  const salvageLocation = $('#salvage-location');
+  const oldSalvage = salvageLocation.value;
+  salvageLocation.replaceChildren();
   for (const [index, card] of (own?.buildLocations || []).entries()) {
-    if (card === 'Pulse Cannon' || card === 'Attack Missile') weapon.add(new Option(`${card} at site ${index + 1}`, String(index)));
+    if (card) salvageLocation.add(new Option(`Site ${index + 1}: ${card}`, String(index)));
   }
-  for (const player of match.players.filter((entry) => entry.id !== match.viewerId && !entry.forfeited)) {
-    target.add(new Option(name(player.id), player.id));
-  }
-  if ([...weapon.options].some((option) => option.value === oldWeapon)) weapon.value = oldWeapon;
-  if ([...target.options].some((option) => option.value === oldTarget)) target.value = oldTarget;
-  renderAttackLocations(match);
-  for (const input of attack.querySelectorAll('select, button')) input.disabled = !canAct || !weapon.options.length;
-  const pendingAttack = $('#pending-attack');
-  pendingAttack.replaceChildren();
-  if (match.pendingAttack) {
-    const text = document.createElement('p');
-    const declaration = match.pendingAttack;
-    text.textContent = `${name(declaration.attacker)} prepared an Attack against ${name(declaration.target)}. Combat is not available; no damage has occurred.`;
-    pendingAttack.append(text);
-    if (declaration.attacker === match.viewerId) {
-      pendingAttack.append(button('Cancel Attack', () => send(playerSocket, { type: 'cancel-attack' }), !active));
-    }
-  }
+  if ([...salvageLocation.options].some((option) => option.value === oldSalvage)) salvageLocation.value = oldSalvage;
+  renderSalvageResources(match, own, canAct);
+  for (const input of salvage.querySelectorAll('select, button')) input.disabled = !canAct || !salvageLocation.options.length;
   const tradeForm = $('#trade-form');
   tradeForm.hidden = !own || match.stage !== 'ready';
   const tradePlayer = $('#trade-player');
@@ -248,7 +232,7 @@ function renderEconomy(match, own, name) {
   trades.replaceChildren();
   for (const trade of match.trades || []) {
     const item = document.createElement('div');
-    const describe = (side) => `${side.resources.join(', ') || 'no cards'}; ${side.credits.join(', ') || 'no credits'}${side.structure ? `; site ${side.structure.location + 1} to site ${side.structure.destination + 1}` : ''}`;
+    const describe = (side) => `${side.resources.join(', ') || 'no cards'}; ${side.credits} credits${side.structure ? `; site ${side.structure.location + 1} to site ${side.structure.destination + 1}` : ''}`;
     const text = document.createElement('p');
     text.textContent = `${name(trade.from)} offers ${describe(trade.offer)} to ${name(trade.to)}, requesting ${describe(trade.request)}. Pending.`;
     item.append(text);
@@ -258,15 +242,29 @@ function renderEconomy(match, own, name) {
   }
 }
 
-function renderAttackLocations(match) {
-  const location = $('#attack-location');
-  const previous = location.value;
-  location.replaceChildren(new Option('Planet', 'planet'));
-  const player = match.players.find((entry) => entry.id === $('#attack-target').value);
-  for (const [index, structure] of (player?.buildLocations || []).entries()) {
-    location.add(new Option(`Site ${index + 1}: ${structure || 'Empty'}`, String(index)));
+function setBuildCredit() {
+  const design = state.match.supply.find((card) => card.name === $('#build-structure').value);
+  $('#build-credits').value = design ? String(design.credits) : '';
+}
+
+function renderSalvageResources(match, own, canAct) {
+  const container = $('#salvage-resources');
+  container.replaceChildren();
+  const name = own?.buildLocations[Number($('#salvage-location').value)];
+  const design = match.supply.find((card) => card.name === name);
+  const resources = design ? Object.entries(design.cost).flatMap(([card, count]) => Array(count).fill(card)) : [];
+  const recycling = (own?.buildLocations || []).filter((card) => card === 'Recycling Centre').length;
+  const count = Math.min(resources.length, Math.floor(resources.length / 2) + recycling);
+  $('#salvage-count').textContent = design ? `Choose ${count} Resource card${count === 1 ? '' : 's'} from the original payment. Refund: ${Math.floor(design.credits / 2)} Space credits.` : 'No installed Structure.';
+  for (const card of resources) {
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = card;
+    checkbox.disabled = !canAct;
+    label.append(checkbox, document.createTextNode(` ${card} `));
+    container.append(label);
   }
-  if ([...location.options].some((option) => option.value === previous)) location.value = previous;
 }
 
 async function showAddresses() {
@@ -396,30 +394,34 @@ $('#reclaim-form').addEventListener('submit', (event) => {
   send(playerSocket, { type: 'reclaim', name: $('#reclaim-name').value, code: $('#reclaim-code').value });
 });
 $('#start').addEventListener('click', () => send(controlSocket, { type: 'start' }));
+$('#build-structure').addEventListener('change', setBuildCredit);
 $('#build-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const checked = (selector) => [...document.querySelectorAll(`${selector} input:checked`)].map((input) => Number(input.value));
+  const resources = [...document.querySelectorAll('#build-resources input:checked')].map((input) => Number(input.value));
   send(playerSocket, { type: 'build', structure: $('#build-structure').value, location: Number($('#build-location').value),
-    resources: checked('#build-resources'), credits: checked('#build-credits') });
+    resources, credits: Number($('#build-credits').value) });
+});
+$('#salvage-location').addEventListener('change', () => {
+  const match = state.match;
+  const own = match.players.find((player) => player.id === match.viewerId);
+  renderSalvageResources(match, own, match.currentTurn === match.viewerId && !match.mainActionTaken && !(match.surveyCandidates?.length));
+});
+$('#salvage-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const resources = [...document.querySelectorAll('#salvage-resources input:checked')].map((input) => input.value);
+  send(playerSocket, { type: 'salvage', location: Number($('#salvage-location').value), resources });
 });
 $('#trade-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const values = (selector) => $(selector).value.split(',').map((value) => value.trim()).filter(Boolean);
   const side = (prefix) => {
-    const result = { resources: values(`#trade-${prefix}-cards`), credits: values(`#trade-${prefix}-credits`).map(Number) };
+    const result = { resources: values(`#trade-${prefix}-cards`), credits: Number($(`#trade-${prefix}-credits`).value) };
     const site = $(`#trade-${prefix}-site`).value;
     const destination = $(`#trade-${prefix}-destination`).value;
     if (site || destination) result.structure = { location: Number(site) - 1, destination: Number(destination) - 1 };
     return result;
   };
   send(playerSocket, { type: 'offer-trade', to: $('#trade-player').value, offer: side('offer'), request: side('request') });
-});
-$('#attack-target').addEventListener('change', () => renderAttackLocations(state.match));
-$('#attack-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const location = $('#attack-location').value;
-  send(playerSocket, { type: 'declare-attack', weapon: Number($('#attack-weapon').value), target: $('#attack-target').value,
-    targetLocation: location === 'planet' ? null : Number(location) });
 });
 $('#forfeit').addEventListener('click', () => {
   if (confirm('Permanently forfeit your Seat?')) send(playerSocket, { type: 'forfeit' });

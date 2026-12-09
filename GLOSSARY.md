@@ -81,10 +81,10 @@ The act of removing one of a **Player**'s installed **Structure** cards to recla
 A player position in a **Match**, assigned to one **Player**.
 
 **Space credit**:
-A unit of currency represented by a **Space credit card**.
+A fungible unit of currency held in a **Player**'s balance.
 
 **Space credit card**:
-A card bearing a **Space credit** denomination.
+A card that adds its printed **Space credit** value to a **Player**'s balance when drawn.
 
 **Structure**:
 A card placed on a **Planet**’s **Build location** that provides an ability or effect.

@@ -46,13 +46,14 @@ export class Deck<T> {
   returnToTop(cards: T[]): void { this.drawPile.push(...[...cards].reverse()); }
 }
 
+type Installed = { name: string; resources: ResourcePower[]; creditCost: number };
 type Player = {
   id: string;
   planet: Planet | null;
   life: number | null;
-  locations: (string | null)[];
+  locations: (Installed | null)[];
   resources: ResourcePower[];
-  credits: Credit[];
+  credits: number;
   forfeited: boolean;
 };
 
@@ -68,17 +69,16 @@ function removeSelected<T>(hand: T[], indices: number[]): T[] {
   return cards;
 }
 
-type TradeSide = { resources: ResourcePower[]; credits: Credit[]; structure?: { location: number; destination: number } };
+type TradeSide = { resources: ResourcePower[]; credits: number; structure?: { location: number; destination: number } };
 type Trade = { id: string; from: string; to: string; offer: TradeSide; request: TradeSide;
-  offeredStructure?: string; requestedStructure?: string };
-type PendingAttack = { attacker: string; weapon: number; target: string; targetLocation: number | null };
+  offeredStructure?: Installed; requestedStructure?: Installed };
 
 function tradeSide(value: unknown): TradeSide | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const side = value as Record<string, unknown>;
   if (!Array.isArray(side.resources) || !side.resources.every((card) =>
     ['Metal', 'Energy', 'Crystal', 'Supply Cache', 'Overcharge', 'Breach', 'Shield'].includes(card)) ||
-    !Array.isArray(side.credits) || !side.credits.every((card) => card === 1 || card === 5 || card === 10)) return null;
+    typeof side.credits !== 'number' || !Number.isSafeInteger(side.credits) || side.credits < 0) return null;
   if (side.structure !== undefined) {
     if (!side.structure || typeof side.structure !== 'object' || Array.isArray(side.structure)) return null;
     const structure = side.structure as Record<string, unknown>;
@@ -120,7 +120,6 @@ export class Match {
   private trades: Trade[] = [];
   private surveyCandidates: ResourcePower[] = [];
   private powerPlayed = false;
-  private pendingAttack: PendingAttack | null = null;
 
   constructor(ids: string[], randomIndex: (upper: number) => number = randomInt) {
     const resources: ResourcePower[] = [
@@ -133,7 +132,7 @@ export class Match {
     }
     this.order = [...ids];
     shuffle(this.order, randomIndex);
-    this.players = this.order.map((id) => ({ id, planet: null, life: null, locations: [], resources: [], credits: [], forfeited: false }));
+    this.players = this.order.map((id) => ({ id, planet: null, life: null, locations: [], resources: [], credits: 0, forfeited: false }));
     this.resourceDeck = new Deck(resources, randomIndex);
     this.creditDeck = new Deck(credits, randomIndex);
   }
@@ -168,9 +167,7 @@ export class Match {
     }
     for (let round = 0; round < 2; round++) {
       for (const player of active) {
-        const card = this.creditDeck.draw();
-        if (card === undefined) throw new Error('Space credit deck exhausted during setup.');
-        player.credits.push(card);
+        if (!this.drawCredit(player)) throw new Error('Space credit deck exhausted during setup.');
       }
     }
     this.stage = 'ready';
@@ -185,7 +182,7 @@ export class Match {
     this.mainActionTaken = false;
     this.powerPlayed = false;
     this.surveyCandidates = [];
-    const surveys = player.locations.filter((name) => name === 'Survey Array').length;
+    const surveys = player.locations.filter((structure) => structure?.name === 'Survey Array').length;
     const resource = surveys ? undefined : this.resourceDeck.draw();
     if (surveys) {
       for (let i = 0; i < surveys + 1; i++) {
@@ -193,9 +190,8 @@ export class Match {
         if (card !== undefined) this.surveyCandidates.push(card);
       }
     }
-    const credit = this.creditDeck.draw();
     if (resource !== undefined) player.resources.push(resource);
-    if (credit !== undefined) player.credits.push(credit);
+    this.drawCredit(player);
     if (!this.surveyCandidates.length) this.finishTurnStart(player);
   }
 
@@ -204,15 +200,22 @@ export class Match {
   }
 
   private finishTurnStart(player: Player): void {
-    for (const name of player.locations) {
-      if (name === 'Mine') {
+    for (const structure of player.locations) {
+      if (structure?.name === 'Mine') {
         const card = this.resourceDeck.draw();
         if (card !== undefined) player.resources.push(card);
-      } else if (name === 'Credit Foundry') {
-        const card = this.creditDeck.draw();
-        if (card !== undefined) player.credits.push(card);
+      } else if (structure?.name === 'Credit Foundry') {
+        this.drawCredit(player);
       }
     }
+  }
+
+  private drawCredit(player: Player): boolean {
+    const card = this.creditDeck.draw();
+    if (card === undefined) return false;
+    player.credits += card;
+    this.creditDeck.discard([card]);
+    return true;
   }
 
   chooseSurvey(id: string, index: unknown): string | null {
@@ -267,8 +270,7 @@ export class Match {
     if (typeof index !== 'number' || !Number.isInteger(index) ||
         !['Metal', 'Energy', 'Crystal'].includes(player.resources[index])) return 'Select a Resource card to exchange.';
     this.resourceDeck.discard(player.resources.splice(index, 1));
-    const card = this.creditDeck.draw();
-    if (card !== undefined) player.credits.push(card);
+    this.drawCredit(player);
     this.mainActionTaken = true;
     return null;
   }
@@ -287,46 +289,52 @@ export class Match {
     const required = Object.entries(design.cost).flatMap(([card, count]) => Array<string>(count).fill(card));
     if (!paidResources || paidResources.length !== required.length ||
         [...paidResources].sort().join('|') !== required.sort().join('|')) return 'Select exactly the required Resource cards.';
-    const paidCredits = selected(player.credits, credits);
-    if (!paidCredits || paidCredits.reduce<number>((sum, card) => sum + card, 0) < design.credits) return 'Select enough Space credit cards.';
-    this.resourceDeck.discard(removeSelected(player.resources, resources as number[]));
-    this.creditDeck.discard(removeSelected(player.credits, credits as number[]));
-    player.locations[location] = design.name;
+    if (typeof credits !== 'number' || !Number.isSafeInteger(credits) || credits < design.credits || credits > player.credits) {
+      return 'Select enough Space credit without exceeding your balance.';
+    }
+    const payment = removeSelected(player.resources, resources as number[]);
+    player.credits -= credits;
+    player.locations[location] = { name: design.name, resources: payment, creditCost: design.credits };
     design.available--;
     this.mainActionTaken = true;
     return null;
   }
 
-  declareAttack(id: string, weapon: unknown, target: unknown, targetLocation: unknown): string | null {
+  salvage(id: string, location: unknown, resources: unknown): string | null {
     if (this.stage !== 'ready' || this.currentTurn !== id || !this.turnStarted) return 'It is not your Turn.';
     if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
     if (this.mainActionTaken) return 'You have already taken a Main action.';
-    const player = this.players.find((entry) => entry.id === id && !entry.forfeited);
-    const opponent = this.players.find((entry) => entry.id === target && entry.id !== id && !entry.forfeited);
-    if (!opponent) return 'Select another living Player as your target.';
-    if (!player || typeof weapon !== 'number' || !Number.isInteger(weapon) ||
-      !['Pulse Cannon', 'Attack Missile'].includes(player.locations[weapon] ?? '')) return 'Select an installed weapon.';
-    if (targetLocation !== null && (typeof targetLocation !== 'number' || !Number.isInteger(targetLocation) ||
-      targetLocation < 0 || targetLocation >= opponent.locations.length)) return 'Select a valid target location.';
-    this.pendingAttack = { attacker: id, weapon, target: opponent.id, targetLocation };
+    const player = this.players.find((entry) => entry.id === id);
+    if (!player) return 'Seat not found.';
+    if (typeof location !== 'number' || !Number.isInteger(location) || location < 0 || location >= player.locations.length) {
+      return 'Select an installed Structure.';
+    }
+    const installed = player.locations[location];
+    if (!installed) return 'Select an installed Structure.';
+    const recycling = player.locations.filter((structure) => structure?.name === 'Recycling Centre').length;
+    const count = Math.min(installed.resources.length, Math.floor(installed.resources.length / 2) + recycling);
+    if (!Array.isArray(resources) || resources.length !== count ||
+      !resources.every((resource) => resource === 'Metal' || resource === 'Energy' || resource === 'Crystal') ||
+      !contains(installed.resources, resources)) return 'Choose the required Resource refund from the original payment.';
+    transfer(installed.resources, player.resources, resources);
+    player.credits += Math.floor(installed.creditCost / 2);
+    this.returnStructure(player, location, installed);
     this.mainActionTaken = true;
     return null;
   }
 
-  cancelAttack(id: string): string | null {
-    if (this.stage !== 'ready' || this.currentTurn !== id || this.pendingAttack?.attacker !== id) {
-      return 'No Attack declaration to cancel.';
-    }
-    this.pendingAttack = null;
-    this.mainActionTaken = false;
-    return null;
+  private returnStructure(player: Player, location: number, installed: Installed): void {
+    this.resourceDeck.discard(installed.resources);
+    player.locations[location] = null;
+    const design = this.supply.find((entry) => entry.name === installed.name);
+    if (!design) throw new Error('Installed Structure design not found.');
+    design.available++;
   }
 
   endTurn(id: string, nextConnected: boolean): string | null {
     if (this.stage !== 'ready' || this.currentTurn !== id) return 'It is not your Turn.';
     if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
     if (!this.mainActionTaken) return 'Take a Main action before ending your Turn.';
-    if (this.pendingAttack) return 'Combat is not available yet. Cancel the Attack declaration to continue.';
     this.trades = this.trades.filter((trade) => trade.from !== id || (!trade.offer.structure && !trade.request.structure));
     this.currentTurn = this.order[(this.order.indexOf(id) + 1) % this.order.length];
     this.turnStarted = false;
@@ -342,7 +350,7 @@ export class Match {
     const offer = tradeSide(offered);
     const request = tradeSide(requested);
     if (this.stage !== 'ready' || !from || !to || from === to || !offer || !request) return 'Invalid trade proposal.';
-    if (!contains(from.resources, offer.resources) || !contains(from.credits, offer.credits)) return 'You do not hold the offered cards.';
+    if (!contains(from.resources, offer.resources) || from.credits < offer.credits) return 'You do not hold the offered cards or credits.';
     if ((offer.structure || request.structure) &&
       (this.currentTurn !== id || !this.turnStarted || this.mainActionTaken || this.surveyCandidates.length > 0)) {
       return 'A Structure trade requires your Turn and an unused Main action.';
@@ -374,8 +382,8 @@ export class Match {
     const from = this.players.find((player) => player.id === trade.from && !player.forfeited);
     const to = this.players.find((player) => player.id === trade.to && !player.forfeited);
     if (!from || !to || this.stage !== 'ready' ||
-      !contains(from.resources, trade.offer.resources) || !contains(from.credits, trade.offer.credits) ||
-      !contains(to.resources, trade.request.resources) || !contains(to.credits, trade.request.credits) ||
+      !contains(from.resources, trade.offer.resources) || from.credits < trade.offer.credits ||
+      !contains(to.resources, trade.request.resources) || to.credits < trade.request.credits ||
       !this.validStructureTransfer(from, to, trade.offer) || !this.validStructureTransfer(to, from, trade.request) ||
       (trade.offer.structure && from.locations[trade.offer.structure.location] !== trade.offeredStructure) ||
       (trade.request.structure && to.locations[trade.request.structure.location] !== trade.requestedStructure) ||
@@ -385,9 +393,9 @@ export class Match {
       return 'Trade can no longer be completed; decline or cancel it.';
     }
     transfer(from.resources, to.resources, trade.offer.resources);
-    transfer(from.credits, to.credits, trade.offer.credits);
     transfer(to.resources, from.resources, trade.request.resources);
-    transfer(to.credits, from.credits, trade.request.credits);
+    from.credits += trade.request.credits - trade.offer.credits;
+    to.credits += trade.offer.credits - trade.request.credits;
     for (const [source, destination, side] of [[from, to, trade.offer], [to, from, trade.request]] as const) {
       if (side.structure) {
         destination.locations[side.structure.destination] = source.locations[side.structure.location];
@@ -422,10 +430,11 @@ export class Match {
       stage: this.stage, order: this.order, choosing: this.choosing, paused, winner: this.winner,
       currentTurn: this.currentTurn, turnStarted: this.turnStarted, mainActionTaken: this.mainActionTaken,
       powerPlayed: this.powerPlayed,
-      pendingAttack: this.pendingAttack,
-      ...(own ? { trades: this.trades.filter((trade) => trade.from === own.id || trade.to === own.id) } : {}),
+      ...(own ? { trades: this.trades.filter((trade) => trade.from === own.id || trade.to === own.id)
+        .map(({ id, from, to, offer, request }) => ({ id, from, to, offer, request })) } : {}),
       ...(own?.id === this.currentTurn ? { surveyCandidates: this.surveyCandidates } : {}),
-      players: this.players.map(({ id, planet, life, locations, forfeited }) => ({ id, planet, life, locations: locations.length, buildLocations: locations, forfeited })),
+      players: this.players.map(({ id, planet, life, locations, forfeited }) => ({ id, planet, life, locations: locations.length,
+        buildLocations: locations.map((structure) => structure?.name ?? null), forfeited })),
       supply: this.supply,
       ...(own ? { viewerId: own.id, hand: { resources: own.resources, credits: own.credits } } : {}),
     };

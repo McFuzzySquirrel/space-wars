@@ -72,17 +72,26 @@
             <label for="build-location">Open Build location</label>
             <select id="build-location"></select>
             <fieldset><legend>Resource payment</legend><div id="build-resources"></div></fieldset>
-            <fieldset><legend>Space credit payment (overpayment is spent)</legend><div id="build-credits"></div></fieldset>
+            <label for="build-credits">Space credits to spend (overpayment is spent)</label>
+            <input id="build-credits" type="number" min="0" step="1" required>
             <button type="submit">Build Structure</button>
           </form>
+          <form id="salvage-form">
+            <label for="salvage-location">Structure to Salvage</label>
+            <select id="salvage-location"></select>
+            <fieldset><legend>Choose Resource refund</legend>
+              <p id="salvage-count"></p><div id="salvage-resources"></div>
+            </fieldset>
+            <button type="submit">Salvage Structure</button>
+          </form>
           <h3>Trade</h3>
-          <p>List card names or credit denominations separated by commas. A proposal moves nothing until accepted.</p>
+          <p>List Resource/Power card names separated by commas. A proposal moves nothing until accepted.</p>
           <form id="trade-form">
             <label for="trade-player">Other Player</label><select id="trade-player"></select>
             <label for="trade-offer-cards">Offer Resource/Power cards</label><input id="trade-offer-cards" placeholder="Metal, Supply Cache">
-            <label for="trade-offer-credits">Offer Space credit cards</label><input id="trade-offer-credits" placeholder="1, 5">
+            <label for="trade-offer-credits">Offer Space credits</label><input id="trade-offer-credits" type="number" min="0" step="1" value="0">
             <label for="trade-request-cards">Request Resource/Power cards</label><input id="trade-request-cards" placeholder="Crystal">
-            <label for="trade-request-credits">Request Space credit cards</label><input id="trade-request-credits" placeholder="10">
+            <label for="trade-request-credits">Request Space credits</label><input id="trade-request-credits" type="number" min="0" step="1" value="0">
             <label for="trade-offer-site">Offer Structure from site (optional)</label><input id="trade-offer-site" type="number" min="1">
             <label for="trade-offer-destination">Recipient's open site</label><input id="trade-offer-destination" type="number" min="1">
             <label for="trade-request-site">Request Structure from site (optional)</label><input id="trade-request-site" type="number" min="1">
@@ -91,14 +100,8 @@
           </form>
           <div id="trades"></div>
           <h3>Attack target</h3>
-          <p>Prepare an Attack choice. Combat and range checks are not yet available; cancel the choice to continue the Match.</p>
-          <form id="attack-form">
-            <label for="attack-weapon">Installed weapon</label><select id="attack-weapon"></select>
-            <label for="attack-target">Target Player</label><select id="attack-target"></select>
-            <label for="attack-location">Target</label><select id="attack-location"></select>
-            <button type="submit">Prepare Attack</button>
-          </form>
-          <div id="pending-attack"></div>
+          <p>Attack targets become available when combat is implemented.</p>
+          <div id="targets"></div>
           <h3>Structure supply</h3>
           <ul id="supply"></ul>
         </div>
