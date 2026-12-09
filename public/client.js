@@ -34,24 +34,6 @@ try {
   message.textContent = `Could not read saved Seat identity: ${error.message}`;
 }
 
-function renderAttackDefenses(match, targetId, own) {
-  const choice = $('#attack-defense-choice');
-  const select = $('#attack-target-defense');
-  const previous = select.value;
-  const target = match.players.find((player) => player.id === targetId);
-  choice.hidden = own?.planet !== 'Arak';
-  select.replaceChildren(new Option('No Defense', ''));
-  if (own?.planet === 'Arak') {
-    for (const [index, structure] of (target?.buildLocations || []).entries()) {
-      if (structure === 'Ablative Plating') {
-        select.add(new Option(`Site ${index + 1}: Ablative Plating`, String(index)));
-      }
-    }
-    if (target?.shielded) select.add(new Option('Shield', 'shield'));
-  }
-  if ([...select.options].some((option) => option.value === previous)) select.value = previous;
-}
-
 function send(socket, value) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value));
   else message.textContent = 'Not connected. Please try again.';
@@ -144,6 +126,7 @@ function renderMatch() {
     ? match.winner ? `${name(match.winner)} wins the Match.` : 'The Match is a draw.'
     : match.paused ? 'Match paused: waiting for a disconnected Player.'
       : match.stage === 'selection' ? `${name(match.choosing)} chooses a Planet.`
+        : match.defenseChoice ? `${name(match.defenseChoice.attacker)} chooses a Defense on ${name(match.defenseChoice.target)}.`
         : `${name(match.currentTurn)}'s Turn${match.mainActionTaken ? ' · Main action taken' : ''}.`;
   const order = $('#turn-order');
   order.replaceChildren();
@@ -220,7 +203,16 @@ function renderAttackLocations(match, targetId) {
 
 function renderEconomy(match, own, name) {
   const active = match.stage === 'ready' && match.currentTurn === match.viewerId;
-  const canAct = active && !match.mainActionTaken && !(match.surveyCandidates?.length);
+  const canAct = active && match.turnStarted && !match.defenseChoice && !match.mainActionTaken && !(match.surveyCandidates?.length);
+  const defenseForm = $('#defense-choice-form');
+  defenseForm.hidden = !own || match.defenseChoice?.attacker !== match.viewerId;
+  const defense = $('#defense-choice');
+  const previousDefense = defense.value;
+  defense.replaceChildren();
+  for (const option of match.defenseChoice?.options || []) {
+    defense.add(new Option(option === 'shield' ? 'Shield' : `Site ${option + 1}: Ablative Plating`, String(option)));
+  }
+  if ([...defense.options].some((option) => option.value === previousDefense)) defense.value = previousDefense;
   const actions = $('#actions');
   actions.replaceChildren();
   if (own && match.stage === 'ready') {
@@ -233,7 +225,7 @@ function renderEconomy(match, own, name) {
         actions.append(button(`Play ${card}`, () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
       }
     }
-    actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken));
+    actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken || !!match.defenseChoice));
   }
   const attack = $('#attack-form');
   attack.hidden = !own || match.stage !== 'ready';
@@ -250,7 +242,6 @@ function renderEconomy(match, own, name) {
   for (const id of adjacentLiving(match, match.viewerId)) target.add(new Option(name(id), id));
   if ([...target.options].some((option) => option.value === oldTarget)) target.value = oldTarget;
   renderAttackLocations(match, target.value);
-  renderAttackDefenses(match, target.value, own);
   for (const input of attack.querySelectorAll('select, button')) {
     input.disabled = !canAct || !weapons.length || !target.options.length;
   }
@@ -306,6 +297,7 @@ function renderEconomy(match, own, name) {
     tradePlayer.add(new Option(name(player.id), player.id));
   }
   if ([...tradePlayer.options].some((option) => option.value === oldPlayer)) tradePlayer.value = oldPlayer;
+  for (const input of tradeForm.querySelectorAll('input, select, button')) input.disabled = !!match.defenseChoice;
   const trades = $('#trades');
   trades.replaceChildren();
   for (const trade of match.trades || []) {
@@ -314,8 +306,8 @@ function renderEconomy(match, own, name) {
     const text = document.createElement('p');
     text.textContent = `${name(trade.from)} offers ${describe(trade.offer)} to ${name(trade.to)}, requesting ${describe(trade.request)}. Pending.`;
     item.append(text);
-    if (trade.to === match.viewerId) item.append(button('Accept', () => send(playerSocket, { type: 'accept-trade', tradeId: trade.id })));
-    item.append(button(trade.to === match.viewerId ? 'Decline' : 'Cancel', () => send(playerSocket, { type: 'decline-trade', tradeId: trade.id })));
+    if (trade.to === match.viewerId) item.append(button('Accept', () => send(playerSocket, { type: 'accept-trade', tradeId: trade.id }), !!match.defenseChoice));
+    item.append(button(trade.to === match.viewerId ? 'Decline' : 'Cancel', () => send(playerSocket, { type: 'decline-trade', tradeId: trade.id }), !!match.defenseChoice));
     trades.append(item);
   }
 }
@@ -489,7 +481,7 @@ $('#build-form').addEventListener('submit', (event) => {
 $('#salvage-location').addEventListener('change', () => {
   const match = state.match;
   const own = match.players.find((player) => player.id === match.viewerId);
-  renderSalvageResources(match, own, match.currentTurn === match.viewerId && !match.mainActionTaken && !(match.surveyCandidates?.length));
+  renderSalvageResources(match, own, match.currentTurn === match.viewerId && match.turnStarted && !match.defenseChoice && !match.mainActionTaken && !(match.surveyCandidates?.length));
 });
 $('#salvage-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -498,9 +490,7 @@ $('#salvage-form').addEventListener('submit', (event) => {
 });
 $('#attack-target').addEventListener('change', () => {
   if (state?.match) {
-    const own = state.match.players.find((player) => player.id === state.match.viewerId);
     renderAttackLocations(state.match, $('#attack-target').value);
-    renderAttackDefenses(state.match, $('#attack-target').value, own);
   }
 });
 $('#attack-form').addEventListener('submit', (event) => {
@@ -510,11 +500,13 @@ $('#attack-form').addEventListener('submit', (event) => {
     type: 'attack',
     weaponLocation: Number($('#attack-weapon').value),
     target: $('#attack-target').value,
-    ...($('#attack-target-defense').value
-      ? { targetDefense: $('#attack-target-defense').value === 'shield'
-        ? 'shield' : Number($('#attack-target-defense').value) } : {}),
     ...(location.startsWith('site:') ? { targetLocation: Number(location.slice(5)) } : {}),
   });
+});
+$('#defense-choice-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const defense = $('#defense-choice').value;
+  send(playerSocket, { type: 'choose-defense', defense: defense === 'shield' ? defense : Number(defense) });
 });
 $('#trade-form').addEventListener('submit', (event) => {
   event.preventDefault();

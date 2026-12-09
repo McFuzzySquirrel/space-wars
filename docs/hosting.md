@@ -41,7 +41,10 @@ proposals stay pending until the recipient accepts, and Structure transfers
 carry their paid Resource cards, require an open destination and the proposer's
 unused Main action. End the Turn after taking a Main action. Survey Array
 choices are private. Attacks and Planet-specific abilities are available
-according to their in-game rules.
+according to their in-game rules. When an Arak strike succeeds and the actual
+target has a Defense, Arak's Player chooses which Defense to ignore after any
+redirection. The Match waits for that choice, including after a reconnect.
+If the attacker has been eliminated, the strike resolves without that bypass.
 
 A disconnected Match Player keeps their Seat; the Match waits when their Turn
 arrives. If a code is lost, the Host should verify the Player's identity

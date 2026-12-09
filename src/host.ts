@@ -352,7 +352,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           if (match.stage === 'selection') checkpoint(null);
           publish();
         }
-      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'choose-survey', 'play-power', 'attack', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
+      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'choose-survey', 'play-power', 'attack', 'choose-defense', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
         const seat = seats.find((entry) => entry.client === client);
         if (!match || !seat) {
           send(client, { type: 'error', message: 'Only seated Players can take a Turn.' });
@@ -360,14 +360,17 @@ export async function startHost(options: { port: number; host: string; randomInd
         }
         const connected = (id: string) =>
           seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN);
-        const error = action.type === 'draw' ? match.drawAction(seat.id)
+        const error = match.awaitingDefense && action.type !== 'choose-defense' ? 'Resolve the pending Defense choice first.'
+          : action.type === 'attack' && action.targetDefense !== undefined ? 'Choose a Defense only when the strike resolves.'
+          : action.type === 'choose-defense' ? match.chooseDefense(seat.id, action.defense, connected)
+          : action.type === 'draw' ? match.drawAction(seat.id)
           : action.type === 'exchange' ? match.exchange(seat.id, action.index)
             : action.type === 'build' ? match.build(seat.id, action.structure, action.location, action.resources, action.credits)
               : action.type === 'salvage' ? match.salvage(seat.id, action.location, action.resources)
               : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
               : action.type === 'play-power' ? match.playPower(seat.id, action.index)
               : action.type === 'attack' ? match.attack(seat.id, action.weaponLocation, action.target,
-                action.targetLocation, connected, action.targetDefense)
+                action.targetLocation, connected)
               : action.type === 'offer-trade' ? match.offerTrade(seat.id, action.to, action.offer, action.request)
                 : action.type === 'accept-trade' || action.type === 'decline-trade' ? match.respondTrade(seat.id, action.tradeId,
                   action.type === 'accept-trade', (id) => seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))
