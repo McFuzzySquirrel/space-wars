@@ -40,7 +40,8 @@ refund each, capped at the original payment. Trade
 proposals stay pending until the recipient accepts, and Structure transfers
 carry their paid Resource cards, require an open destination and the proposer's
 unused Main action. End the Turn after taking a Main action. Survey Array
-choices are private. Attack and Planet-specific abilities are not yet available.
+choices are private. Attacks and Planet-specific abilities are available
+according to their in-game rules.
 
 A disconnected Match Player keeps their Seat; the Match waits when their Turn
 arrives. If a code is lost, the Host should verify the Player's identity
