@@ -26,6 +26,9 @@ type Message = {
   offer?: { resources: string[]; credits: number[]; structure?: { location: number; destination: number } };
   request?: { resources: string[]; credits: number[]; structure?: { location: number; destination: number } };
   tradeId?: string;
+  weapon?: number;
+  target?: string;
+  targetLocation?: number | null;
   match?: {
     stage: string;
     order: string[];
@@ -35,6 +38,7 @@ type Message = {
     mainActionTaken: boolean;
     surveyCandidates?: string[];
     powerPlayed?: boolean;
+    pendingAttack?: { attacker: string; weapon: number; target: string; targetLocation: number | null } | null;
     trades?: { id: string; from: string; to: string }[];
     paused: boolean;
     winner: string | null;
@@ -277,6 +281,101 @@ test('Supply Cache is played at most once per Turn and immediately draws a card'
   assert.equal(played.match?.mainActionTaken, false);
   first.send({ type: 'play-power', index: 0 });
   assert.match((await first.next('error')).message ?? '', /power/i);
+});
+
+test('Attack declaration is visible and cancellable without silently resolving combat', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup(scriptedShuffle(['Metal', 'Energy', 'Metal', 'Energy', 'Metal', 'Energy', 'Metal'], [10, 1, 10, 1, 10]));
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const first = await connect();
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  const second = await connect();
+  second.send({ type: 'request', name: 'Alice' });
+  const request = await second.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await second.next('identity');
+  control.send({ type: 'start' });
+  const started = await first.next('state', (state) => state.match?.stage === 'selection');
+  assert.ok(started.match);
+  const [firstId, secondId] = started.match.order;
+  assert.equal(firstId, welcome.seat.id);
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === secondId);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  const ready = await first.next('state', (state) => state.match?.stage === 'ready');
+  const metal = ready.match?.hand?.resources.indexOf('Metal');
+  assert.notEqual(metal, undefined);
+  first.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal!], credits: [0] });
+  await first.next('state', (state) => state.match?.mainActionTaken === true);
+  first.send({ type: 'end-turn' });
+  await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
+  second.send({ type: 'draw' });
+  await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
+  second.send({ type: 'end-turn' });
+  await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken &&
+    state.match.players.find((player) => player.id === firstId)?.buildLocations[0] === 'Pulse Cannon');
+  first.send({ type: 'declare-attack', weapon: 0, target: firstId, targetLocation: null });
+  assert.match((await first.next('error')).message ?? '', /target/i);
+  first.send({ type: 'declare-attack', weapon: 1, target: secondId, targetLocation: null });
+  assert.match((await first.next('error')).message ?? '', /weapon/i);
+  first.send({ type: 'declare-attack', weapon: 0, target: secondId, targetLocation: 99 });
+  assert.match((await first.next('error')).message ?? '', /target/i);
+  first.send({ type: 'declare-attack', weapon: 0, target: secondId, targetLocation: null });
+  const declared = await second.next('state', (state) => state.match?.pendingAttack?.attacker === firstId);
+  assert.deepEqual(declared.match?.pendingAttack, { attacker: firstId, weapon: 0, target: secondId, targetLocation: null });
+  assert.equal(declared.match?.mainActionTaken, true);
+  first.send({ type: 'end-turn' });
+  assert.match((await first.next('error')).message ?? '', /combat/i);
+  first.send({ type: 'cancel-attack' });
+  await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.pendingAttack === null && !state.match.mainActionTaken);
+  first.send({ type: 'draw' });
+  const acted = await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken && state.match.pendingAttack === null);
+  assert.equal(acted.match?.mainActionTaken, true);
+});
+
+test('exhausted decks skip draws while Turns and Main actions remain usable', { timeout: 10000 }, async () => {
+  const { host, connect } = await setup((upper) => upper - 1);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  assert.ok(welcome.seat);
+  const first = await connect();
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  const second = await connect();
+  second.send({ type: 'request', name: 'Alice' });
+  const request = await second.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await second.next('identity');
+  control.send({ type: 'start' });
+  const started = await first.next('state', (state) => state.match?.stage === 'selection');
+  assert.ok(started.match);
+  const [firstId, secondId] = started.match.order;
+  assert.equal(firstId, welcome.seat.id);
+  first.send({ type: 'choose-planet', planet: 'Endor' });
+  await second.next('state', (state) => state.match?.choosing === secondId);
+  second.send({ type: 'choose-planet', planet: 'Hermes' });
+  await first.next('state', (state) => state.match?.stage === 'ready');
+  const finalHands: { resources: string[]; credits: number[] }[] = [];
+  for (let turn = 0; turn < 80; turn++) {
+    const active = turn % 2 === 0 ? first : second;
+    const next = turn % 2 === 0 ? second : first;
+    const currentId = turn % 2 === 0 ? firstId : secondId;
+    const nextId = turn % 2 === 0 ? secondId : firstId;
+    active.clearStates();
+    active.send({ type: 'draw' });
+    const acted = await active.next('state', (state) => state.match?.currentTurn === currentId && state.match.mainActionTaken);
+    assert.ok(acted.match?.hand);
+    finalHands[turn % 2] = acted.match.hand;
+    next.clearStates();
+    active.send({ type: 'end-turn' });
+    await next.next('state', (state) => state.match?.currentTurn === nextId && !state.match.mainActionTaken);
+  }
+  assert.equal(finalHands[0].resources.length + finalHands[1].resources.length, 76);
+  assert.equal(finalHands[0].credits.length + finalHands[1].credits.length, 36);
 });
 
 test('the local host control has a reserved host seat and private code', { timeout: 5000 }, async () => {

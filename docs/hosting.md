@@ -35,7 +35,9 @@ Space credit cards when building; all selected credits are spent. Trade
 proposals stay pending until the recipient accepts, and Structure transfers
 require an open destination and the proposer's unused Main action. End the
 Turn after taking a Main action. Survey Array choices are private.
-Salvage, combat, and Planet-specific abilities are not yet available.
+Players can prepare and cancel an Attack choice, but combat and range checks
+are not yet available; cancel the choice to continue the Match. Salvage and
+Planet-specific abilities are not yet available.
 
 A disconnected Match Player keeps their Seat; the Match waits when their Turn
 arrives. If a code is lost, the Host should verify the Player's identity

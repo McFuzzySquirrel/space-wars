@@ -71,6 +71,7 @@ function removeSelected<T>(hand: T[], indices: number[]): T[] {
 type TradeSide = { resources: ResourcePower[]; credits: Credit[]; structure?: { location: number; destination: number } };
 type Trade = { id: string; from: string; to: string; offer: TradeSide; request: TradeSide;
   offeredStructure?: string; requestedStructure?: string };
+type PendingAttack = { attacker: string; weapon: number; target: string; targetLocation: number | null };
 
 function tradeSide(value: unknown): TradeSide | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -119,6 +120,7 @@ export class Match {
   private trades: Trade[] = [];
   private surveyCandidates: ResourcePower[] = [];
   private powerPlayed = false;
+  private pendingAttack: PendingAttack | null = null;
 
   constructor(ids: string[], randomIndex: (upper: number) => number = randomInt) {
     const resources: ResourcePower[] = [
@@ -295,10 +297,36 @@ export class Match {
     return null;
   }
 
+  declareAttack(id: string, weapon: unknown, target: unknown, targetLocation: unknown): string | null {
+    if (this.stage !== 'ready' || this.currentTurn !== id || !this.turnStarted) return 'It is not your Turn.';
+    if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
+    if (this.mainActionTaken) return 'You have already taken a Main action.';
+    const player = this.players.find((entry) => entry.id === id && !entry.forfeited);
+    const opponent = this.players.find((entry) => entry.id === target && entry.id !== id && !entry.forfeited);
+    if (!opponent) return 'Select another living Player as your target.';
+    if (!player || typeof weapon !== 'number' || !Number.isInteger(weapon) ||
+      !['Pulse Cannon', 'Attack Missile'].includes(player.locations[weapon] ?? '')) return 'Select an installed weapon.';
+    if (targetLocation !== null && (typeof targetLocation !== 'number' || !Number.isInteger(targetLocation) ||
+      targetLocation < 0 || targetLocation >= opponent.locations.length)) return 'Select a valid target location.';
+    this.pendingAttack = { attacker: id, weapon, target: opponent.id, targetLocation };
+    this.mainActionTaken = true;
+    return null;
+  }
+
+  cancelAttack(id: string): string | null {
+    if (this.stage !== 'ready' || this.currentTurn !== id || this.pendingAttack?.attacker !== id) {
+      return 'No Attack declaration to cancel.';
+    }
+    this.pendingAttack = null;
+    this.mainActionTaken = false;
+    return null;
+  }
+
   endTurn(id: string, nextConnected: boolean): string | null {
     if (this.stage !== 'ready' || this.currentTurn !== id) return 'It is not your Turn.';
     if (this.surveyCandidates.length) return 'Choose a Survey Array card first.';
     if (!this.mainActionTaken) return 'Take a Main action before ending your Turn.';
+    if (this.pendingAttack) return 'Combat is not available yet. Cancel the Attack declaration to continue.';
     this.trades = this.trades.filter((trade) => trade.from !== id || (!trade.offer.structure && !trade.request.structure));
     this.currentTurn = this.order[(this.order.indexOf(id) + 1) % this.order.length];
     this.turnStarted = false;
@@ -394,6 +422,7 @@ export class Match {
       stage: this.stage, order: this.order, choosing: this.choosing, paused, winner: this.winner,
       currentTurn: this.currentTurn, turnStarted: this.turnStarted, mainActionTaken: this.mainActionTaken,
       powerPlayed: this.powerPlayed,
+      pendingAttack: this.pendingAttack,
       ...(own ? { trades: this.trades.filter((trade) => trade.from === own.id || trade.to === own.id) } : {}),
       ...(own?.id === this.currentTurn ? { surveyCandidates: this.surveyCandidates } : {}),
       players: this.players.map(({ id, planet, life, locations, forfeited }) => ({ id, planet, life, locations: locations.length, buildLocations: locations, forfeited })),

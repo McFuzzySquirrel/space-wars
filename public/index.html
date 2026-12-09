@@ -91,8 +91,14 @@
           </form>
           <div id="trades"></div>
           <h3>Attack target</h3>
-          <p>Targets become available when combat is implemented.</p>
-          <div id="targets"></div>
+          <p>Prepare an Attack choice. Combat and range checks are not yet available; cancel the choice to continue the Match.</p>
+          <form id="attack-form">
+            <label for="attack-weapon">Installed weapon</label><select id="attack-weapon"></select>
+            <label for="attack-target">Target Player</label><select id="attack-target"></select>
+            <label for="attack-location">Target</label><select id="attack-location"></select>
+            <button type="submit">Prepare Attack</button>
+          </form>
+          <div id="pending-attack"></div>
           <h3>Structure supply</h3>
           <ul id="supply"></ul>
         </div>

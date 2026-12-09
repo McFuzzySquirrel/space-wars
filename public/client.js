@@ -144,9 +144,6 @@ function renderMatch() {
     ? `Resource/Power: ${match.hand.resources.join(', ') || 'none'} · Space credits: ${match.hand.credits.join(', ') || 'none'}`
     : 'Reclaim a Seat to view your hand.';
   renderEconomy(match, own, name);
-  const targets = $('#targets');
-  targets.replaceChildren();
-  for (const id of match.order.filter((id) => id !== match.viewerId)) targets.append(button(name(id), () => {}, true));
   const supply = $('#supply');
   supply.replaceChildren();
   for (const card of match.supply) {
@@ -173,8 +170,8 @@ function renderEconomy(match, own, name) {
         actions.append(button('Play Supply Cache', () => send(playerSocket, { type: 'play-power', index }), !canAct || match.powerPlayed));
       }
     }
-    actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken));
-    actions.append(button('Attack (combat not available)', () => {}, true));
+    actions.append(button('End Turn', () => send(playerSocket, { type: 'end-turn' }),
+      !active || !match.mainActionTaken || !!match.pendingAttack));
   }
   const survey = $('#survey');
   survey.replaceChildren();
@@ -209,6 +206,35 @@ function renderEconomy(match, own, name) {
     }
   }
   for (const input of build.querySelectorAll('select, button')) input.disabled = !canAct;
+  const attack = $('#attack-form');
+  attack.hidden = !own || match.stage !== 'ready';
+  const weapon = $('#attack-weapon');
+  const target = $('#attack-target');
+  const oldWeapon = weapon.value;
+  const oldTarget = target.value;
+  weapon.replaceChildren();
+  target.replaceChildren();
+  for (const [index, card] of (own?.buildLocations || []).entries()) {
+    if (card === 'Pulse Cannon' || card === 'Attack Missile') weapon.add(new Option(`${card} at site ${index + 1}`, String(index)));
+  }
+  for (const player of match.players.filter((entry) => entry.id !== match.viewerId && !entry.forfeited)) {
+    target.add(new Option(name(player.id), player.id));
+  }
+  if ([...weapon.options].some((option) => option.value === oldWeapon)) weapon.value = oldWeapon;
+  if ([...target.options].some((option) => option.value === oldTarget)) target.value = oldTarget;
+  renderAttackLocations(match);
+  for (const input of attack.querySelectorAll('select, button')) input.disabled = !canAct || !weapon.options.length;
+  const pendingAttack = $('#pending-attack');
+  pendingAttack.replaceChildren();
+  if (match.pendingAttack) {
+    const text = document.createElement('p');
+    const declaration = match.pendingAttack;
+    text.textContent = `${name(declaration.attacker)} prepared an Attack against ${name(declaration.target)}. Combat is not available; no damage has occurred.`;
+    pendingAttack.append(text);
+    if (declaration.attacker === match.viewerId) {
+      pendingAttack.append(button('Cancel Attack', () => send(playerSocket, { type: 'cancel-attack' }), !active));
+    }
+  }
   const tradeForm = $('#trade-form');
   tradeForm.hidden = !own || match.stage !== 'ready';
   const tradePlayer = $('#trade-player');
@@ -230,6 +256,17 @@ function renderEconomy(match, own, name) {
     item.append(button(trade.to === match.viewerId ? 'Decline' : 'Cancel', () => send(playerSocket, { type: 'decline-trade', tradeId: trade.id })));
     trades.append(item);
   }
+}
+
+function renderAttackLocations(match) {
+  const location = $('#attack-location');
+  const previous = location.value;
+  location.replaceChildren(new Option('Planet', 'planet'));
+  const player = match.players.find((entry) => entry.id === $('#attack-target').value);
+  for (const [index, structure] of (player?.buildLocations || []).entries()) {
+    location.add(new Option(`Site ${index + 1}: ${structure || 'Empty'}`, String(index)));
+  }
+  if ([...location.options].some((option) => option.value === previous)) location.value = previous;
 }
 
 async function showAddresses() {
@@ -376,6 +413,13 @@ $('#trade-form').addEventListener('submit', (event) => {
     return result;
   };
   send(playerSocket, { type: 'offer-trade', to: $('#trade-player').value, offer: side('offer'), request: side('request') });
+});
+$('#attack-target').addEventListener('change', () => renderAttackLocations(state.match));
+$('#attack-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const location = $('#attack-location').value;
+  send(playerSocket, { type: 'declare-attack', weapon: Number($('#attack-weapon').value), target: $('#attack-target').value,
+    targetLocation: location === 'planet' ? null : Number(location) });
 });
 $('#forfeit').addEventListener('click', () => {
   if (confirm('Permanently forfeit your Seat?')) send(playerSocket, { type: 'forfeit' });

@@ -217,7 +217,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         const error = match.choose(seat.id, action.planet);
         if (error) send(client, { type: 'error', message: error });
         else publish();
-      } else if (['draw', 'end-turn', 'exchange', 'build', 'choose-survey', 'play-power', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
+      } else if (['draw', 'end-turn', 'exchange', 'build', 'choose-survey', 'play-power', 'declare-attack', 'cancel-attack', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
         const seat = seats.find((entry) => entry.client === client);
         if (!match || !seat) {
           send(client, { type: 'error', message: 'Only seated Players can take a Turn.' });
@@ -229,6 +229,8 @@ export async function startHost(options: { port: number; host: string; randomInd
             : action.type === 'build' ? match.build(seat.id, action.structure, action.location, action.resources, action.credits)
               : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
               : action.type === 'play-power' ? match.playPower(seat.id, action.index)
+              : action.type === 'declare-attack' ? match.declareAttack(seat.id, action.weapon, action.target, action.targetLocation)
+                : action.type === 'cancel-attack' ? match.cancelAttack(seat.id)
               : action.type === 'offer-trade' ? match.offerTrade(seat.id, action.to, action.offer, action.request)
                 : action.type === 'accept-trade' || action.type === 'decline-trade' ? match.respondTrade(seat.id, action.tradeId,
                   action.type === 'accept-trade', (id) => seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))
