@@ -1,0 +1,73 @@
+SPACE WARS: PRINT-AND-PLAY RULES
+For 2-4 players, ages 10 to adult
+
+THE MISSION
+Choose a planet, build structures, trade, and attack. The last living planet wins. If the last planets are destroyed at the same timing point, the game is a draw.
+
+MAKE YOUR GAME
+Print the four PDFs on A4 paper at actual size (100%), single-sided, in color. Check the 50 mm test line before cutting. Use scissors, a pencil and eraser, and optionally tape, glue, card, envelopes or opaque sleeves. Ask an adult for help with scissors. The game needs no computer while playing.
+
+Cards.pdf has the complete deck and two pages of artwork masters. Cut along the card outlines. The masters are extras, not part of the playing deck. Draw in the white artwork areas; names, costs and rules must remain visible. To draw each design only once, draw on a master and photocopy it, or scan it and print as many copies as listed on that master. Cut out and glue the copied picture over the artwork space of matching cards. Alternatively draw directly on every card. Put matching backs or opaque sleeves on Resource/Power cards so their fronts stay secret. The credit deck also needs matching backs; a different back from the Resource/Power deck is fine.
+
+Components.pdf has four planet mats, two token and prop sheets, and a flight log. Cut out the tokens. Fold each rocket along the marked center and glue its halves together, leaving the feet apart as a stand. The shields and explosions may be used as markers or folded into standees. The drawing spaces and decorative pieces are optional; the labeled cards and trackers are what make the game playable.
+
+Stellar-board.pdf is the central map, on four A4 sheets. Cut between the crop marks, join the labeled tiles in a two-by-two grid and tape the backs. The finished board is approximately 372 by 283 mm. Its dark background uses substantial ink.
+
+CHECKLIST
+Resource/Power deck: 20 Metal, 20 Energy, 20 Crystal, and 4 each of Supply Cache, Overcharge, Breach and Shield: 76 cards total.
+Credit draw deck: 12 each of 1, 5 and 10: 36 cards. These are draw results, not money to keep in your hand.
+Structure supply: 2 each of Pulse Cannon, Attack Missile, Ablative Plating, Deflector Array, Credit Foundry, Mine, Recycling Centre and Survey Array: 16 cards.
+Also use the assembled stellar map, four planet mats, a flight log, numbered chance tokens 1-10, turn and status markers, and a pencil and paper for balances. Each player needs a private hand and a separate credit balance; write balances on the mats or spare paper. The printed extra picture masters are not game cards.
+
+SETUP
+1. Put the stellar map in the center, with player mats, the flight log and supplies around it. Shuffle the Resource/Power deck face down. Shuffle the credit deck separately. Put the 16 Structures face up in the shared supply.
+2. Randomly choose a player order and sit in that order around the table. For example, each player draws a chance token; lowest number goes first, redraw ties, then return and mix all tokens. In that order, each player chooses a different planet and takes its mat. Unchosen planets are not players.
+3. Each player starts with 3 life and 0 credits. Deal 3 Resource/Power cards face down to each player. Each draws 2 credit cards, adds their values to their balance, and immediately puts those credit cards in the credit discard.
+4. The first player begins their first turn, including the normal turn-start draws below. Keep Resource/Power cards and credit balances private; cover your written balance or keep it on separate paper. Planets, structures, life, statuses, the order and flights are public.
+
+DECKS AND MONEY
+When a deck runs out, shuffle its discard pile to form a new draw pile. If both are empty, skip that draw. Draw credit cards privately, add their values to your written balance, and immediately put them face down in the credit discard. Keep both discard piles face down. Credits are not limited by the number of printed credit cards; use a pencil, not the credit cards, to represent balances. When spending or transferring credits, change the balances. Resource and Power cards in hand are not money.
+
+TURN: FOLLOW THIS ORDER
+1. At the start of this player's turn slot, resolve this player's due missiles, oldest first, before anything else. If the game ends, stop. Even an eliminated player's slot still occurs for this purpose; they take no normal turn.
+2. If still alive, remove this player's Shield marker. Take the normal Resource/Power draw. With Survey Arrays, set aside the top candidates instead of choosing yet. Then take Hermes' extra draw if due, and take the normal credit draw. Now choose one Survey candidate and put the rest back on top in their original order. Finally take all Mine and Credit Foundry bonus draws in site order. Skip any draw when its deck and discard are empty. The first turn counts as turn 1.
+3. You may play at most one Power card from your hand, before your main action. Follow it, then discard it. Overcharge and Breach apply to your next attack this turn only; remove unused markers at turn end. Shield stays until step 2 of your next living turn.
+4. Take exactly one main action: draw one extra Resource/Power card; exchange one Resource card for a credit draw; build; salvage; attack; or complete a trade involving an installed Structure. A regular card/credit trade is not a main action.
+5. End your turn. Remove unused Overcharge and Breach markers. Play passes to the next seat in the original order, including eliminated seats with due strikes.
+
+PLANETS
+Hermes: on every even-numbered own turn, draw one extra Resource/Power card at turn start. Keep a turn count.
+Endor: has five build sites, not four. Pays printed credit costs.
+Arak: each strike has a 40% chance to ignore one chosen active Defense. Draw one numbered chance token blindly; 1-4 succeeds, 5-10 fails. Return and mix it after every draw. Defensive Structures cost 150% of printed credits, rounded up.
+Gem: all Structures cost 65% of printed credits, rounded up. Reduce only Gem's normal turn-start credit draw by 1, to a minimum of zero. Do not reduce setup, exchange, or Foundry draws.
+For quick pricing: Gem pays 2, 7 or 10 credits for printed prices of 3, 10 or 15 respectively. Arak pays 5 or 15 credits for Defense cards printed at 3 or 10.
+
+STRUCTURES AND BUILDING
+Each planet has four build sites, except Endor with five. A site holds at most one Structure. To build as your main action, take an available Structure, place it by an empty numbered site, pay exactly its printed Resource cards from your hand, and subtract at least the credit price from your balance. Gem and Arak adjust the credit price as above. You may overpay, but do not get the excess back. Tuck the paid Resource cards under the Structure: they remain tied to it, not in the discard. Structure effects work while installed. There are only two of each design in the supply.
+
+SALVAGE
+As your main action, remove one of your Structures. Take back half its original paid Resource cards, rounded down, chosen from those tucked under it. Each of your installed Recycling Centres adds one Resource to that refund, up to the number originally paid. Count even the Recycling Centre being salvaged. Add half the Structure's printed credit cost, rounded down, to your balance, regardless of planet discounts or overpayment. Put any remaining tucked cards into the Resource/Power discard and return the Structure to the shared supply.
+
+TRADE
+Living players can agree to exchange Resource/Power cards and credits at any time. Both must actually have what they offer. Exchange simultaneously; no main action is used.
+An installed Structure can be included only if the player proposing the trade is taking their own turn and has not used their main action. Both players need an already-empty destination site for each incoming Structure. Exchange the cards, credits and Structures together; the proposer uses their main action. The original tucked payment follows the Structure. Do not move a Structure into a site that is only made empty by the same trade. Either player may refuse.
+
+ATTACK
+As your main action, choose one of your installed weapons and another living planet within range. Range follows player turn order, not the printed planet positions: the nearest living player in each direction is adjacent. Skip eliminated players. With two or three living players, every opponent is adjacent.
+Choose either the planet itself or one numbered site, even an empty one. Pulse Cannon strikes now for 2 damage. Attack Missile launches now and strikes at the start of your next own turn slot for 3 damage. The weapon stays installed and may be used again on a later turn. Overcharge adds 1 damage; Breach ignores 1 Defense. Record these effects with a delayed missile at launch. A missile keeps its chosen target and site even if the weapon or attacker is later destroyed.
+
+RESOLVE A STRIKE
+1. If its target is already eliminated, discard the strike. For a planet-targeting strike only, an installed Deflector Array must be destroyed and returned to supply first; discard its tucked Resource cards. Redirect the strike to a random adjacent living player of the original target, which may be the attacker. If there are two candidates, draw a chance token: 1-5 chooses the first clockwise from the original target and 6-10 the other. Return the token. If only one candidate exists, choose it. Do not trigger another Deflector Array on the redirected target.
+2. If the attacker is Arak, draw a chance token. On 1-4, if Arak is still alive and the target has a Defense, Arak chooses one Defense to ignore. An eliminated Arak cannot choose one. Breach and a successful Arak ability can each ignore one Defense.
+3. Each installed Ablative Plating and active Shield gives 1 Defense. Subtract effective Defense from strike damage, minimum zero. Defense is not consumed. A strike at a site with positive remaining damage destroys the Structure there, if any; discard its tucked Resource cards and return it to supply. A strike at an empty site does nothing. A planet strike removes that much life, minimum zero.
+4. At zero life, the player is eliminated immediately: return their Structures to supply, discard their hand and tucked Resource cards, erase their credits and remove their status markers. Cancel missiles targeting them, but keep missiles they launched at other living players. After all strikes due at this timing point have resolved, if only one planet remains, it wins; if none remain, the game is a draw. If the game has ended, do not resolve later turn slots.
+
+FLIGHT LOG
+When launching a missile, record the launcher's seat, target, planet or numbered site, damage and Breach, in launch order. Place a rocket by the target on the central map as a visual reminder. At the beginning of the launcher's next seat slot, resolve their entries oldest first and cross them out, even if the launcher has been eliminated. If a target is eliminated before impact, cross out attacks aimed at it. Resolve only the launcher's due strikes, not everyone else's. This keeps the animations' information visible without needing a screen.
+
+QUICK EXAMPLE
+Hermes fires a Pulse Cannon at Endor's planet for 2 damage. Endor has one Ablative Plating, so it takes 1 damage and drops from 3 life to 2. If Hermes had played Breach first, that one Defense would be ignored and Endor would take 2 damage. If Endor had a Deflector Array, it would redirect the planet strike before damage instead.
+
+QUICK TURN REFERENCE
+Due missiles -> remove own Shield -> draw Resource/Power and credits plus bonuses -> optionally play one Power -> take one main action -> end turn.
+Main actions: draw / exchange / build / salvage / attack / Structure trade.

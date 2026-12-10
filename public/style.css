@@ -242,6 +242,18 @@ main:not(:has(#fleet:not([hidden]))) > section { margin: 0; border-color: #60757
 .lobby-orbit { position: absolute; right: 7%; width: min(35vw, 24rem); aspect-ratio: 1; border: 1px solid #d5d5a77a; border-radius: 50%; transform: rotate(-25deg); animation: lobby-orbit 36s linear infinite; }
 @keyframes lobby-orbit { from { transform: rotate(-25deg); } to { transform: rotate(335deg); } }
 #lobby-motion-toggle { position: absolute; z-index: 2; top: .8rem; right: .8rem; padding: .4rem .6rem; border: 1px solid #8a9f91; background: #1b3333; color: #f9f4e8; font-size: .75rem; }
+.audio-controls { position: relative; z-index: 4; flex: 0 0 auto; color: #f9f4e8; font-size: .75rem; }
+.audio-controls > summary { padding: .4rem .6rem; border: 1px solid #8a9f91; border-radius: 6px; background: #1b3333; cursor: pointer; list-style: none; }
+.audio-controls > summary::-webkit-details-marker { display: none; }
+.audio-controls[open] > summary { border-color: #ffd487; }
+.audio-controls-panel { position: absolute; top: calc(100% + .4rem); right: 0; z-index: 20; display: grid; gap: .65rem; width: min(18rem, calc(100vw - 2rem)); padding: .85rem; border: 1px solid #8a9f91; border-radius: .6rem; background: #172a2c; box-shadow: 0 12px 30px #0009; }
+.audio-controls-panel label { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: center; gap: .5rem; width: auto; color: #f9f4e8; }
+.audio-controls-panel label.audio-enable { display: flex; }
+.audio-controls-panel label span { display: flex; align-items: center; gap: .4rem; }
+.audio-controls-panel input[type="range"] { width: 100%; min-width: 0; padding: 0; accent-color: #ffd487; }
+.audio-controls-panel output { min-width: 2.5rem; color: #d7e4dc; text-align: right; font-variant-numeric: tabular-nums; }
+.audio-controls-panel p { margin: 0; color: #d7e4dc; font-size: .7rem; line-height: 1.4; }
+.audio-controls-lobby { position: absolute; top: 3rem; right: .8rem; }
 .lobby-orbit::before, .lobby-orbit::after { content: ''; position: absolute; inset: 14%; border: 1px solid #b2d1bd66; border-radius: 50%; }
 .lobby-orbit::after { inset: -17% 20%; transform: rotate(65deg); }
 .lobby-orbit span { position: absolute; inset: 28%; border-radius: 50%; background: repeating-linear-gradient(165deg, transparent 0 12px, #e0e9c03b 13px 15px), radial-gradient(circle at 30% 25%, #f6d79d, #b57863 50%, #52485b); box-shadow: inset -15px -15px 20px #26333a88, 0 16px 30px #07141577; }

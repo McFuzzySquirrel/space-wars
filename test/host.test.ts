@@ -69,6 +69,7 @@ test('the host serves a self-contained client and scannable joining information'
   assert.match(pageSource, /Space Wars/);
   assert.match(pageSource, /<dialog id="guide-dialog" aria-labelledby="guide-title">/);
   assert.equal((pageSource.match(/data-open-guide/g) ?? []).length, 2);
+  assert.equal((pageSource.match(/data-audio-enabled/g) ?? []).length, 3);
   const client = await fetch(`${origin}/client.js`);
   assert.equal(client.status, 200);
   const clientSource = await client.text();
@@ -82,6 +83,14 @@ test('the host serves a self-contained client and scannable joining information'
   const battleModule = await fetch(`${origin}/battle-view.js`);
   assert.equal(battleModule.status, 200);
   assert.match(battleModule.headers.get('content-type') ?? '', /javascript/);
+  const audioModule = await fetch(`${origin}/audio.js`);
+  assert.equal(audioModule.status, 200);
+  assert.match(audioModule.headers.get('content-type') ?? '', /javascript/);
+  assert.match(await audioModule.text(), /export class GameAudio/);
+  const music = await fetch(`${origin}/audio/ambient-loop.wav`);
+  assert.equal(music.status, 200);
+  assert.match(music.headers.get('content-type') ?? '', /audio\/wav/);
+  assert.equal((await music.arrayBuffer()).byteLength > 44, true);
   const join = await fetch(`${origin}/join.json`);
   assert.equal(join.status, 200);
   const entries: unknown = await join.json();

@@ -1,5 +1,6 @@
 import { buildPayment } from '/build-payment.js';
 import { StellarMap, shouldWatchAfterTurn } from '/battle-view.js';
+import { GameAudio, soundForEvent } from '/audio.js';
 
 const $ = (selector) => document.querySelector(selector);
 const status = $('#status');
@@ -35,6 +36,9 @@ let playerRetry;
 let controlRetry;
 let resetLobbyId;
 const projectiles = new Set();
+const gameAudio = new GameAudio({
+  onError: (error) => { message.textContent = `Audio: ${error.message}`; },
+});
 
 const cardEffects = {
   Metal: 'A resource used to build structures or exchange for space credits.',
@@ -192,6 +196,7 @@ function animateLaunch(player, target, onImpact) {
 
 function recordMatchEvent(event) {
   if (!state?.match || !event || typeof event !== 'object') return;
+  gameAudio.play(soundForEvent(event));
   const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'A player';
   let text;
   if (event.kind === 'draw') text = 'You drew a card.';
@@ -261,6 +266,41 @@ for (const toggle of motionToggles) {
     if (disabled) for (const animation of projectiles) animation.cancel();
   });
 }
+function syncAudioControls() {
+  const volumes = gameAudio.getVolumes();
+  for (const toggle of document.querySelectorAll('[data-audio-enabled]')) {
+    toggle.checked = gameAudio.isEnabled();
+  }
+  for (const slider of document.querySelectorAll('[data-audio-volume]')) {
+    const channel = slider.dataset.audioVolume;
+    if (channel !== 'music' && channel !== 'effects') continue;
+    const percentage = Math.round(volumes[channel] * 100);
+    slider.value = String(percentage);
+    slider.parentElement.querySelector('[data-audio-value]').textContent = `${percentage}%`;
+  }
+}
+for (const toggle of document.querySelectorAll('[data-audio-enabled]')) {
+  toggle.addEventListener('change', async () => {
+    try {
+      await gameAudio.setEnabled(toggle.checked);
+      message.textContent = toggle.checked ? 'Audio enabled.' : 'Audio muted.';
+    } catch (error) {
+      message.textContent = `Audio: ${error.message}`;
+    }
+    syncAudioControls();
+  });
+}
+for (const slider of document.querySelectorAll('[data-audio-volume]')) {
+  slider.addEventListener('input', () => {
+    try {
+      gameAudio.setVolume(slider.dataset.audioVolume, Number(slider.value) / 100);
+    } catch (error) {
+      message.textContent = `Audio: ${error.message}`;
+    }
+    syncAudioControls();
+  });
+}
+syncAudioControls();
 
 const planetAbilities = {
   Hermes: 'Draw one additional Resource/Power card on each even-numbered own Turn.',
