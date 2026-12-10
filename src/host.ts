@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { readFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Match, MatchSetupError } from './match.js';
 import { SaveStore, type SavedMatch } from './saves.js';
+import { parseVerifier, validPassword, verifyPassword } from './credentials.js';
 
 class PersistenceError extends Error {}
 
@@ -20,17 +21,18 @@ function persistence<T>(operation: () => T): T {
   }
 }
 
-export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number; saveDir?: string; advertisedUrl?: string }) {
+export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number; saveDir?: string; advertisedUrl?: string; passwordVerifier?: string }) {
+  const passwordVerifier = options.passwordVerifier === undefined ? undefined : parseVerifier(options.passwordVerifier);
   let advertisedUrl: string | undefined;
   if (options.advertisedUrl !== undefined) {
     let url: URL;
     try {
       url = new URL(options.advertisedUrl);
     } catch {
-      throw new Error('SPACE_WARS_URL must be an HTTP origin, for example http://192.168.1.10:3000.');
+      throw new Error('SPACE_WARS_URL must be an HTTP/HTTPS origin, for example http://192.168.1.10:3000.');
     }
-    if (url.protocol !== 'http:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-      throw new Error('SPACE_WARS_URL must be an HTTP origin without credentials, path, query, or fragment.');
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+      throw new Error('SPACE_WARS_URL must be an HTTP/HTTPS origin without credentials, path, query, or fragment.');
     }
     advertisedUrl = url.href;
   }
@@ -56,6 +58,11 @@ export async function startHost(options: { port: number; host: string; randomInd
       response.end(JSON.stringify(joinEntries));
       return;
     }
+    if (request.url === '/hosting.json') {
+      response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      response.end(JSON.stringify({ passwordEnabled: !!passwordVerifier }));
+      return;
+    }
     const asset = assets.get(request.url ?? '');
     if (!asset) {
       response.writeHead(404).end('Not found');
@@ -64,7 +71,13 @@ export async function startHost(options: { port: number; host: string; randomInd
     response.writeHead(200, { 'Content-Type': asset.type });
     response.end(asset.content);
   });
-  const sockets = new WebSocketServer({ server, path: '/lobby', maxPayload: 4096 });
+  const sockets = new WebSocketServer({
+    server, path: '/lobby', maxPayload: 4096,
+    verifyClient: ({ origin, req }: { origin: string; req: IncomingMessage }) => {
+      if (!origin) return true;
+      return origin === (advertisedUrl ? new URL(advertisedUrl).origin : `http://${req.headers.host}`);
+    },
+  });
   const controlToken = randomBytes(32).toString('hex');
   type Seat = { id: string; name: string; code: string; client?: WebSocket };
   type Pending = { id: string; name: string; client: WebSocket };
@@ -75,6 +88,21 @@ export async function startHost(options: { port: number; host: string; randomInd
   const controls = new Set<WebSocket>();
   const issuedCodes = new Set([hostSeat.code]);
   const eliminatedSeats = new Set<string>();
+  const loginAttempts = new Map<string, { count: number; until: number }>();
+  let loginWindow = { count: 0, until: 0 };
+  let pendingLogins = 0;
+  const allowLogin = (address: string) => {
+    const now = Date.now();
+    for (const [key, value] of loginAttempts) if (value.until <= now) loginAttempts.delete(key);
+    if (loginWindow.until <= now) loginWindow = { count: 0, until: now + 60_000 };
+    const entry = loginAttempts.get(address) ?? { count: 0, until: now + 60_000 };
+    if (entry.count >= 5 || loginWindow.count >= 30 || pendingLogins >= 2 ||
+        (!loginAttempts.has(address) && loginAttempts.size >= 256)) return false;
+    entry.count++;
+    loginWindow.count++;
+    loginAttempts.set(address, entry);
+    return true;
+  };
   let phase: 'lobby' | 'match' = 'lobby';
   let match: Match | undefined;
   let saved: SavedMatch | undefined;
@@ -83,7 +111,7 @@ export async function startHost(options: { port: number; host: string; randomInd
     if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
   };
   const sendHost = (client: WebSocket) => {
-    send(client, { type: 'host', seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code, hostEntries });
+    send(client, { type: 'host', token: controlToken, seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code, hostEntries });
   };
   const nameKey = (name: string) => name.trim().toLowerCase();
   const code = () => {
@@ -166,11 +194,11 @@ export async function startHost(options: { port: number; host: string; randomInd
     }
   }
 
-  sockets.on('connection', (client) => {
+  sockets.on('connection', (client, request) => {
     client.on('error', (error) => console.error('Lobby connection error:', error.message));
     broadcast();
     publish();
-    client.on('message', (data) => {
+    client.on('message', async (data) => {
       let message: unknown;
       try {
         message = JSON.parse(data.toString());
@@ -188,6 +216,30 @@ export async function startHost(options: { port: number; host: string; randomInd
         return;
       }
       try {
+      if (action.type === 'host-password') {
+        if (!passwordVerifier || !validPassword(action.password)) {
+          send(client, { type: 'host-auth-error', message: 'Invalid host password.' });
+          return;
+        }
+        if (!allowLogin(request.socket.remoteAddress ?? 'unknown')) {
+          send(client, { type: 'host-auth-error', message: 'Too many host login attempts. Wait a minute and try again.' });
+          return;
+        }
+        pendingLogins++;
+        let valid: boolean;
+        try {
+          valid = await verifyPassword(action.password, passwordVerifier);
+        } finally {
+          pendingLogins--;
+        }
+        if (!valid) {
+          send(client, { type: 'host-auth-error', message: 'Invalid host password.' });
+          return;
+        }
+        if (client.readyState !== WebSocket.OPEN) return;
+        action.type = 'host';
+        action.token = controlToken;
+      }
       if (action.type === 'host' && action.token === controlToken &&
           !seats.some((seat) => seat.client === client)) {
         const pendingIndex = pending.findIndex((entry) => entry.client === client);
@@ -195,6 +247,23 @@ export async function startHost(options: { port: number; host: string; randomInd
         controls.add(client);
         sendHost(client);
         saveList(client);
+        publish();
+      } else if (action.type === 'host') {
+        send(client, { type: 'host-auth-error', message: 'Host access expired or is invalid. Enter the host password or use a current private host link.' });
+      } else if (action.type === 'new-game' && controls.has(client)) {
+        if (match) match.onCheckpoint = undefined;
+        match = undefined;
+        saved = undefined;
+        phase = 'lobby';
+        pending.splice(0);
+        eliminatedSeats.clear();
+        hostSeat = { id: id(), name: hostSeat.name, code: code() };
+        seats.splice(0, seats.length, hostSeat);
+        for (const connection of sockets.clients) send(connection, { type: 'new-lobby', id: hostSeat.id });
+        for (const control of controls) {
+          sendHost(control);
+          saveList(control);
+        }
         publish();
       } else if (action.type === 'list-saves' && controls.has(client)) {
         saveList(client);
@@ -247,7 +316,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           }
         }
         restored.resumeEliminatedSlot();
-        sendHost(client);
+        for (const control of controls) sendHost(control);
         publish();
       } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
           typeof action.code === 'string') {

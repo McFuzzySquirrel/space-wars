@@ -3,6 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "space-wars": "scripts/space-wars.js"
+  },
+  "files": [
+    "Containerfile",
+    ".containerignore",
+    "npm-shrinkwrap.json",
+    "src",
+    "public",
+    "scripts/space-wars.js",
+    "tsconfig.json"
+  ],
   "engines": {
     "node": ">=20"
   },

@@ -2,19 +2,25 @@
 
 ## Who This Is For
 
-This guide is for players and the person hosting a two-to-four-player Space Wars Match. The Host runs the game on a computer; everyone plays in a browser on the same local network.
+This guide is for players and the Host of a two-to-four-player Space Wars Match. Everyone plays in a browser. The server can run on a separate computer/container; it must remain reachable on a trusted LAN, a connected tailnet, or through the administrator's HTTPS reverse proxy.
 
 ## Before You Begin
 
-The Host needs Node.js 20 or newer and the project dependencies installed, or a built Podman image. Players need a browser and network access to the host computer. See the [administrator guide](admin-guide.md) for setup and firewall guidance.
+Players need a browser and a reachable game URL; they install nothing. The person operating the server needs Node.js 20+ and npm, plus Podman for container hosting. See the [administrator guide](admin-guide.md) for installation, addressing and firewall guidance.
 
 ## Sign In and First Use
 
-There are no persistent accounts. The Host starts the server with `npm start`, opens the private host-only localhost URL printed in the terminal, and shares a LAN URL or QR code from the Lobby. Do not share the host-only URL.
+There are no persistent accounts. With direct `npm start` hosting, the Host opens the private host-only URL printed in the terminal and shares the separate player URL or QR code. Do not share the host-only URL.
 
-To play and manage the game on another device, the Host opens **Move host controls to another device** under Host controls and scans the private QR code or opens its link on that device. Use a reachable address on the same trusted network. The new device reclaims the Host Seat; the original player connection is replaced, but any open Host controls remain authorized until the host restarts. The host computer must stay running.
+For a password-enabled Podman server, open the same ordinary game URL as everyone else and enter the host password under **Host controls**. You can regain controls from another device or days later without restarting the server. Keep the password private. Browser refreshes remember host access in that tab; after a server restart, enter the password again.
 
-Open a shared LAN URL, enter a display name, and select **Request a Seat**. The Host approves or rejects the request. Names must be nonempty and unique ignoring case. After approval, keep your reconnect code private: someone with your name and code can take over your Seat. Your browser also stores the identity locally.
+Use **Copy invite link** under **Invite your crew** and paste it into your own messaging app. It copies a player URL without host credentials. If automatic copying is unavailable, select and copy the displayed URL manually.
+
+To play and manage the game on another device, enter the host password there or use **Move host controls to another device** and its private QR code/link. Use an address reachable from that device. The new device reclaims the Host Seat; the original player connection is replaced, but other authenticated Host controls remain usable. A control connection automatically reconnects while its session token remains valid; restarting the server invalidates it. The server must stay running.
+
+Open a shared player URL, enter a display name, and select **Request a Seat**. The Host approves or rejects the request. Names must be nonempty and unique ignoring case. After approval, keep your reconnect code private: someone with your name and code can take over your Seat. Your browser also stores the identity locally.
+
+The host password unlocks administrative controls; a Seat's reconnect code only reclaims that Seat. Neither belongs in a player invitation.
 
 The Host has a Seat automatically and can change its name in the Lobby. A disconnected player keeps their Lobby Seat until the Host removes it. Rejected players can request again.
 
@@ -30,9 +36,15 @@ Select **How to play** in the Lobby or command table for a quick rules and contr
 
 The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
 
+### Continue or start another game
+
+Leave the server running to continue the current Match after disconnecting; reclaim your Seat as usual. To start over, even before a Match finishes, the Host selects **New game / return to Lobby** and confirms. The Host automatically gets a fresh Host Seat; everyone else requests a new Seat. Old Seat codes no longer claim Seats in the new Lobby, but still apply when the corresponding saved Match is loaded. Existing saves remain available, but unfinished-Turn progress is not captured when returning to the Lobby. To resume an older Match, the Host first returns to the Lobby, then chooses it in **Saved Matches**.
+
+Anyone with the host password can recover Host controls. Several devices may have controls open, but reclaiming the single Host Seat moves that player connection to the newest device.
+
 ### Watch a Match
 
-Anyone on the trusted network can open the shared player URL and select **Watch battle** without requesting a Seat. The stellar map shows all four worlds around the sun, with missile trajectories, confirmed impacts and redirections. Telemetry follows the active Player automatically as Turns change; select any Planet to inspect it until the next Turn. Installation icons appear around each Planet's rim, and a blue field marks an installed Ablative Plating or Deflector Array, or an active Shield Power card. These defenses have different effects; see the installation details for their rules. Player readouts show the Turn order; unclaimed and eliminated worlds remain identifiable. Map positions are a diagram, not a measure of Attack range.
+Anyone who can reach the shared player URL can select **Watch battle** without requesting a Seat. The stellar map shows all four worlds around the sun, with missile trajectories, confirmed impacts and redirections. Telemetry follows the active Player automatically as Turns change; select any Planet to inspect it until the next Turn. Installation icons appear around each Planet's rim, and a blue field marks an installed Ablative Plating or Deflector Array, or an active Shield Power card. These defenses have different effects; see the installation details for their rules. Player readouts show the Turn order; unclaimed and eliminated worlds remain identifiable. Map positions are a diagram, not a measure of Attack range.
 
 Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
 
@@ -42,11 +54,11 @@ Structure supply cards show the title, illustration and compact icon-and-number 
 
 ## Offline and Reconnect Behavior
 
-After dependencies are installed, hosting and playing do not require internet access; the LAN and host must remain available. A disconnected Seat is retained, and the Match waits when its player is needed. During Planet selection it waits for disconnected players.
+After dependencies/image inputs are installed, local LAN play does not require internet access; the LAN and server must remain available. Access through a remote public URL still needs its network/proxy connection. A disconnected Seat is retained, and the Match waits when its player is needed. During Planet selection it waits for disconnected players.
 
 Reopen the game to reconnect. If the browser does not restore your identity, open **Already have a seat?** and enter your display name and reconnect code. A successful reclaim replaces any previous connection to that Seat. If you lose your code, ask the Host to verify your identity outside the game, reset the code, and send the replacement privately.
 
-After a host restart, the Host must explicitly load the saved Match. Reclaim your Seat with its existing name and code, or the replacement code if it was reset. Gameplay after the last completed-Turn checkpoint is rolled back; persisted Seat forfeits and code resets remain.
+After a server restart, the Host unlocks controls again and explicitly loads a saved Match. Reclaim your Seat with its existing name and code, or the replacement code if it was reset. Setup and Planet-selection progress have recovery checkpoints; once Turns begin, gameplay after the last completed-Turn checkpoint is rolled back while persisted forfeits and code resets remain.
 
 ## Statuses and Notifications
 
@@ -62,12 +74,14 @@ The interface supports desktop and mobile layouts, labeled controls, keyboard-op
 
 ## Privacy and Data Handling
 
-Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. The private Host link and QR code grant Host control and must not be shared with other players; connections are unencrypted.
+Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. The private Host link, QR code and host password grant Host control and must not be shared with other players. The game uses HTTP without TLS unless an HTTPS proxy is configured; direct connections between Tailscale devices are protected by Tailscale. See the [hosting guide](admin-guide.md#tailscale-tailnet).
 
 ## Troubleshooting
 
 - **Cannot connect:** Check that the host is running, both devices are on the same LAN, the chosen address is reachable, and the host firewall allows its port. Some networks isolate clients.
 - **Cannot start:** All reserved Seats must be connected and there must be two to four players.
+- **Host login rejected:** Use the server's host password, not your reconnect code. After too many attempts, wait a minute. A lost host password needs the administrator's [recovery procedure](admin-guide.md#change-settings-or-recover-a-password).
+- **Host access expired:** A server restart invalidates remembered Host access. Enter the password again, or use the current private link for token-only hosting.
 - **Cannot reclaim:** Check the name and current code. A reset invalidates the old code; a forfeited Seat cannot be reclaimed.
 - **Match is waiting:** Reconnect the needed player, or discuss forfeiting an abandoned Seat with the Host. Forfeiture is permanent.
 - **Saving failed:** Stop attempting actions; the Host should restart and load the last recoverable Match as described in the [administrator guide](admin-guide.md#recovery-and-support).

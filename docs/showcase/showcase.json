@@ -1,6 +1,6 @@
 {
   "name": "Space Wars",
-  "generatedAt": "2026-12-09T20:44:22.535Z",
+  "generatedAt": "2026-12-10T20:18:23.198Z",
   "scenes": [
     {
       "name": "walkthrough",
@@ -12,6 +12,10 @@
         {
           "name": "02-crew-ready",
           "path": "screens/02-crew-ready.png"
+        },
+        {
+          "name": "02b-player-invitations",
+          "path": "screens/02b-player-invitations.png"
         },
         {
           "name": "03-mobile-lobby",
