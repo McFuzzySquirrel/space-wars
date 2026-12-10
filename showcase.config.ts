@@ -298,6 +298,9 @@ const sceneSteps = [
   { scroll: 380 },
   { wait: 400 },
   { screenshot: '02-crew-ready' },
+  { scroll: { selector: '#join-panel' } },
+  { wait: 400 },
+  { screenshot: '02b-player-invitations' },
   { viewport: 'mobile' },
   { run: async ({ page }: any) => { await page.evaluate(() => window.scrollTo(0, 0)); } },
   { wait: 400 },
@@ -355,6 +358,7 @@ const sceneSteps = [
     run: async ({ page }: any) => {
       const scene = (globalThis as any).__showcaseScene;
       await playTurns(scene.pages, 4);
+      if (await page.locator('#leave-battle').isVisible()) await page.click('#leave-battle');
       await page.waitForTimeout(600);
     },
   },
@@ -405,7 +409,7 @@ const config = {
   mask: ['#private-code', '#reset-code', '.private-code', '#host-addresses'],
   readme: {
     title: 'Space Wars showcase',
-    intro: 'Explore the LAN lobby, planet selection, command table and live battle view, captured at desktop and mobile sizes.',
+    intro: 'Explore player invitations, the Lobby, planet selection, command table and live stellar map at desktop and mobile sizes.',
   },
   scenes: [
     {
@@ -421,9 +425,24 @@ const config = {
     fps: 8,
     steps: [
       { goto: GIF_URL },
+      {
+        run: async ({ page }: any) => {
+          await page.evaluate(() => {
+            // Keep static holds visible to Chromium's screencast timestamps.
+            const marker = document.createElement('span');
+            marker.style.cssText = 'position:fixed;right:0;top:0;width:1px;height:1px;z-index:2147482999;pointer-events:none;background:#fff';
+            document.body.append(marker);
+            let light = false;
+            setInterval(() => {
+              light = !light;
+              marker.style.background = light ? '#fff' : '#eee';
+            }, 500);
+          });
+        },
+      },
       { waitFor: '#request-name' },
-      { caption: [1, 'Gather your crew', 'Two to four players on one local network'] },
-      { wait: 300 },
+      { caption: [1, 'Gather your crew', 'Two to four players join a shared Lobby'] },
+      { wait: 1200 },
       {
         run: async ({ page }: any) => {
           const browser = page.context().browser();
@@ -443,9 +462,10 @@ const config = {
           await page.evaluate(() => window.scrollTo(0, 0));
         },
       },
-      { wait: 900 },
       { scroll: { selector: '#roster-panel' } },
-      { wait: 700 },
+      { caption: [2, 'Invite your crew', 'Share a player link or scan a QR code'] },
+      { scroll: { selector: '#join-panel' } },
+      { wait: 2000 },
       {
         run: async ({ page }: any) => {
           const gif = (globalThis as any).__showcaseGif;
@@ -458,8 +478,8 @@ const config = {
           await driveSelectionUntil(page, gif.pages, gifWishes);
         },
       },
-      { caption: [2, 'Claim a planet', 'Every planet has its own advantage'] },
-      { wait: 900 },
+      { caption: [3, 'Claim a planet', 'Every planet has its own advantage'] },
+      { wait: 2000 },
       {
         run: async ({ page }: any) => {
           const gif = (globalThis as any).__showcaseGif;
@@ -467,8 +487,8 @@ const config = {
           await page.waitForTimeout(500);
         },
       },
-      { caption: [3, 'Command your table', 'Build, trade and battle until one planet remains'] },
-      { wait: 900 },
+      { caption: [4, 'Command your table', 'Build, trade and battle until one planet remains'] },
+      { wait: 1500 },
       {
         run: async ({ page }: any) => {
           const gif = (globalThis as any).__showcaseGif;
@@ -478,9 +498,9 @@ const config = {
           await page.waitForTimeout(500);
         },
       },
-      { wait: 500 },
       { click: '.hand-card' },
-      { wait: 900 },
+      { caption: [5, 'Inspect your cards', 'Explore abilities and costs before deciding'] },
+      { wait: 1800 },
       { click: '#card-dialog-close' },
       { click: '#build-option summary' },
       {
@@ -504,8 +524,8 @@ const config = {
           await page.waitForTimeout(400);
         },
       },
-      { caption: [4, 'Build, trade and strike', 'Inspect cards, install structures and defend your planet'] },
-      { wait: 500 },
+      { caption: [6, 'Build, trade and strike', 'Install structures and defend your planet'] },
+      { wait: 800 },
       { click: '#build-form button[type="submit"]' },
       { wait: 1200 },
       {
@@ -518,7 +538,18 @@ const config = {
           await page.waitForTimeout(500);
         },
       },
-      { wait: 900 },
+      { wait: 1000 },
+      { click: '#fleet-watch-battle' },
+      { caption: [7, 'Explore the stellar map', 'Watch planets, defenses and battle activity'] },
+      { wait: 2200 },
+      { click: '#stellar-worlds .stellar-world' },
+      { wait: 1000 },
+      {
+        run: async () => {
+          const gif = (globalThis as any).__showcaseGif;
+          await Promise.all(gif.contexts.map((context: AnyContext) => context.close()));
+        },
+      },
     ],
   },
   video: {

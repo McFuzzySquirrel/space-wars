@@ -1,7 +1,6 @@
 # Space Wars showcase
 
-A three-player demo of the LAN lobby, planet selection and command table, captured at desktop and mobile sizes.
-The stellar map screenshots show a separate four-player Match, with installation icons, defensive fields and public Planet/Player readouts.
+Explore player invitations, the Lobby, planet selection, command table and live stellar map at desktop and mobile sizes.
 
 ![Space Wars showcase](space-wars.gif)
 
@@ -12,6 +11,8 @@ The stellar map screenshots show a separate four-player Match, with installation
 ![walkthrough 01-lobby](screens/01-lobby.png)
 
 ![walkthrough 02-crew-ready](screens/02-crew-ready.png)
+
+![walkthrough 02b-player-invitations](screens/02b-player-invitations.png)
 
 ![walkthrough 03-mobile-lobby](screens/03-mobile-lobby.png)
 
@@ -25,6 +26,6 @@ The stellar map screenshots show a separate four-player Match, with installation
 
 ![walkthrough 08-mobile-command-table](screens/08-mobile-command-table.png)
 
-![Desktop stellar map with four planets, installation icons and public telemetry](screens/09-battle-view.png)
+![walkthrough 09-battle-view](screens/09-battle-view.png)
 
-![Mobile stellar map with four planets and public telemetry](screens/10-mobile-battle-view.png)
+![walkthrough 10-mobile-battle-view](screens/10-mobile-battle-view.png)

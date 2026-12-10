@@ -19,6 +19,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Changed
 
+- Refreshed the showcase with player invitations and a slower tour of the stellar map.
 - Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
 - Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.
 - Interactive setup and hosting documentation include a Tailscale tailnet example and explain interface exposure.
