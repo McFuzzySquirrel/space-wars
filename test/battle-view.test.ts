@@ -2,7 +2,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const moduleUrl = new URL('../public/battle-view.js', import.meta.url).href;
-const { StellarMap } = await import(moduleUrl);
+const { StellarMap, shouldWatchAfterTurn } = await import(moduleUrl);
+
+test('completed Turns open the map only after an authoritative advance to another Player', () => {
+  const ownTurn = { stage: 'ready', viewerId: 'one', currentTurn: 'one' };
+  const otherTurn = { ...ownTurn, currentTurn: 'two' };
+  assert.equal(shouldWatchAfterTurn(ownTurn, otherTurn), true);
+  assert.equal(shouldWatchAfterTurn(ownTurn, ownTurn), false);
+  assert.equal(shouldWatchAfterTurn(otherTurn, { ...otherTurn, currentTurn: 'three' }), false);
+  assert.equal(shouldWatchAfterTurn(otherTurn, ownTurn), false);
+  assert.equal(shouldWatchAfterTurn(undefined, otherTurn), false);
+  assert.equal(shouldWatchAfterTurn(ownTurn, undefined), false);
+  assert.equal(shouldWatchAfterTurn({ ...ownTurn, viewerId: undefined }, otherTurn), false);
+  assert.equal(shouldWatchAfterTurn(ownTurn, { ...otherTurn, viewerId: 'two' }), false);
+  assert.equal(shouldWatchAfterTurn({ ...ownTurn, stage: 'selection' }, otherTurn), false);
+  assert.equal(shouldWatchAfterTurn(ownTurn, { ...otherTurn, stage: 'selection' }), false);
+  assert.equal(shouldWatchAfterTurn(ownTurn, { ...otherTurn, stage: 'finished' }), false);
+  assert.equal(shouldWatchAfterTurn(ownTurn, { ...otherTurn, currentTurn: null }), false);
+});
 
 class Element {
   children: Element[] = [];

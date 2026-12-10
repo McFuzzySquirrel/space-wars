@@ -1,5 +1,5 @@
 import { buildPayment } from '/build-payment.js';
-import { StellarMap } from '/battle-view.js';
+import { StellarMap, shouldWatchAfterTurn } from '/battle-view.js';
 
 const $ = (selector) => document.querySelector(selector);
 const status = $('#status');
@@ -625,11 +625,26 @@ function renderMatch() {
     const text = document.createElement('span');
     const heading = document.createElement('strong');
     heading.textContent = card.name;
-    const details = document.createElement('span');
-    details.textContent = `${card.available} available · ${cost}, ${buildCredits} credits`;
-    const availability = document.createElement('small');
-    availability.textContent = !card.available ? 'Out of supply.' : payment ? paymentDescription(payment) : '';
-    text.append(heading, details, availability);
+    const costs = document.createElement('span');
+    costs.className = 'structure-costs';
+    for (const [resource, amount] of [...Object.entries(card.cost), ['Space credits', buildCredits]]) {
+      const badge = document.createElement('span');
+      badge.className = 'structure-cost';
+      badge.setAttribute('aria-label', `${amount} ${resource}`);
+      badge.title = `${amount} ${resource}`;
+      const icon = document.createElementNS($('.structure-symbols').namespaceURI, 'svg');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS(icon.namespaceURI, 'use');
+      use.setAttribute('href', `#cost-${resource.toLowerCase().replaceAll(' ', '-')}`);
+      icon.append(use);
+      badge.append(icon, document.createTextNode(String(amount)));
+      costs.append(badge);
+    }
+    const availability = !card.available ? 'Out of supply.' : payment ? paymentDescription(payment) : '';
+    item.title = `${card.available} available. ${availability}`;
+    item.setAttribute('aria-label', `${card.name}. ${cost}, ${buildCredits} Space credits. ${item.title}`);
+    text.append(heading, costs);
     item.append(structureArtwork(card.name), text);
     supply.append(item);
   }
@@ -641,8 +656,11 @@ function renderBattle() {
   view.hidden = !watching;
   if (!watching) return;
   const match = state.match;
-  $('#leave-battle').textContent = match?.viewerId ? 'Back to command table' : 'Back to game';
-  $('#battle-status').textContent = match ? $('#match-status').textContent : 'Waiting for the Host to start a Match.';
+  const myTurn = !!match?.viewerId && match.currentTurn === match.viewerId && match.stage === 'ready';
+  $('#leave-battle').textContent = myTurn ? 'Your Turn - return to game' : match?.viewerId ? 'Back to command table' : 'Back to game';
+  $('#battle-status').textContent = myTurn
+    ? 'Your Turn. Return to the game when you are ready.'
+    : match ? $('#match-status').textContent : 'Waiting for the Host to start a Match.';
   stellarMap.render(match, state.seats);
 }
 
@@ -652,6 +670,12 @@ function setWatching(value) {
   stellarMap.clearEffects();
   render();
   (value ? $('#battle-title') : state?.match ? $('#fleet-title') : $('#watch-battle')).focus();
+}
+function receiveState(data) {
+  const watch = shouldWatchAfterTurn(state?.match, data.match);
+  state = data;
+  if (watch && !watching) setWatching(true);
+  else render();
 }
 for (const control of [$('#watch-battle'), $('#fleet-watch-battle')]) {
   control.addEventListener('click', () => setWatching(true));
@@ -878,7 +902,7 @@ function connectPlayer() {
   socket.addEventListener('message', (event) => {
     const data = JSON.parse(event.data);
     if (data.type === 'lobby') count.textContent = `${data.connectedClients} ${data.connectedClients === 1 ? 'connection' : 'connections'} to the host`;
-    if (data.type === 'state') { state = data; render(); }
+    if (data.type === 'state') receiveState(data);
     if (data.type === 'match-event') recordMatchEvent(data.event);
     if (data.type === 'identity') {
       seatConnected = true;
@@ -973,7 +997,7 @@ function connectControl() {
       }
       render();
     }
-    if (data.type === 'state' && playerSocket?.readyState !== WebSocket.OPEN) { state = data; render(); }
+    if (data.type === 'state' && playerSocket?.readyState !== WebSocket.OPEN) receiveState(data);
     if (data.type === 'requests') { requests = data.requests; render(); }
     if (data.type === 'saves') { savedMatches = data.saves; render(); }
     if (data.type === 'renamed') {

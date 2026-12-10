@@ -157,7 +157,10 @@ async function isActiveTurn(page: AnyPage) {
 
 async function findActivePage(pages: AnyPage[]) {
   for (const page of pages) {
-    if (await isActiveTurn(page)) return page;
+    if (await isActiveTurn(page)) {
+      if (await page.locator('#leave-battle').isVisible()) await page.click('#leave-battle');
+      return page;
+    }
   }
   return null;
 }

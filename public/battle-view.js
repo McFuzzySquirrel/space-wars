@@ -6,6 +6,13 @@ const worlds = {
 };
 const namespace = 'http://www.w3.org/2000/svg';
 
+export function shouldWatchAfterTurn(previous, next) {
+  return !!previous?.viewerId && previous.viewerId === next?.viewerId &&
+    previous.stage === 'ready' && next.stage === 'ready' &&
+    previous.currentTurn === previous.viewerId && !!next.currentTurn &&
+    next.currentTurn !== next.viewerId;
+}
+
 function svg(tag, attributes) {
   const element = document.createElementNS(namespace, tag);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));

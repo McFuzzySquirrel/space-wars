@@ -315,6 +315,14 @@ main:not(:has(#fleet:not([hidden]))) button:focus-visible, .reclaim-details summ
 .supply-card.unavailable { background: #394443; color: #c4cfca; }
 .supply-card.unavailable .structure-art { fill: #a0aaa4; }
 .supply-card.unavailable small { color: #d3dad6; }
+.supply-card .structure-costs { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
+.supply-card .structure-cost { display: inline-flex; align-items: center; gap: .2rem; font-size: .75rem; font-variant-numeric: tabular-nums; }
+.structure-cost svg { width: 1rem; height: 1rem; fill: #b6d2cd; }
+.structure-cost .cost-detail { fill: #425956; }
+.structure-cost .cost-facet { fill: none; stroke: #425956; stroke-width: 1.5; }
+.structure-cost svg:has(use[href="#cost-energy"]) { fill: #ffe198; }
+.structure-cost svg:has(use[href="#cost-crystal"]) { fill: #99e4dc; }
+.structure-cost svg:has(use[href="#cost-space-credits"]) { fill: #efd18b; }
 .structure-illustration { display: grid; place-items: center; background: #425956; }
 .structure-illustration .structure-art { width: 8rem; height: 8rem; }
 .surface-site { justify-content: center; padding: .3rem; }

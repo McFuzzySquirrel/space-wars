@@ -36,6 +36,10 @@ Anyone on the trusted network can open the shared player URL and select **Watch 
 
 Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
 
+Ending your Turn automatically opens the stellar map after the Host confirms the Turn has advanced. You can return to the command table at any time, including to trade. When your next Turn arrives, the map announces it and the return button invites you to continue; it does not switch views until you choose to return.
+
+Structure supply cards show the title, illustration and compact icon-and-number costs for Metal, Energy, Crystal and Space credits. Select a Structure for full rules and payment details; its tooltip also shows remaining supply and affordability.
+
 ## Offline and Reconnect Behavior
 
 After dependencies are installed, hosting and playing do not require internet access; the LAN and host must remain available. A disconnected Seat is retained, and the Match waits when its player is needed. During Planet selection it waits for disconnected players.
