@@ -8,6 +8,7 @@ The current working tree provides a host-authoritative browser card battle with 
 
 ## Highlights
 
+- A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, cards to illustrate, planet mats, paper props and tabletop rules.
 - Two to four players join through Host-approved Seats and select distinct Planets.
 - Build, trade, and battle with inspectable cards, Planet abilities, and a live battle feed.
 - Enable optional background music and confirmed-event sounds with independent volume controls.
@@ -31,6 +32,7 @@ Before upgrading, back up the [correct save directory or named volume](../admin-
 
 ## Known Limitations
 
+- The print-and-play kit has not yet been physically printed or playtested.
 - The built-in server has no TLS; use a trusted LAN, connections protected between Tailscale devices, or an HTTPS proxy.
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
 - Battle events are transient and are not replayed after reconnecting.
@@ -40,6 +42,8 @@ Before upgrading, back up the [correct save directory or named volume](../admin-
 - Public HTTPS requires an externally configured reverse proxy with WebSocket support; the CLI does not configure DNS, TLS or routers.
 
 ## Validation
+
+The tabletop PDFs were checked for A4 page size, card quantities and text bounds, and representative game scenarios were compared with the game model. Physical printing and a tabletop playtest remain unverified.
 
 Local validation on 2026-12-10 of the audio changes covered `npm run typecheck`, `npm test`, audio cue/preferences tests, host serving of the local WAV track, and browser volume-control synchronization. Audible playback and a full multiplayer audio session have not been independently verified.
 

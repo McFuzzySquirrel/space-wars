@@ -6,6 +6,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Added
 
+- Standalone A4 print-and-play game with a stellar-map board, drawable cards, planet mats, paper props and tabletop rules.
 - Repository-installed global `space-wars` CLI for Podman setup, configurable addresses/ports, detached operation, named saves, and lifecycle commands.
 - Password-based Host controls at the ordinary player URL, clean invite-link copying, and confirmed return to a fresh Lobby without restarting the server or deleting saves.
 - HTTPS advertised origins for operator-managed reverse proxies; direct HTTP requires a trusted or protected network path.
