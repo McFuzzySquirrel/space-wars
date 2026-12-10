@@ -381,12 +381,17 @@ main:has(#battle-view:not([hidden])) > #battle-view { margin: 0; padding: clamp(
 .stellar-corona { fill: #ffce7410; stroke: #eeb66525; stroke-width: 1; }
 .stellar-sun text { fill: #d7bc91; font: 13px ui-monospace, monospace; letter-spacing: 8px; }
 .stellar-world { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 145px; padding: .5rem .3rem; transform: translate(-50%, -40px); border: 0; border-radius: .75rem; color: #f0f5ff; background: transparent; font-weight: 400; }
-.stellar-world .planet-art { width: clamp(40px, 6vw, 80px); height: auto; flex: none; margin-bottom: .85rem; box-shadow: inset -13px -9px 16px #081122aa, 0 0 30px color-mix(in srgb, var(--world-color) 20%, transparent); }
+.world-orb { position: relative; display: block; width: clamp(40px, 6vw, 80px); aspect-ratio: 1; flex: none; margin-bottom: .85rem; }
+.stellar-world .planet-art { width: 100%; height: auto; box-shadow: inset -13px -9px 16px #081122aa, 0 0 30px color-mix(in srgb, var(--world-color) 20%, transparent); }
+.world-installations { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.world-installation { position: absolute; width: clamp(14px, 1.5vw, 20px); height: clamp(14px, 1.5vw, 20px); padding: 2px; transform: translate(-50%, -50%); border: 1px solid #a9bfd2; border-radius: 50%; background: #101e30; fill: #ffda98; }
+.world-installation .structure-detail { fill: #101e30; }
+.stellar-world.is-protected .world-orb::after { content: ''; position: absolute; inset: -6px; border: 2px solid #8ce9fa; border-radius: 50%; background: #6de0f517; box-shadow: 0 0 12px #70dcf888, inset 0 0 10px #70dcf855; pointer-events: none; }
 .stellar-world .planet-art::before { content: ''; position: absolute; inset: 12% 0; border-radius: 50%; background: repeating-linear-gradient(165deg, transparent 0 9px, #fff4d520 10px 12px); transform: rotate(-15deg); }
 .stellar-world strong { color: var(--world-color); font-size: .95rem; letter-spacing: .06em; text-transform: uppercase; }
 .world-owner { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: .2rem; font-size: .75rem; }
 .world-life { margin-top: .35rem; color: #bdcede; font: .6rem ui-monospace, monospace; }
-.stellar-world.is-current::before { content: ''; position: absolute; width: clamp(54px, 7.6vw, 102px); aspect-ratio: 1; top: -.2rem; border: 1px solid #ffd487; border-radius: 50%; box-shadow: 0 0 18px #ffd48733; }
+.stellar-world.is-current .world-orb::before { content: ''; position: absolute; inset: -11px; border: 1px solid #ffd487; border-radius: 50%; box-shadow: 0 0 18px #ffd48733; }
 .stellar-world.is-current::after { content: 'TURN'; margin-top: .4rem; color: #ffe2a6; font: .55rem ui-monospace, monospace; letter-spacing: .16em; }
 .stellar-world[aria-pressed="true"] { background: #7093b00d; outline: 1px solid #7093b044; }
 .stellar-world.is-unclaimed { opacity: .45; }
@@ -446,11 +451,10 @@ main:has(#battle-view:not([hidden])) > #battle-view { margin: 0; padding: clamp(
   #battle-status { font-size: .75rem; }
   .stellar-map-heading { padding: .75rem; }
   .stellar-world { width: 95px; padding: .25rem; transform: translate(-50%, -22px); }
-  .stellar-world .planet-art { margin-bottom: .4rem; }
+  .world-orb { margin-bottom: .4rem; }
   .stellar-world strong { font-size: .65rem; }
   .world-owner { max-width: 85px; font-size: .6rem; }
   .world-life { display: none; }
-  .stellar-world.is-current::before { top: -.2rem; }
   .stellar-world.is-current::after { margin-top: .2rem; font-size: .45rem; }
   .stellar-legend { gap: .5rem .75rem; font-size: .55rem; }
   .stellar-telemetry { grid-template-columns: 1fr; }

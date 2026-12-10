@@ -63,10 +63,12 @@ export class StellarMap {
       node.style.left = `${position.x / 10}%`;
       node.style.top = `${position.y / 7.6}%`;
       node.style.setProperty('--world-color', position.color);
+      const orb = text('span', '', 'world-orb');
+      orb.setAttribute('aria-hidden', 'true');
       const art = text('span', '', 'planet-art');
       art.dataset.planet = planet.toLowerCase();
-      art.setAttribute('aria-hidden', 'true');
-      node.append(art, text('strong', planet), text('span', 'Unclaimed', 'world-owner'), text('span', '', 'world-life'));
+      orb.append(art, text('span', '', 'world-installations'));
+      node.append(orb, text('strong', planet), text('span', 'Unclaimed', 'world-owner'), text('span', '', 'world-life'));
       node.addEventListener('click', () => {
         this.selected = planet;
         this.render(this.match, this.seats);
@@ -97,7 +99,14 @@ export class StellarMap {
     if (identity !== this.identity) {
       this.clearEffects();
       this.identity = identity;
-      this.selected = match?.players.find((player) => player.id === (match.currentTurn || match.choosing))?.planet || 'Endor';
+      this.selected = 'Endor';
+      this.activeKey = undefined;
+    }
+    const activePlayer = match?.players.find((player) => player.id === (match.currentTurn || match.choosing));
+    const activeKey = activePlayer ? `${activePlayer.id}:${activePlayer.planet || ''}` : undefined;
+    if (activeKey !== this.activeKey) {
+      if (activePlayer?.planet) this.selected = activePlayer.planet;
+      this.activeKey = activeKey;
     }
     this.match = match;
     this.seats = seats;
@@ -109,11 +118,29 @@ export class StellarMap {
       node.classList.toggle('is-current', !!active);
       node.classList.toggle('is-eliminated', !!player?.forfeited);
       node.classList.toggle('is-unclaimed', !player);
+      const defenses = player && !player.forfeited
+        ? player.buildLocations.filter((name) => name === 'Ablative Plating' || name === 'Deflector Array') : [];
+      const protectedPlanet = !!player && !player.forfeited && (player.shielded || defenses.length > 0);
+      node.classList.toggle('is-protected', protectedPlanet);
+      const installations = node.querySelector('.world-installations');
+      installations.replaceChildren();
+      if (player && !player.forfeited) {
+        player.buildLocations.forEach((structure, index) => {
+          if (!structure) return;
+          const angle = -Math.PI / 2 + 2 * Math.PI * index / player.buildLocations.length;
+          const icon = svg('svg', { viewBox: '0 0 64 64', class: 'world-installation' });
+          icon.style.left = `${50 + 50 * Math.cos(angle)}%`;
+          icon.style.top = `${50 + 50 * Math.sin(angle)}%`;
+          icon.append(svg('use', { href: `#structure-${structure.toLowerCase().replaceAll(' ', '-')}` }));
+          installations.append(icon);
+        });
+      }
       node.setAttribute('aria-pressed', String(this.selected === planet));
       node.querySelector('.world-owner').textContent = player ? this.playerName(player.id) : 'Unclaimed';
       node.querySelector('.world-life').textContent = player
         ? player.forfeited ? 'Eliminated' : `${player.life} life / ${player.defense} defense` : 'No Player';
-      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}. View public telemetry.`);
+      const protection = [...new Set(defenses), ...(player?.shielded && !player.forfeited ? ['Shield Power card'] : [])];
+      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}${protection.length ? `. Protected by ${protection.join(', ')}` : ''}. View public telemetry.`);
     }
     this.renderTelemetry();
     this.renderFlights();
