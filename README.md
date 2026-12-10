@@ -12,6 +12,8 @@
 
 Space Wars is a turn-based browser card battle for two to four players. Build and defend your planet, trade resources, and outlast the other players. Run it on a trusted local network, directly with Node.js or as a long-running Podman container.
 
+Prefer playing at the table? Download the [print-and-play board game](tabletop/README.md), with a stellar-map board, cards to illustrate, planet mats, props and rules.
+
 ![Space Wars showcase](docs/showcase/space-wars.gif)
 
 [View the screenshot gallery](docs/showcase/README.md) for invitations, the Lobby, planet selection, command table, stellar map, and mobile layouts.
@@ -78,6 +80,7 @@ public/                  Browser interface, stellar map and styling
 scripts/space-wars.js     Globally installed executable entry point
 test/                    Gameplay, host, persistence and CLI tests
 docs/                    Player/operator guides, ADRs, release notes and showcase
+tabletop/                Standalone printable board game and editable sources
 GLOSSARY.md              Canonical game vocabulary
 Containerfile            Runtime image definition
 npm-shrinkwrap.json      Locked dependencies for checkout and packaged builds

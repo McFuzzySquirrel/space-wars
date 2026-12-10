@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="760" viewBox="0 0 1000 760">
+  <title>Space Wars stellar map board</title>
+  <desc>A printable adaptation of the game's stellar map. Positions do not determine attack range.</desc>
+  <!-- Orbits, sun gradient, planet positions and planet colors are adapted from public/index.html,
+       public/battle-view.js and public/style.css. The map is a diagram, not a range ruler. -->
+  <defs>
+    <radialGradient id="space"><stop stop-color="#182940"/><stop offset="1" stop-color="#080f1c"/></radialGradient>
+    <radialGradient id="stellar-sun"><stop offset="0" stop-color="#fff5c5"/><stop offset=".45" stop-color="#ffce74"/><stop offset="1" stop-color="#e77e42"/></radialGradient>
+    <radialGradient id="endor" cx="30%" cy="25%" r="80%"><stop stop-color="#c5cb8e"/><stop offset=".55" stop-color="#619479"/><stop offset="1" stop-color="#335d5e"/></radialGradient>
+    <radialGradient id="hermes" cx="30%" cy="25%" r="80%"><stop stop-color="#ffdcad"/><stop offset=".55" stop-color="#c17b57"/><stop offset="1" stop-color="#6c4853"/></radialGradient>
+    <radialGradient id="arak" cx="30%" cy="25%" r="80%"><stop stop-color="#edba95"/><stop offset=".55" stop-color="#9d5262"/><stop offset="1" stop-color="#493c56"/></radialGradient>
+    <radialGradient id="gem" cx="30%" cy="25%" r="80%"><stop stop-color="#dfc5e1"/><stop offset=".55" stop-color="#807cae"/><stop offset="1" stop-color="#344d6a"/></radialGradient>
+    <pattern id="stellar-grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M 50 0 L 0 0 0 50" fill="none" stroke="#88b5d8" stroke-opacity=".06"/></pattern>
+    <pattern id="surface" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(60)"><rect width="18" height="4" fill="#fff4d5" opacity=".14"/></pattern>
+  </defs>
+  <rect width="1000" height="760" fill="url(#space)"/>
+  <rect width="1000" height="760" fill="url(#stellar-grid)"/>
+  <g fill="#d3e6ff" opacity=".50">
+    <circle cx="41" cy="17" r="1.6"/><circle cx="408" cy="210" r=".8"/><circle cx="775" cy="403" r=".8"/>
+    <circle cx="142" cy="596" r=".8"/><circle cx="509" cy="29" r=".8"/><circle cx="876" cy="222" r=".8"/>
+    <circle cx="243" cy="415" r=".8"/><circle cx="610" cy="608" r="1.6"/><circle cx="977" cy="41" r=".8"/>
+    <circle cx="344" cy="234" r=".8"/><circle cx="711" cy="427" r=".8"/><circle cx="78" cy="620" r=".8"/>
+    <circle cx="445" cy="53" r=".8"/><circle cx="812" cy="246" r=".8"/><circle cx="179" cy="439" r="1.6"/>
+    <circle cx="546" cy="632" r=".8"/><circle cx="913" cy="65" r=".8"/><circle cx="280" cy="258" r=".8"/>
+    <circle cx="647" cy="451" r=".8"/><circle cx="14" cy="644" r=".8"/><circle cx="381" cy="77" r=".8"/>
+    <circle cx="748" cy="270" r="1.6"/><circle cx="115" cy="463" r=".8"/><circle cx="482" cy="656" r=".8"/>
+    <circle cx="849" cy="89" r=".8"/><circle cx="216" cy="282" r=".8"/><circle cx="583" cy="475" r=".8"/>
+    <circle cx="950" cy="668" r=".8"/><circle cx="317" cy="101" r="1.6"/><circle cx="684" cy="294" r=".8"/>
+    <circle cx="51" cy="487" r=".8"/><circle cx="418" cy="680" r=".8"/><circle cx="785" cy="113" r=".8"/>
+    <circle cx="152" cy="306" r=".8"/><circle cx="519" cy="499" r=".8"/><circle cx="886" cy="692" r="1.6"/>
+    <circle cx="253" cy="125" r=".8"/><circle cx="620" cy="318" r=".8"/><circle cx="987" cy="511" r=".8"/>
+    <circle cx="354" cy="704" r=".8"/><circle cx="721" cy="137" r=".8"/><circle cx="88" cy="330" r=".8"/>
+    <circle cx="455" cy="523" r="1.6"/><circle cx="822" cy="716" r=".8"/><circle cx="189" cy="149" r=".8"/>
+    <circle cx="556" cy="342" r=".8"/><circle cx="923" cy="535" r=".8"/><circle cx="290" cy="728" r=".8"/>
+    <circle cx="657" cy="161" r=".8"/><circle cx="24" cy="354" r="1.6"/>
+  </g>
+  <g fill="none" stroke="#8db4d5" stroke-width="1" opacity=".35">
+    <ellipse cx="500" cy="380" rx="230" ry="155"/>
+    <ellipse cx="500" cy="380" rx="330" ry="235"/>
+    <ellipse cx="500" cy="380" rx="440" ry="320"/>
+    <path d="M 500 35 V 725 M 35 380 H 965" stroke-dasharray="4 14" opacity=".65"/>
+  </g>
+  <circle cx="500" cy="380" r="63" fill="#ecaa59" opacity=".13"/>
+  <circle cx="500" cy="380" r="37" fill="url(#stellar-sun)"/>
+  <text x="500" y="457" text-anchor="middle" fill="#d7bc91" font-family="sans-serif" font-size="13" letter-spacing="8">SOL</text>
+  <g font-family="sans-serif" font-size="22" font-weight="bold" text-anchor="middle" letter-spacing="1.5">
+    <g transform="translate(290 255)">
+      <circle r="40" fill="url(#endor)"/><circle r="40" fill="url(#surface)"/>
+      <text y="69" fill="#91d9b1">ENDOR</text>
+    </g>
+    <g transform="translate(750 195)">
+      <circle r="40" fill="url(#hermes)"/><circle r="40" fill="url(#surface)"/>
+      <text y="69" fill="#efb77d">HERMES</text>
+    </g>
+    <g transform="translate(810 530)">
+      <circle r="40" fill="url(#arak)"/><circle r="40" fill="url(#surface)"/>
+      <text y="69" fill="#e498a9">ARAK</text>
+    </g>
+    <g transform="translate(245 530)">
+      <circle r="40" fill="url(#gem)"/><circle r="40" fill="url(#surface)"/>
+      <text y="69" fill="#b7acf0">GEM</text>
+    </g>
+  </g>
+  <text x="500" y="735" text-anchor="middle" fill="#c6d6e8" font-family="sans-serif" font-size="16" letter-spacing=".5">MAP POSITIONS DO NOT DETERMINE ATTACK RANGE</text>
+</svg>
