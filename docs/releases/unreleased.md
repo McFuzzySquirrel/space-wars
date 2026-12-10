@@ -4,37 +4,48 @@
 
 ## Summary
 
-The current working tree provides a host-authoritative local-network card battle with Match recovery and a visual browser interface. It may differ from the repository's published branch.
+The current working tree provides a host-authoritative browser card battle with Match recovery, a stellar map and reusable Podman hosting. It may differ from the repository's published branch; no npm registry release or hosted game service is asserted.
 
 ## Highlights
 
 - Two to four players join through Host-approved Seats and select distinct Planets.
 - Build, trade, and battle with inspectable cards, Planet abilities, and a live battle feed.
+- Watch the public stellar map with installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
 - Recover host-local Matches from completed-Turn checkpoints and reconnect to existing Seats.
 - Move Host controls and the Host Seat to another device using a private LAN link or QR code.
+- Install the global `space-wars` CLI from the repository, configure Podman hosting, and manage it without manual build/run commands.
+- Unlock Host controls with a password from the ordinary game URL, copy a clean player invitation, and return everyone to a fresh Lobby while preserving saves.
 
 ## Compatibility and Prerequisites
 
-The host requires Node.js 20 or newer and npm; players use browsers on a reachable LAN. Windows, macOS, and Linux hosts and desktop/mobile browsers are project targets, not a claim that every combination has been validated.
+Direct hosting and the local CLI require Node.js 20+ and npm. Container hosting also requires a running Podman engine; the image supplies Node.js 22. macOS/Windows need a running Podman machine. Players install nothing and use browsers that can reach the game URL, directly on a trusted LAN or through the operator's HTTPS reverse proxy.
+
+Windows, macOS and Linux are project targets, not a claim that every platform/browser combination has been validated. The current CLI setup is interactive and requires a user-chosen 12-256-character password; private-link-only `npm start` hosting remains available.
 
 ## Installation or Upgrade
 
-Follow [Getting Started](../../README.md#getting-started). Before changing versions, back up saves and follow the [upgrade and rollback guidance](../admin-guide.md#upgrades-and-rollback); cross-version save compatibility is not guaranteed.
+Follow [Getting Started](../../README.md#getting-started). Install the CLI from a checkout with `npm install --global .`, then use `space-wars setup`; do not assume there is a published registry package. `npm-shrinkwrap.json` replaces `package-lock.json` so packaged installations include exact dependency resolutions. `npm ci` still installs checkout dependencies.
+
+Before upgrading, back up the [correct save directory or named volume](../admin-guide.md#storage-and-backups). **`space-wars start` reuses an existing image/container; it does not deploy updated source.** Follow the [upgrade and rollback procedure](../admin-guide.md#upgrades-and-rollback) to rebuild while preserving the save volume. Cross-version save compatibility is not guaranteed.
 
 ## Known Limitations
 
 - The built-in server has no TLS and is intended for a trusted LAN.
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
 - Battle events are transient and are not replayed after reconnecting.
-- A packaged launcher, automatic LAN discovery, persistent accounts, and progression are not included.
+- One server runs one active Lobby/Match; it is not a multi-room service. Returning to a fresh Lobby preserves existing checkpoints, automatically gives the Host a new Seat, and requires other players to request new Seats.
+- Automatic LAN discovery, persistent accounts, and progression are not included. The CLI is installed from the repository; no npm registry release is asserted.
+- Public HTTPS requires an externally configured reverse proxy with WebSocket support; the CLI does not configure DNS, TLS or routers.
 
 ## Validation
 
-The repository provides `npm run typecheck` and `npm test`. Validation is local to the current working tree; no published release or external production deployment is asserted.
+Local validation on 2026-12-10 covered `npm run typecheck`, `npm test`, CLI packaging/global installation from a local archive, and a real Linux Podman image build and container lifecycle. The container exercise covered password login, Match creation, a fresh Lobby, stop/start and volume-backed saved-Match loading.
+
+Browser checks covered password login, tab refresh, invitation copying and its manual fallback, and new-game cancellation/confirmation. Native macOS/Windows hosting, a public HTTPS proxy deployment, prolonged uptime and cross-version save migration have not been verified. HTTPS origin handling is covered by local host tests, not an external deployment claim.
 
 ## Security and Privacy
 
-Host-only URLs and reconnect codes grant access and must remain private. Saves include sensitive Match data and Seat codes. See the [security checklist](../admin-guide.md#security-and-privacy-checklist).
+Host passwords and private links grant full Host control; reconnect codes grant access to individual Seats. Password setup uses a salted verifier in a Podman secret, but existing private links remain bearer credentials that bypass the password prompt. Saves contain Match data and Seat codes. Direct HTTP exposes credentials to the network; use it only on a trusted LAN. See the [security checklist](../admin-guide.md#security-and-privacy-checklist) and [Host-control decision](../adr/0003-recoverable-host-controls.md).
 
 ## Documentation
 
@@ -42,3 +53,4 @@ Host-only URLs and reconnect codes grant access and must remain private. Saves i
 - [Administrator guide](../admin-guide.md)
 - [Architecture decisions](../adr/README.md)
 - [Changelog](../../CHANGELOG.md)
+- [README](../../README.md)

@@ -1,12 +1,13 @@
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import QRCode from 'qrcode';
 import WebSocket from 'ws';
 import { startHost } from '../src/host.js';
+import { createVerifier } from '../src/credentials.js';
 
 test('connected browsers receive the same authoritative Lobby connectivity', { timeout: 5000 }, async () => {
   const host = await startHost({ port: 0, host: '127.0.0.1' });
@@ -112,8 +113,8 @@ test('advertised URL supplies reachable player and private host links', async (t
   assert.equal(message.hostEntries[0].url, `http://192.168.1.50:4321/#host=${host.controlToken}`);
 });
 
-test('advertised URL rejects non-origin or non-HTTP addresses', async () => {
-  for (const advertisedUrl of ['not a URL', 'https://example.com/', 'http://example.com/path',
+test('advertised URL rejects non-origin or non-web addresses', async () => {
+  for (const advertisedUrl of ['not a URL', 'ftp://example.com/', 'http://example.com/path',
     'http://example.com/?token=secret', 'http://user:pass@example.com/']) {
     await assert.rejects(startHost({ port: 0, host: '127.0.0.1', advertisedUrl }), /SPACE_WARS_URL/);
   }
@@ -172,7 +173,7 @@ test('a remote host can reclaim its Seat and manage the Lobby with a private lin
   const guestState = await guest.next('state');
   assert.doesNotMatch(JSON.stringify(guestState), new RegExp(host.controlToken));
   guest.send({ type: 'host', token: 'wrong-token' });
-  assert.match((await guest.next('error')).message ?? '', /not authorized/i);
+  assert.match((await guest.next('host-auth-error')).message ?? '', /invalid/i);
   guest.send({ type: 'start' });
   assert.match((await guest.next('error')).message ?? '', /not authorized/i);
 
@@ -222,3 +223,168 @@ test('stopping the host notifies connected Players before disconnecting them', {
   await closed;
   assert.ok(messages.some((message) => message.type === 'host-stopping' && /paused/i.test(message.message ?? '')));
 });
+
+type HostingMessage = {
+  type: string;
+  token: string;
+  message: string;
+  id: string;
+  code: string;
+  name: string;
+  phase: string;
+  seat: { id: string; name: string };
+  saves: { id: string }[];
+  seats: { id: string; name: string }[];
+  match?: { stage: string; choosing: string; players: { id: string }[] };
+};
+
+async function hostingFixture(t: TestContext, passwordVerifier?: string, advertisedUrl?: string) {
+  const saveDir = mkdtempSync(join(tmpdir(), 'space-wars-hosting-'));
+  const host = await startHost({ port: 0, host: '127.0.0.1', saveDir, passwordVerifier, advertisedUrl,
+    randomIndex: (upper) => upper - 1 });
+  const sockets: WebSocket[] = [];
+  t.after(async () => {
+    sockets.forEach((socket) => socket.terminate());
+    await host.close();
+    rmSync(saveDir, { recursive: true, force: true });
+  });
+  async function connect(origin?: string) {
+    const socket = new WebSocket(`ws://127.0.0.1:${host.port}/lobby`, origin ? { origin } : {});
+    sockets.push(socket);
+    const messages: HostingMessage[] = [];
+    let notify = () => {};
+    socket.on('message', (data) => { messages.push(JSON.parse(data.toString())); notify(); });
+    await once(socket, 'open');
+    return {
+      socket,
+      send: (value: object) => socket.send(JSON.stringify(value)),
+      next: async (type: string, predicate: (value: HostingMessage) => boolean = () => true) => {
+        while (true) {
+          const index = messages.findIndex((value) => value.type === type && predicate(value));
+          if (index >= 0) return messages.splice(index, 1)[0];
+          await new Promise<void>((resolve) => { notify = resolve; });
+        }
+      },
+    };
+  }
+  return { host, connect, saveDir };
+}
+
+test('ordinary URL password login grants reconnectable controls without exposing credentials publicly', { timeout: 10000 }, async (t) => {
+  const password = 'a private host password';
+  const verifier = await createVerifier(password);
+  const { host, connect } = await hostingFixture(t, verifier);
+  const url = `http://127.0.0.1:${host.port}`;
+  assert.deepEqual(await fetch(`${url}/hosting.json`).then((response) => response.json()), { passwordEnabled: true });
+  const guest = await connect();
+  guest.send({ type: 'new-game' });
+  assert.match((await guest.next('error')).message, /not authorized/i);
+  guest.send({ type: 'host-password', password: 'a wrong host password' });
+  assert.match((await guest.next('host-auth-error')).message, /invalid/i);
+  guest.send({ type: 'start' });
+  assert.match((await guest.next('error')).message, /not authorized/i);
+  const control = await connect();
+  control.send({ type: 'host-password', password });
+  const welcome = await control.next('host');
+  assert.equal(welcome.token, host.controlToken);
+  control.socket.close();
+  const returning = await connect();
+  returning.send({ type: 'host', token: welcome.token });
+  assert.equal((await returning.next('host')).seat.id, welcome.seat.id);
+  const otherHost = await connect();
+  otherHost.send({ type: 'host-password', password });
+  assert.equal((await otherHost.next('host')).seat.id, welcome.seat.id);
+  returning.send({ type: 'rename', name: 'Captain' });
+  await returning.next('renamed');
+  const publicState = JSON.stringify(await guest.next('state', (value) => value.seats.some((seat) => seat.name === 'Captain')));
+  const invites = await fetch(`${url}/join.json`).then((response) => response.text());
+  for (const secret of [password, verifier, welcome.token, welcome.code]) {
+    assert.ok(!publicState.includes(secret));
+    assert.ok(!invites.includes(secret));
+  }
+});
+
+test('host password attempts are limited across fresh socket connections', { timeout: 10000 }, async (t) => {
+  const password = 'a private host password';
+  const { connect } = await hostingFixture(t, await createVerifier(password));
+  for (let index = 0; index < 5; index++) {
+    const client = await connect();
+    client.send({ type: 'host-password', password: 'incorrect password' });
+    assert.match((await client.next('host-auth-error')).message, /invalid/i);
+    client.socket.close();
+  }
+  const client = await connect();
+  client.send({ type: 'host-password', password });
+  assert.match((await client.next('host-auth-error')).message, /too many/i);
+  client.send({ type: 'new-game' });
+  assert.match((await client.next('error')).message, /not authorized/i);
+});
+
+test('HTTPS advertisement supports matching browser origins and rejects cross-origin controls', { timeout: 5000 }, async (t) => {
+  const { host, connect } = await hostingFixture(t, undefined, 'https://game.example.test:8443');
+  assert.deepEqual(host.urls, ['https://game.example.test:8443/']);
+  const client = await connect('https://game.example.test:8443');
+  client.send({ type: 'host', token: host.controlToken });
+  await client.next('host');
+  await assert.rejects(connect('https://attacker.example.test'), /401/);
+  await assert.rejects(startHost({ port: 0, host: '127.0.0.1', passwordVerifier: 'bad' }), /verifier/);
+});
+
+for (const stage of ['selection', 'ready', 'finished']) {
+  test(`new Lobby from ${stage} resets every Seat, preserves saves and supports another Match`, { timeout: 10000 }, async (t) => {
+    const { host, connect, saveDir } = await hostingFixture(t);
+    const control = await connect();
+    const otherControl = await connect();
+    for (const connection of [control, otherControl]) connection.send({ type: 'host', token: host.controlToken });
+    const welcome = await control.next('host');
+    await otherControl.next('host');
+    const player = await connect();
+    player.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+    await player.next('identity');
+    let guest = await connect();
+    guest.send({ type: 'request', name: 'Alice' });
+    control.send({ type: 'approve', id: (await guest.next('requested')).id });
+    const alice = await guest.next('identity');
+    control.send({ type: 'start' });
+    const selection = await player.next('state', (value) => value.match?.stage === 'selection');
+    const saves = await control.next('saves', (value) => value.saves.length === 1);
+    if (stage !== 'selection') {
+      player.send({ type: 'choose-planet', planet: 'Endor' });
+      await guest.next('state', (value) => !!value.match && value.match.choosing !== welcome.seat.id);
+      guest.send({ type: 'choose-planet', planet: 'Hermes' });
+      await player.next('state', (value) => value.match?.stage === 'ready');
+    }
+    if (stage === 'finished') {
+      const aliceId = selection.seats.find((seat) => seat.name === 'Alice')?.id;
+      control.send({ type: 'forfeit', id: aliceId });
+      await player.next('state', (value) => value.match?.stage === 'finished');
+      guest = await connect();
+    }
+    const files = readdirSync(saveDir);
+    const originalSave = readFileSync(join(saveDir, files[0]), 'utf8');
+    control.send({ type: 'new-game' });
+    await player.next('new-lobby');
+    const fresh = await control.next('host', (value) => value.seat.id !== welcome.seat.id);
+    const otherFresh = await otherControl.next('host', (value) => value.seat.id !== welcome.seat.id);
+    assert.equal(otherFresh.seat.id, fresh.seat.id);
+    const lobby = await player.next('state', (value) => value.phase === 'lobby' && value.seats[0]?.id === fresh.seat.id);
+    assert.equal(lobby.match, undefined);
+    assert.deepEqual(lobby.seats.map((seat) => seat.id), [fresh.seat.id]);
+    assert.equal(readFileSync(join(saveDir, files[0]), 'utf8'), originalSave);
+    guest.send({ type: 'reclaim', name: 'Alice', code: alice.code });
+    assert.match((await guest.next('error')).message, /invalid/i);
+    player.send({ type: 'reclaim', name: fresh.seat.name, code: fresh.code });
+    await player.next('identity');
+    guest.send({ type: 'request', name: 'Bob' });
+    control.send({ type: 'approve', id: (await guest.next('requested')).id });
+    await guest.next('identity');
+    otherControl.send({ type: 'start' });
+    await player.next('state', (value) => value.match?.stage === 'selection' && value.seats[0]?.id === fresh.seat.id);
+    assert.equal(readdirSync(saveDir).length, 2);
+    control.send({ type: 'new-game' });
+    await control.next('host', (value) => value.seat.id !== fresh.seat.id);
+    control.send({ type: 'load-save', id: saves.saves[0].id });
+    assert.equal((await control.next('host', (value) => value.seat.id === welcome.seat.id)).seat.id, welcome.seat.id);
+    assert.equal((await otherControl.next('host', (value) => value.seat.id === welcome.seat.id)).seat.id, welcome.seat.id);
+  });
+}

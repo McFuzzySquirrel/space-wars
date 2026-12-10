@@ -30,6 +30,10 @@ let battleLog = [];
 let hintsDismissed = false;
 let inspectReturnFocus;
 let watching = false;
+let passwordEnabled = false;
+let playerRetry;
+let controlRetry;
+let resetLobbyId;
 const projectiles = new Set();
 
 const cardEffects = {
@@ -294,11 +298,14 @@ for (const [planet, description] of Object.entries(planetAbilities)) {
 }
 
 const fragment = new URLSearchParams(location.hash.slice(1));
-const hostToken = fragment.get('host') || sessionStorage.getItem('hostToken');
-if (fragment.has('host')) {
-  sessionStorage.setItem('hostToken', hostToken);
-  history.replaceState(null, '', location.pathname + location.search);
+let hostToken = fragment.get('host');
+try {
+  hostToken ||= sessionStorage.getItem('hostToken');
+  if (fragment.has('host')) sessionStorage.setItem('hostToken', hostToken);
+} catch (error) {
+  message.textContent = `Could not remember Host access in this tab: ${error.message}`;
 }
+if (fragment.has('host')) history.replaceState(null, '', location.pathname + location.search);
 try {
   const saved = JSON.parse(localStorage.getItem('seat') || 'null');
   if (!hostToken && saved && typeof saved.name === 'string' && typeof saved.code === 'string') credentials = saved;
@@ -336,6 +343,8 @@ function button(label, action, disabled = false) {
 
 function render() {
   if (!state) return;
+  hostPanel.hidden = !isHost;
+  $('#host-login').hidden = !passwordEnabled || isHost;
   $('#phase').textContent = state.phase === 'match' ? 'Match started — roster locked.' : 'Lobby open.';
   const connected = state.seats.filter((seat) => seat.connected).length;
   const remaining = Math.max(0, 2 - state.seats.length);
@@ -879,7 +888,26 @@ async function showAddresses() {
       image.alt = `QR code for ${entry.url}`;
       image.width = 180;
       image.height = 180;
-      card.append(link, image);
+      const copyStatus = document.createElement('p');
+      copyStatus.setAttribute('role', 'status');
+      const copy = button('Copy invite link', async () => {
+        const url = new URL(entry.url);
+        url.hash = '';
+        url.search = '';
+        try {
+          if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+          await navigator.clipboard.writeText(url.href);
+          copyStatus.textContent = 'Player invite link copied.';
+        } catch {
+          const selection = getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(link);
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          copyStatus.textContent = 'Automatic copying is unavailable. Select and copy the player link above.';
+        }
+      });
+      card.append(link, copy, image, copyStatus);
       addresses.append(card);
     }
   } catch (error) {
@@ -891,16 +919,46 @@ function socketUrl() {
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/lobby`;
 }
 
+function resetForLobby(id) {
+  if (resetLobbyId === id) return;
+  resetLobbyId = id;
+  credentials = undefined;
+  seatConnected = false;
+  watching = false;
+  requests = [];
+  matchLog = [];
+  battleLog = [];
+  clearTimeout(playerRetry);
+  stellarMap.clearEffects();
+  for (const animation of projectiles) animation.cancel();
+  message.textContent = 'A new Lobby is open. Previous saves are still available to the Host.';
+  try { localStorage.removeItem('seat'); }
+  catch (error) { message.textContent = `Could not clear the previous Seat: ${error.message}`; }
+  $('#identity').textContent = 'A new Lobby is open. Request a Seat to join.';
+  $('#private-code').hidden = true;
+  $('#reclaim-name').value = '';
+  $('#reclaim-code').value = '';
+  $('#reset-code').hidden = true;
+  $('#card-dialog').close();
+  renderLog();
+}
+
 function connectPlayer() {
+  clearTimeout(playerRetry);
   status.textContent = 'Connecting to the host...';
   const socket = new WebSocket(socketUrl());
+  const previous = playerSocket;
   playerSocket = socket;
+  previous?.close();
   socket.addEventListener('open', () => {
+    if (playerSocket !== socket) return;
     status.textContent = 'Connected to the host';
     if (credentials) send(socket, { type: 'reclaim', ...credentials });
   });
   socket.addEventListener('message', (event) => {
+    if (playerSocket !== socket) return;
     const data = JSON.parse(event.data);
+    if (data.type === 'new-lobby') resetForLobby(data.id);
     if (data.type === 'lobby') count.textContent = `${data.connectedClients} ${data.connectedClients === 1 ? 'connection' : 'connections'} to the host`;
     if (data.type === 'state') receiveState(data);
     if (data.type === 'match-event') recordMatchEvent(data.event);
@@ -935,6 +993,11 @@ function connectPlayer() {
     matchLog = [];
     battleLog = [];
     renderLog();
+    if (event.code === 4001 && event.reason === 'Loading saved Match.') {
+      status.textContent = 'Saved Match loaded. Reconnecting...';
+      playerRetry = setTimeout(connectPlayer, 0);
+      return;
+    }
     if (event.code === 4001) {
       status.textContent = 'This Seat was reclaimed on another connection.';
       $('#identity').textContent = 'Your Player connection was replaced.';
@@ -946,28 +1009,43 @@ function connectPlayer() {
       status.textContent = 'Your Seat was forfeited.';
       $('#identity').textContent = 'Your Seat was forfeited.';
       $('#private-code').hidden = true;
+      playerRetry = setTimeout(connectPlayer, 2000);
       return;
     }
     status.textContent = 'Disconnected from the host. Reconnecting...';
     $('#identity').textContent = 'Your Player connection is disconnected.';
-    setTimeout(connectPlayer, 2000);
+    playerRetry = setTimeout(connectPlayer, 2000);
   });
 }
 
-function connectControl() {
-  if (!hostToken) return;
+function connectControl(password) {
+  clearTimeout(controlRetry);
+  if (!hostToken && !password) return;
   const socket = new WebSocket(socketUrl());
+  const previous = controlSocket;
   controlSocket = socket;
-  socket.addEventListener('open', () => send(socket, { type: 'host', token: hostToken }));
+  previous?.close();
+  socket.addEventListener('open', () => {
+    if (controlSocket !== socket) return;
+    send(socket, password ? { type: 'host-password', password } : { type: 'host', token: hostToken });
+    password = undefined;
+  }, { once: true });
   socket.addEventListener('message', (event) => {
+    if (controlSocket !== socket) return;
     const data = JSON.parse(event.data);
     if (data.type === 'host') {
       const switchedMatch = hostIdentityLoaded && hostSeatId !== data.seat.id;
+      if (switchedMatch) resetForLobby(data.seat.id);
       isHost = true;
+      hostToken = data.token;
+      try { sessionStorage.setItem('hostToken', hostToken); }
+      catch (error) { message.textContent = `Could not remember Host access in this tab: ${error.message}`; }
       hostSeatId = data.seat.id;
       $('#host-name').value = data.seat.name;
       hostPanel.hidden = false;
       $('#host-status').textContent = 'Host controls connected.';
+      $('#host-login-status').textContent = '';
+      $('#host-login-form button').disabled = false;
       const addresses = $('#host-addresses');
       addresses.replaceChildren();
       if (!data.hostEntries.length) {
@@ -990,7 +1068,7 @@ function connectControl() {
       if (!hostIdentityLoaded) {
         hostIdentityLoaded = true;
         saveIdentity({ name: data.seat.name, code: data.code });
-        if (playerSocket?.readyState === WebSocket.OPEN) send(playerSocket, { type: 'reclaim', ...credentials });
+        connectPlayer();
       } else if (switchedMatch) {
         saveIdentity({ name: data.seat.name, code: data.code });
         connectPlayer();
@@ -1009,15 +1087,44 @@ function connectControl() {
       $('#reset-code').hidden = false;
       if (data.id === hostSeatId) saveIdentity({ name: data.name, code: data.code });
     }
+    if (data.type === 'host-auth-error') {
+      hostToken = undefined;
+      isHost = false;
+      try { sessionStorage.removeItem('hostToken'); }
+      catch (error) { message.textContent = `Could not clear expired Host access: ${error.message}`; }
+      $('#host-login-status').textContent = data.message;
+      message.textContent = data.message;
+      $('#host-login-form button').disabled = false;
+      socket.close();
+      render();
+    }
     if (data.type === 'error') $('#host-status').textContent = data.message;
   });
   socket.addEventListener('close', () => {
+    password = undefined;
+    if (controlSocket !== socket) return;
     isHost = false;
     $('#host-status').textContent = 'Host controls disconnected. Reconnecting...';
+    $('#host-login-form button').disabled = false;
     render();
-    setTimeout(connectControl, 2000);
+    if (hostToken) controlRetry = setTimeout(() => connectControl(), 2000);
   });
 }
+
+$('#host-login-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = $('#host-password');
+  const password = input.value;
+  input.value = '';
+  $('#host-login-status').textContent = 'Checking host password...';
+  $('#host-login-form button').disabled = true;
+  connectControl(password);
+});
+$('#new-game').addEventListener('click', () => {
+  if (confirm('Return everyone to a fresh Lobby? Previous saves remain at their last recoverable checkpoint; unfinished-Turn progress is not saved.')) {
+    send(controlSocket, { type: 'new-game' });
+  }
+});
 
 $('#request-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1097,3 +1204,10 @@ $('#rename-form').addEventListener('submit', (event) => {
 showAddresses();
 connectPlayer();
 connectControl();
+fetch('/hosting.json').then((response) => {
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}).then((settings) => {
+  passwordEnabled = settings.passwordEnabled === true;
+  $('#host-login').hidden = !passwordEnabled || isHost;
+}).catch((error) => { message.textContent = `Could not load Host login settings: ${error.message}`; });

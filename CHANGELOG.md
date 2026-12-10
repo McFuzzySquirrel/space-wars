@@ -6,9 +6,24 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Added
 
+- Repository-installed global `space-wars` CLI for Podman setup, configurable addresses/ports, detached operation, named saves, and lifecycle commands.
+- Password-based Host controls at the ordinary player URL, clean invite-link copying, and confirmed return to a fresh Lobby without restarting the server or deleting saves.
+- HTTPS advertised origins for operator-managed reverse proxies; direct HTTP remains trusted-LAN only.
 - Local, host-authoritative LAN play for two to four browser clients, with Host-approved Seats and private reconnect codes.
 - Planet selection and abilities, Resource/Power and credit decks, Structures, trades, combat, and Match resolution.
 - Host-local saves, completed-Turn checkpoints, explicit loading, and Seat recovery.
 - Private LAN host-control links and QR codes for managing the Match from another device.
+- Public stellar map with installation/defense readouts, missile routes, and automatic viewing after an authoritative Turn advance.
 - A visual Lobby and battlefield, inspectable cards, contextual actions, live battle events, tips, and animation controls.
 - User and administrator guides and architecture decision records.
+
+### Changed
+
+- Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
+- Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.
+
+### Fixed
+
+- Startup host links respect the configured HTTP/HTTPS origin and public port instead of assuming a localhost HTTP endpoint.
+
+See the [Unreleased notes](docs/releases/unreleased.md) for compatibility, validation boundaries and known limitations.

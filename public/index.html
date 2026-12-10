@@ -42,6 +42,16 @@
       <p id="message" role="status" aria-live="polite"></p>
       <button id="watch-battle" type="button">Watch battle</button>
     </section>
+    <section id="host-login" aria-labelledby="host-login-title" hidden>
+      <h2 id="host-login-title">Host controls</h2>
+      <p>Enter the server's host password to manage the game. Keep it separate from player invitations.</p>
+      <form id="host-login-form">
+        <label for="host-password">Host password</label>
+        <input id="host-password" type="password" required minlength="12" maxlength="256" autocomplete="current-password">
+        <button type="submit">Unlock Host controls</button>
+      </form>
+      <p id="host-login-status" role="status" aria-live="polite"></p>
+    </section>
     <section id="seat-panel" aria-labelledby="seat-title">
       <h2 id="seat-title">Your Seat</h2>
       <p id="identity">You do not have a Seat yet.</p>
@@ -268,6 +278,8 @@
       <p>Verify a Player outside the game before resetting their code; share the replacement privately.</p>
       <p id="host-status" role="status"></p>
       <p id="reset-code" class="private-code" hidden></p>
+      <button id="new-game" type="button">New game / return to Lobby</button>
+      <p>Preserves the previous Match's recoverable save, not unfinished-Turn progress. Everyone requests new Seats.</p>
       <details>
         <summary>Move host controls to another device</summary>
         <p>On a trusted network, scan a private host QR code on your other device. Anyone with this link can manage the game. Do not share it with players or show it in screenshots.</p>
@@ -287,7 +299,7 @@
     </section>
     <section id="join-panel" aria-labelledby="join-title">
       <h2 id="join-title">Invite your crew</h2>
-      <p>Open a LAN address or scan its code on another device connected to the same network.</p>
+      <p>Copy a player link into your messaging app, or scan its code on a device that can reach the server.</p>
       <div id="addresses"><p>Loading addresses...</p></div>
     </section>
   </main>

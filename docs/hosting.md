@@ -7,7 +7,11 @@ install dependencies, then start the host with:
 npm start
 ```
 
-Alternatively, see the [Podman instructions](admin-guide.md#podman) for a containerized host and persistent saves.
+Alternatively, install the repository's CLI globally using `npm install --global .`,
+then run `space-wars setup`. It builds and starts Podman, asks for a host password,
+and leaves the server running when the terminal closes. Open the ordinary player
+URL to unlock Host controls. See the [Podman instructions](admin-guide.md#podman)
+for IP/URL and port options, supported-platform prerequisites, and lifecycle commands.
 
 Open the **host-only** localhost link printed in the terminal on the host
 computer. Keep that link private: it grants access to the separate Host
@@ -21,7 +25,16 @@ manage the game, and connections are unencrypted. Do not share that link or
 QR code with other players. Restarting the host invalidates old host links.
 Share a LAN URL or QR code (not the host-only link) with other devices on the
 same network. If several addresses are listed, use one reachable from the
-other device.
+other device. **Copy invite link** copies only the player address for pasting into
+your own messaging app. If the browser blocks clipboard access, select and copy
+the displayed address manually. Never include a host password or private link.
+
+Password-enabled servers let anyone with the password unlock Host controls from
+the default URL, including after several days or a device change. Multiple
+controllers remain authorized, but there is only one Host Seat. Use **New game /
+return to Lobby** and confirm to start again without restarting the server.
+Everyone gets a fresh Seat; existing saves stay available for explicit recovery.
+Browser disconnects preserve live state; server restarts still use checkpoint recovery.
 
 Players request Seats by name; the Host approves or rejects each request.
 Names are trimmed and must be unique without regard to case. A rejected

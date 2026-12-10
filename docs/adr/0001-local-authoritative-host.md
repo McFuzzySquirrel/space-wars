@@ -11,13 +11,13 @@ status: Accepted
 # ADR-0001: Local authoritative host
 
 - **Deciders:** Not recorded in the source issue.
-- **Date:** 2026-12-09
+- **Date:** 2026-12-10
 - **Technical Story:** [Choosing the local host architecture and launch flow](https://github.com/McFuzzySquirrel/space-wars/issues/3).
 
 ## Agent Rules
 
 - **MUST:** Keep the host authoritative for Lobby and Match state and validate client actions on the host.
-- **MUST NOT:** Require an internet service to host or play after dependencies are installed.
+- **MUST NOT:** Require an external service for ongoing LAN play after runtime dependencies/container image inputs are installed.
 
 ## Verify
 
@@ -37,11 +37,11 @@ Players need to share a game on a LAN without internet access, while one player 
 ## Considered Options
 
 - A Node.js/TypeScript host serving browser clients over the LAN with WebSockets.
-- The source issue does not record other server architectures evaluated. A packaged launcher and automatic LAN discovery were deferred; they are launch and discovery features, not alternative server architectures.
+- The source issue does not record other server architectures evaluated. Launch tooling and LAN discovery are separate from this server-authority decision.
 
 ## Decision Outcome
 
-Use one authoritative local Node.js/TypeScript host and WebSocket-connected browser clients. Start the host with one command and provide LAN URLs and QR codes for joining.
+Use one authoritative Node.js/TypeScript host and same-origin WebSocket-connected browser clients. Direct Node hosting and the Podman launcher run the same server and rules. LAN play remains self-contained; an operator-managed HTTPS reverse proxy can expose the same origin without moving authority to the browser or a hosted service.
 
 ### Positive Consequences
 
@@ -50,7 +50,7 @@ Use one authoritative local Node.js/TypeScript host and WebSocket-connected brow
 
 ### Negative Consequences
 
-- The host needs Node.js and must remain reachable for the Match to continue.
+- The server needs a Node.js runtime, directly or inside its container, and must remain reachable for the Match to continue.
 - Network configuration and host-machine availability are the operator's responsibility.
 
 ## Pros and Cons of the Options
@@ -68,3 +68,5 @@ Use one authoritative local Node.js/TypeScript host and WebSocket-connected brow
 
 - Implemented by [`src/server.ts`](../../src/server.ts), [`src/host.ts`](../../src/host.ts), and [`src/match.ts`](../../src/match.ts).
 - Related: [ADR-0002](0002-completed-turn-recovery.md).
+- Host-control access: [ADR-0003](0003-recoverable-host-controls.md).
+- Operation: [administrator guide](../admin-guide.md).

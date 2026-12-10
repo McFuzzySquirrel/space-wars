@@ -12,6 +12,9 @@
         "tsx": "^4.20.0",
         "ws": "^8.18.0"
       },
+      "bin": {
+        "space-wars": "scripts/space-wars.js"
+      },
       "devDependencies": {
         "@types/node": "^22.0.0",
         "@types/qrcode": "^1.5.5",
