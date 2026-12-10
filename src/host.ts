@@ -20,15 +20,29 @@ function persistence<T>(operation: () => T): T {
   }
 }
 
-export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number; saveDir?: string }) {
+export async function startHost(options: { port: number; host: string; randomIndex?: (upper: number) => number; saveDir?: string; advertisedUrl?: string }) {
+  let advertisedUrl: string | undefined;
+  if (options.advertisedUrl !== undefined) {
+    let url: URL;
+    try {
+      url = new URL(options.advertisedUrl);
+    } catch {
+      throw new Error('SPACE_WARS_URL must be an HTTP origin, for example http://192.168.1.10:3000.');
+    }
+    if (url.protocol !== 'http:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+      throw new Error('SPACE_WARS_URL must be an HTTP origin without credentials, path, query, or fragment.');
+    }
+    advertisedUrl = url.href;
+  }
   const store = new SaveStore(options.saveDir ?? join(homedir(), '.space-wars', 'saves'));
-  const files = await Promise.all(['index.html', 'client.js', 'style.css', 'build-payment.js'].map((name) =>
+  const files = await Promise.all(['index.html', 'client.js', 'style.css', 'build-payment.js', 'battle-view.js'].map((name) =>
     readFile(new URL(`../public/${name}`, import.meta.url))));
   const assets = new Map([
     ['/', { content: files[0], type: 'text/html; charset=utf-8' }],
     ['/client.js', { content: files[1], type: 'text/javascript; charset=utf-8' }],
     ['/style.css', { content: files[2], type: 'text/css; charset=utf-8' }],
     ['/build-payment.js', { content: files[3], type: 'text/javascript; charset=utf-8' }],
+    ['/battle-view.js', { content: files[4], type: 'text/javascript; charset=utf-8' }],
   ]);
   let joinEntries: { url: string; qr: string }[] = [];
   let hostEntries: { url: string; qr: string }[] = [];
@@ -462,7 +476,7 @@ export async function startHost(options: { port: number; host: string; randomInd
       (interfaces ?? []).filter((address) => address.family === 'IPv4' && !address.internal)
         .map((address) => address.address))
     : [options.host];
-  const urls = [...new Set(addresses)].map((address) => `http://${address}:${port}/`);
+  const urls = advertisedUrl ? [advertisedUrl] : [...new Set(addresses)].map((address) => `http://${address}:${port}/`);
   if (urls.length === 0) urls.push(`http://127.0.0.1:${port}/`);
   try {
     joinEntries = await Promise.all(urls.map(async (url) => ({ url, qr: await QRCode.toDataURL(url) })));

@@ -22,6 +22,8 @@ type MatchView = {
 
 type Message = {
   type: string;
+  message?: string;
+  event?: { kind: string };
   id?: string;
   code?: string;
   name?: string;
@@ -74,6 +76,7 @@ test('four Players can join, reclaim, observe private state, and finish a Match'
     await once(socket, 'open');
     return {
       socket,
+      messages: queue,
       send: (message: Message) => socket.send(JSON.stringify(message)),
       async next(type: string, predicate: (message: Message) => boolean = () => true) {
         while (true) {
@@ -137,6 +140,15 @@ test('four Players can join, reclaim, observe private state, and finish a Match'
     assert.equal(view.match?.viewerId, seatIdsByName.get(names[index]));
     assert.ok(view.match?.hand);
   }
+  const spectator = await connect();
+  const spectatorView = await spectator.next('state', (message) => message.match?.stage === 'ready');
+  assert.deepEqual(spectatorView.match?.players, publicPlayers);
+  assert.equal(spectatorView.match?.viewerId, undefined);
+  assert.equal(spectatorView.match?.hand, undefined);
+  assert.equal('trades' in spectatorView.match!, false);
+  assert.equal('surveyCandidates' in spectatorView.match!, false);
+  spectator.send({ type: 'draw' });
+  assert.match((await spectator.next('error')).message ?? '', /Seat|authorized/i);
 
   const activeId = initialViews[0].match?.currentTurn;
   assert.ok(activeId);
@@ -161,6 +173,10 @@ test('four Players can join, reclaim, observe private state, and finish a Match'
   const acted = await returning.next('state', (message) =>
     message.match?.currentTurn === activeId && message.match.mainActionTaken);
   assert.notDeepEqual(acted.match?.hand, activeView.match?.hand);
+  await spectator.next('state', (message) => !!message.match?.mainActionTaken);
+  spectator.send({ type: 'draw' });
+  await spectator.next('error');
+  assert.equal(spectator.messages.some((message) => message.type === 'match-event' && message.event?.kind === 'draw'), false);
   returning.send({ type: 'end-turn' });
   await returning.next('state', (message) =>
     message.match?.currentTurn !== activeId && message.match?.stage === 'ready');

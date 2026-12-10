@@ -47,13 +47,29 @@ Open the private host-only URL printed in the terminal. Share the separate playe
 > [!WARNING]
 > Play on a trusted network. Connections are unencrypted. Keep the host-only link and reconnect codes private.
 
+### Run with Podman
+
+With Podman installed, build once and run the host (replace the example address with this computer's LAN IP):
+
+```sh
+podman build -t space-wars -f Containerfile .
+podman run --name space-wars -p 3000:3000 \
+  -e SPACE_WARS_URL=http://192.168.1.10:3000 \
+  -v space-wars-saves:/home/node/.space-wars/saves space-wars
+```
+
+Open the private localhost link printed in the terminal; share the separate LAN URL. Stop with Ctrl+C, and start again with `podman start -a space-wars`. The named volume preserves saves. See the [administrator guide](docs/admin-guide.md#podman) for ports, permissions and recovery.
+
 ## Features
 
 - Four planets with different abilities and an illustrated battlefield.
+- A live stellar map with missile trajectories and public Planet/Player readouts, available without taking a seat.
 - Resource and power cards, structures, trading, and turn-based combat.
 - Automatic resource selection for building and clear affordability indicators.
 - Host-approved seats, reconnect codes, and saved matches at completed-turn checkpoints.
 - Browser-based play on desktop and mobile, with animation and reduced-motion controls.
+
+GitHub Pages can serve static files, but it cannot run the authoritative host. A future Pages frontend would also require a reachable HTTPS/WSS host and frontend changes; the current trusted-LAN HTTP host is not suitable for direct internet exposure.
 
 ## Documentation
 

@@ -6,7 +6,7 @@ This guide is for players and the person hosting a two-to-four-player Space Wars
 
 ## Before You Begin
 
-The Host needs Node.js 20 or newer and the project dependencies installed. Players need a browser and network access to the host computer. See the [administrator guide](admin-guide.md) for setup and firewall guidance.
+The Host needs Node.js 20 or newer and the project dependencies installed, or a built Podman image. Players need a browser and network access to the host computer. See the [administrator guide](admin-guide.md) for setup and firewall guidance.
 
 ## Sign In and First Use
 
@@ -29,6 +29,16 @@ Select **How to play** in the Lobby or command table for a quick rules and contr
 5. To trade, open **Request trade**, specify cards and/or Space credits and any Structure sites, and submit. Nothing transfers until the recipient accepts. Structure transfers require a valid open destination and the proposer's unused Main action.
 
 The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
+
+### Watch a Match
+
+Anyone on the trusted network can open the shared player URL and select **Watch battle** without requesting a Seat. The stellar map shows all four worlds around the sun, with missile trajectories, confirmed impacts and redirections. Telemetry follows the active Player automatically as Turns change; select any Planet to inspect it until the next Turn. Installation icons appear around each Planet's rim, and a blue field marks an installed Ablative Plating or Deflector Array, or an active Shield Power card. These defenses have different effects; see the installation details for their rules. Player readouts show the Turn order; unclaimed and eliminated worlds remain identifiable. Map positions are a diagram, not a measure of Attack range.
+
+Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
+
+Ending your Turn automatically opens the stellar map after the Host confirms the Turn has advanced. You can return to the command table at any time, including to trade. When your next Turn arrives, the map announces it and the return button invites you to continue; it does not switch views until you choose to return.
+
+Structure supply cards show the title, illustration and compact icon-and-number costs for Metal, Energy, Crystal and Space credits. Select a Structure for full rules and payment details; its tooltip also shows remaining supply and affordability.
 
 ## Offline and Reconnect Behavior
 

@@ -36,6 +36,14 @@
         {
           "name": "08-mobile-command-table",
           "path": "screens/08-mobile-command-table.png"
+        },
+        {
+          "name": "09-battle-view",
+          "path": "screens/09-battle-view.png"
+        },
+        {
+          "name": "10-mobile-battle-view",
+          "path": "screens/10-mobile-battle-view.png"
         }
       ]
     }

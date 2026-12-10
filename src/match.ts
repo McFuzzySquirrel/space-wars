@@ -85,9 +85,10 @@ export type MatchEvent =
   | { kind: 'build'; player: string; structure: string; location: number }
   | { kind: 'salvage'; player: string; structure: string; location: number }
   | { kind: 'exchange'; player: string }
-  | { kind: 'launch'; player: string; target: string; delayed: boolean }
-  | { kind: 'redirect'; player: string; target: string }
-  | { kind: 'strike'; player: string; target: string; damage: number; location?: number; destroyed?: boolean };
+  | { kind: 'launch'; player: string; target: string; delayed: boolean; flightId: number }
+  | { kind: 'redirect'; player: string; from: string; target: string; flightId: number }
+  | { kind: 'strike'; player: string; target: string; damage: number; location?: number; destroyed?: boolean; flightId: number }
+  | { kind: 'elimination'; player: string };
 
 function selected<T>(hand: T[], indices: unknown): T[] | null {
   if (!Array.isArray(indices) || !indices.every((index) => Number.isInteger(index) && index >= 0 && index < hand.length) ||
@@ -430,7 +431,7 @@ export class Match {
     this.mainActionTaken = true;
     attacker.overcharge = false;
     attacker.breach = false;
-    this.events.push({ kind: 'launch', player: id, target: targetId, delayed });
+    this.events.push({ kind: 'launch', player: id, target: targetId, delayed, flightId: strike.order });
     if (delayed) this.strikes.push(strike);
     else {
       this.resolveStrike(strike, false);
@@ -499,7 +500,7 @@ export class Match {
           const redirectedId = candidates[this.randomIndex(candidates.length)];
           target = this.players.find((player) => player.id === redirectedId && !player.forfeited);
           if (!target) throw new Error('Deflector Array selected a non-living Player.');
-          this.events.push({ kind: 'redirect', player: strike.attacker, target: redirectedId });
+          this.events.push({ kind: 'redirect', player: strike.attacker, from: strike.target, target: redirectedId, flightId: strike.order });
         }
       }
     }
@@ -519,13 +520,13 @@ export class Match {
     if (strike.targetLocation !== undefined) {
       const structure = target.locations[strike.targetLocation];
       if (damage > 0 && structure) this.returnStructure(target, strike.targetLocation, structure);
-      this.events.push({ kind: 'strike', player: strike.attacker, target: target.id, damage,
+      this.events.push({ kind: 'strike', player: strike.attacker, target: target.id, damage, flightId: strike.order,
         location: strike.targetLocation, destroyed: damage > 0 && !!structure });
       return;
     }
     const previousLife = target.life ?? 0;
     target.life = Math.max(0, previousLife - damage);
-    this.events.push({ kind: 'strike', player: strike.attacker, target: target.id, damage: previousLife - target.life });
+    this.events.push({ kind: 'strike', player: strike.attacker, target: target.id, damage: previousLife - target.life, flightId: strike.order });
     if (target.life === 0) this.eliminate(target);
   }
 
@@ -572,6 +573,7 @@ export class Match {
   private eliminate(player: Player): void {
     if (player.forfeited) return;
     player.forfeited = true;
+    this.events.push({ kind: 'elimination', player: player.id });
     player.life = 0;
     for (const [location, structure] of player.locations.entries()) {
       if (structure) this.returnStructure(player, location, structure);
@@ -848,6 +850,19 @@ export class Match {
       stage: this.stage, order: this.order, choosing: this.choosing, paused, winner: this.winner,
       currentTurn: this.currentTurn, turnStarted: this.turnStarted, mainActionTaken: this.mainActionTaken,
       powerPlayed: this.powerPlayed,
+      flights: [
+        ...this.strikes.map((strike) => ({
+          id: strike.order, player: strike.attacker, target: strike.target,
+          ...(strike.targetLocation === undefined ? {} : { location: strike.targetLocation }),
+          awaitingDefense: false,
+        })),
+        ...(this.pendingDefense ? [{
+          id: this.pendingDefense.strike.order, player: this.pendingDefense.strike.attacker,
+          target: this.pendingDefense.target,
+          ...(this.pendingDefense.strike.targetLocation === undefined ? {} : { location: this.pendingDefense.strike.targetLocation }),
+          awaitingDefense: true,
+        }] : []),
+      ],
       ...(this.pendingDefense && defenseTarget ? { defenseChoice: {
         attacker: this.pendingDefense.strike.attacker,
         target: this.pendingDefense.target,

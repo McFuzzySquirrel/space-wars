@@ -7,8 +7,9 @@ if (!/^\d+$/.test(portText) || !Number.isInteger(port) || port < 1 || port > 655
   throw new Error('PORT must be an integer between 1 and 65535.');
 }
 
-const host = await startHost({ port, host: '0.0.0.0' });
-console.log(`Space Wars is running. Open this private host-only link on this computer:\nhttp://localhost:${host.port}/#host=${host.controlToken}\nUse Host controls to move to another device.`);
+const host = await startHost({ port, host: '0.0.0.0', advertisedUrl: process.env.SPACE_WARS_URL });
+const localPort = process.env.SPACE_WARS_URL ? new URL(process.env.SPACE_WARS_URL).port || '80' : String(host.port);
+console.log(`Space Wars is running. Open this private host-only link on this computer:\nhttp://localhost:${localPort}/#host=${host.controlToken}\nUse Host controls to move to another device.`);
 for (const url of host.urls) {
   if (url.includes('127.0.0.1')) {
     console.log('No LAN IPv4 address was found. Connect to a local network and restart the host.');

@@ -7,6 +7,8 @@ install dependencies, then start the host with:
 npm start
 ```
 
+Alternatively, see the [Podman instructions](admin-guide.md#podman) for a containerized host and persistent saves.
+
 Open the **host-only** localhost link printed in the terminal on the host
 computer. Keep that link private: it grants access to the separate Host
 controls. The Host is automatically assigned a Seat and can change the
@@ -34,6 +36,8 @@ and tells the Host when the crew is ready. Players choose distinct Planets in th
 order; selection pauses if any remaining Player disconnects and resumes on
 reconnection. A Player or the Host can permanently forfeit a Seat during
 selection. If only one Player remains, that Player wins immediately.
+Anyone with the shared LAN link can select **Watch battle** without occupying a
+Seat. Players can switch between this public view and the command table.
 Planet selection shows each ability and whether the Planet is available; your
 own Planet's ability remains visible on the battlefield. The Planet abilities
 section contains a reference for all Planets.

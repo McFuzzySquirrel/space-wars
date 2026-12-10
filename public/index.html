@@ -10,6 +10,10 @@
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="structure-symbols" aria-hidden="true">
+    <symbol id="cost-metal" viewBox="0 0 24 24"><path d="M3 8l5-5h8l5 5v8l-5 5H8l-5-5z"/><path d="M7 8h10v8H7z" class="cost-detail"/></symbol>
+    <symbol id="cost-energy" viewBox="0 0 24 24"><path d="M14 1L3 14h8l-1 9L22 9h-9z"/></symbol>
+    <symbol id="cost-crystal" viewBox="0 0 24 24"><path d="M12 1l9 8-9 14L3 9z"/><path d="M12 5v13M6 9h12" class="cost-facet"/></symbol>
+    <symbol id="cost-space-credits" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M15 7H9v10h6M7 10h7M7 14h7" class="cost-facet"/></symbol>
     <symbol id="structure-pulse-cannon" viewBox="0 0 64 64"><path d="M7 47h50v7H7zM20 43l5-12h14l5 12zM29 29V11h6v18zM25 10h14v5H25z"/><circle cx="32" cy="36" r="3" class="structure-detail"/></symbol>
     <symbol id="structure-attack-missile" viewBox="0 0 64 64"><path d="M32 5c-8 7-11 17-11 29l-7 11 8-2 5 8h10l5-8 8 2-7-11C43 22 40 12 32 5zM27 53h10l-5 7z"/><circle cx="32" cy="25" r="5" class="structure-detail"/></symbol>
     <symbol id="structure-ablative-plating" viewBox="0 0 64 64"><path d="M32 5L53 13v15c0 14-9 24-21 31C20 52 11 42 11 28V13z"/><path d="M32 14l12 5v9c0 9-5 16-12 21-7-5-12-12-12-21v-9z" class="structure-detail"/></symbol>
@@ -36,6 +40,7 @@
       <p id="status" role="status" aria-live="polite">Connecting to the host...</p>
       <p id="count">Waiting for Lobby state.</p>
       <p id="message" role="status" aria-live="polite"></p>
+      <button id="watch-battle" type="button">Watch battle</button>
     </section>
     <section id="seat-panel" aria-labelledby="seat-title">
       <h2 id="seat-title">Your Seat</h2>
@@ -67,10 +72,68 @@
         <button id="start" type="button">Start Match</button>
       </div>
     </section>
+    <section id="battle-view" aria-labelledby="battle-title" hidden>
+      <div class="battle-topbar">
+        <span class="fleet-brand"><span class="brand-mark" aria-hidden="true">✧</span> Space Wars</span>
+        <div class="topbar-status">
+          <button id="battle-motion-toggle" type="button" aria-pressed="false">Skip animations</button>
+          <button id="leave-battle" type="button">Back to game</button>
+        </div>
+      </div>
+      <div class="stellar-heading">
+        <div><p class="stellar-eyebrow">Live tactical overview</p><h1 id="battle-title" tabindex="-1">The stellar map</h1></div>
+        <p id="battle-connection" role="status"></p>
+      </div>
+      <p id="battle-status" class="turn-banner" role="status"></p>
+      <p id="battle-message" role="status" aria-live="polite"></p>
+      <div class="stellar-layout">
+        <div class="stellar-sector">
+          <div class="stellar-map-heading"><h2>Planetary system</h2><span id="stellar-summary"></span></div>
+          <div id="stellar-map" class="stellar-map" role="group" aria-label="Stellar map. Select a Planet for public telemetry.">
+            <svg id="stellar-space" viewBox="0 0 1000 760" aria-hidden="true">
+              <defs>
+                <pattern id="stellar-grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M 50 0 L 0 0 0 50" fill="none" stroke="#88b5d8" stroke-opacity=".06"/></pattern>
+                <radialGradient id="stellar-sun"><stop offset="0" stop-color="#fff5c5"/><stop offset=".45" stop-color="#ffce74"/><stop offset="1" stop-color="#e77e42"/></radialGradient>
+              </defs>
+              <rect width="1000" height="760" fill="url(#stellar-grid)"/>
+              <g id="stellar-stars"></g>
+              <g class="stellar-orbits">
+                <ellipse cx="500" cy="380" rx="230" ry="155"/>
+                <ellipse cx="500" cy="380" rx="330" ry="235"/>
+                <ellipse cx="500" cy="380" rx="440" ry="320"/>
+                <path d="M 500 35 V 725 M 35 380 H 965"/>
+              </g>
+              <g class="stellar-sun">
+                <circle cx="500" cy="380" r="63" class="stellar-corona"/>
+                <circle cx="500" cy="380" r="37" fill="url(#stellar-sun)"/>
+                <text x="500" y="457" text-anchor="middle">SOL</text>
+              </g>
+              <g id="stellar-flights"></g>
+              <g id="stellar-effects"></g>
+            </svg>
+            <div id="stellar-worlds"></div>
+          </div>
+          <div class="stellar-legend"><span><i class="legend-turn"></i> Current Turn</span><span><i class="legend-flight"></i> Missile in flight</span><span>Diagram, not attack range</span></div>
+          <div class="stellar-flight-readout">
+            <h3>Incoming / outgoing</h3>
+            <ul id="stellar-flight-list"></ul>
+          </div>
+        </div>
+        <aside class="stellar-telemetry" aria-label="Public Planet and Player readouts">
+          <div id="stellar-detail"></div>
+          <div class="stellar-roster"><h2>Player readouts</h2><ol id="stellar-roster"></ol></div>
+        </aside>
+      </div>
+      <div class="battle-feed">
+        <h2>Battle feed</h2>
+        <p>Live public events since connecting.</p>
+        <ol id="battle-log" aria-live="polite"></ol>
+      </div>
+    </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
-      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button></div></div>
+      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="fleet-watch-battle" type="button">Watch battle</button><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button></div></div>
       <div class="fleet-heading">
-        <div><h1 id="fleet-title">The command table</h1><p>Build your planet. Outlast the galaxy.</p></div>
+        <div><h1 id="fleet-title" tabindex="-1">The command table</h1><p>Build your planet. Outlast the galaxy.</p></div>
         <p id="match-status" class="turn-banner" role="status"></p>
       </div>
       <p id="fleet-message" role="status" aria-live="polite"></p>
