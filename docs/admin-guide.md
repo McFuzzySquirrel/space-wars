@@ -24,10 +24,30 @@ Open the host-only localhost URL printed by the server on the host machine. To u
 | Setting | Default | Description |
 |---|---|---|
 | `PORT` | `3000` | Integer TCP port from 1 through 65535. |
+| `SPACE_WARS_URL` | Automatic LAN addresses | Optional reachable HTTP origin used for player and private host links; useful with container port mapping. |
 
 For example, in a POSIX shell use `PORT=3001 npm start`; in PowerShell use `$env:PORT = "3001"; npm start`. The standard entry point binds `0.0.0.0`. It advertises non-internal IPv4 addresses, or localhost if none are found. Choose an address reachable from the players' devices.
 
 Saves default to `~/.space-wars/saves` in the host user's home directory. The standard CLI does not expose a save-directory setting.
+
+## Podman
+
+Install Podman and build the image from the repository root. Building downloads the base image and dependencies; the resulting image can be used without internet access.
+
+```sh
+podman build -t space-wars -f Containerfile .
+podman run --name space-wars -p 3000:3000 \
+  -e SPACE_WARS_URL=http://192.168.1.10:3000 \
+  -v space-wars-saves:/home/node/.space-wars/saves space-wars
+```
+
+Replace `192.168.1.10` with the host computer's reachable LAN address, not a container address. `SPACE_WARS_URL` must be an HTTP origin without credentials, path, query or fragment; it sets the advertised player and private host links and their QR codes. The example maps host port 3000 to container port 3000. If the host port differs, set it in both the `-p` mapping and `SPACE_WARS_URL`; keep the container port at 3000 unless also setting `PORT`. Verify the shared player URL from another device. The printed localhost host-only URL uses the advertised host port; keep it and the container logs private.
+
+The named volume persists saves across container restarts and removal. Stop with Ctrl+C or `podman stop space-wars`; restart the same container with `podman start -a space-wars`, open its new host-only URL and explicitly load a saved Match. If using a bind mount instead, ensure the container's `node` user can write it; rootless user mapping and SELinux labeling may require additional configuration. Protect the volume and backups because saves contain reconnect codes. Check the host firewall and client isolation if devices cannot connect.
+
+## GitHub Pages
+
+Pages serves static files only; it cannot run the authoritative Node.js host. The current frontend assumes it is served by that host and uses HTTP/WS on a trusted LAN. A future full Pages frontend would need path and host-endpoint changes plus a reachable HTTPS/WSS endpoint and appropriate browser-compatible security configuration. It is not currently supported, and the built-in host should not be exposed directly to the internet.
 
 ## Identity, Secrets, and TLS
 

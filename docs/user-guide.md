@@ -6,7 +6,7 @@ This guide is for players and the person hosting a two-to-four-player Space Wars
 
 ## Before You Begin
 
-The Host needs Node.js 20 or newer and the project dependencies installed. Players need a browser and network access to the host computer. See the [administrator guide](admin-guide.md) for setup and firewall guidance.
+The Host needs Node.js 20 or newer and the project dependencies installed, or a built Podman image. Players need a browser and network access to the host computer. See the [administrator guide](admin-guide.md) for setup and firewall guidance.
 
 ## Sign In and First Use
 
@@ -29,6 +29,12 @@ Select **How to play** in the Lobby or command table for a quick rules and contr
 5. To trade, open **Request trade**, specify cards and/or Space credits and any Structure sites, and submit. Nothing transfers until the recipient accepts. Structure transfers require a valid open destination and the proposer's unused Main action.
 
 The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
+
+### Watch a Match
+
+Anyone on the trusted network can open the shared player URL and select **Watch battle** without requesting a Seat. The stellar map shows all four worlds around the sun, with missile trajectories, confirmed impacts and redirections. Select a Planet for public telemetry: its Player, life, Defense, installed weapons and Structures. Player readouts show the Turn order; unclaimed and eliminated worlds remain identifiable. Map positions are a diagram, not a measure of Attack range.
+
+Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
 
 ## Offline and Reconnect Behavior
 

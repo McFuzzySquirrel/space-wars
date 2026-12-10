@@ -363,6 +363,15 @@ const sceneSteps = [
   { wait: 500 },
   { screenshot: '08-mobile-command-table' },
   { viewport: 'desktop' },
+  { click: '#fleet-watch-battle' },
+  { run: async ({ page }: any) => { await page.evaluate(() => window.scrollTo(0, 0)); } },
+  { wait: 400 },
+  { screenshot: '09-battle-view' },
+  { viewport: 'mobile' },
+  { run: async ({ page }: any) => { await page.evaluate(() => window.scrollTo(0, 0)); } },
+  { wait: 400 },
+  { screenshot: '10-mobile-battle-view' },
+  { viewport: 'desktop' },
   {
     run: async () => {
       const scene = (globalThis as any).__showcaseScene;
@@ -393,7 +402,7 @@ const config = {
   mask: ['#private-code', '#reset-code', '.private-code', '#host-addresses'],
   readme: {
     title: 'Space Wars showcase',
-    intro: 'A three-player demo of the LAN lobby, planet selection and command table, captured at desktop and mobile sizes.',
+    intro: 'Explore the LAN lobby, planet selection, command table and live battle view, captured at desktop and mobile sizes.',
   },
   scenes: [
     {

@@ -1,4 +1,5 @@
 import { buildPayment } from '/build-payment.js';
+import { StellarMap } from '/battle-view.js';
 
 const $ = (selector) => document.querySelector(selector);
 const status = $('#status');
@@ -7,7 +8,9 @@ const message = $('#message');
 const addresses = $('#addresses');
 const hostPanel = $('#host-controls');
 $('#fleet').parentElement.prepend($('#fleet'));
-for (const [source, target] of [[status, $('#fleet-connection')], [message, $('#fleet-message')]]) {
+$('#fleet').parentElement.prepend($('#battle-view'));
+for (const [source, target] of [[status, $('#fleet-connection')], [status, $('#battle-connection')],
+  [message, $('#fleet-message')], [message, $('#battle-message')]]) {
   const update = () => { target.textContent = source.textContent; };
   new MutationObserver(update).observe(source, { childList: true, characterData: true, subtree: true });
   update();
@@ -23,8 +26,10 @@ let hostSeatId;
 let hostIdentityLoaded = false;
 let seatConnected = false;
 let matchLog = [];
+let battleLog = [];
 let hintsDismissed = false;
 let inspectReturnFocus;
+let watching = false;
 const projectiles = new Set();
 
 const cardEffects = {
@@ -135,27 +140,34 @@ function inspectCard({ name, type, effect, cost, index, available }) {
 }
 
 function renderLog() {
-  const log = $('#match-log');
-  log.replaceChildren();
-  if (!matchLog.length) {
-    const empty = document.createElement('li');
-    empty.textContent = 'Waiting for the next move.';
-    log.append(empty);
-  }
-  for (const entry of matchLog) {
-    const item = document.createElement('li');
-    item.textContent = entry;
-    log.append(item);
+  for (const [log, entries] of [[$('#match-log'), matchLog], [$('#battle-log'), battleLog]]) {
+    log.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'Waiting for the next move.';
+      log.append(empty);
+    }
+    for (const entry of entries) {
+      const item = document.createElement('li');
+      item.textContent = entry;
+      log.append(item);
+    }
   }
 }
 
-function animateLaunch(player, target) {
+function animateLaunch(player, target, onImpact) {
   if (document.documentElement.classList.contains('no-motion') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const nodes = [...document.querySelectorAll('[data-player-id]')];
+      matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    onImpact();
+    return;
+  }
+  const nodes = [...document.querySelectorAll('#fleet [data-player-id]')];
   const source = nodes.find((element) => element.dataset.playerId === player);
   const destination = nodes.find((element) => element.dataset.playerId === target);
-  if (!source || !destination) return;
+  if (!source || !destination) {
+    onImpact();
+    return;
+  }
   const from = source.getBoundingClientRect();
   const to = destination.getBoundingClientRect();
   const projectile = document.createElement('span');
@@ -170,7 +182,7 @@ function animateLaunch(player, target) {
   ], { duration: 450, easing: 'ease-out' });
   projectiles.add(animation);
   const remove = () => { projectiles.delete(animation); projectile.remove(); };
-  animation.onfinish = remove;
+  animation.onfinish = () => { remove(); onImpact(); };
   animation.oncancel = remove;
 }
 
@@ -186,6 +198,7 @@ function recordMatchEvent(event) {
   else if (event.kind === 'exchange') text = `${name(event.player)} exchanged a resource for credits.`;
   else if (event.kind === 'launch') text = `${name(event.player)} launched ${event.delayed ? 'a delayed missile' : 'an attack'} at ${name(event.target)}.`;
   else if (event.kind === 'redirect') text = `A deflector redirected the strike to ${name(event.target)}.`;
+  else if (event.kind === 'elimination') text = `${name(event.player)}'s Planet was eliminated.`;
   else if (event.kind === 'strike') {
     text = event.location === undefined
       ? `${name(event.target)} ${event.damage ? `lost ${event.damage} life` : 'blocked the strike'}.`
@@ -194,17 +207,27 @@ function recordMatchEvent(event) {
   if (!text) return;
   matchLog.unshift(text);
   matchLog = matchLog.slice(0, 8);
+  if (event.kind !== 'draw') {
+    battleLog.unshift(text);
+    battleLog = battleLog.slice(0, 8);
+  }
   renderLog();
-  if (event.kind === 'launch' && !event.delayed) animateLaunch(event.player, event.target);
+  if (watching) {
+    stellarMap.enqueue(event);
+    return;
+  }
   const targetId = event.kind === 'build' ? event.player : event.target;
   const target = event.kind === 'draw' ? $('#hand') : event.kind === 'launch' ?
-    [...document.querySelectorAll('[data-player-id]')].find((element) => element.dataset.playerId === event.player) :
-    [...document.querySelectorAll('[data-player-id]')].find((element) => element.dataset.playerId === targetId);
-  if (target && ['build', 'strike', 'launch', 'draw'].includes(event.kind)) {
+    [...document.querySelectorAll('#fleet [data-player-id]')].find((element) => element.dataset.playerId === event.player) :
+    [...document.querySelectorAll('#fleet [data-player-id]')].find((element) => element.dataset.playerId === targetId);
+  const highlight = () => {
+    if (!target?.isConnected || !['build', 'strike', 'launch', 'draw'].includes(event.kind)) return;
     target.classList.remove('event-build', 'event-strike', 'event-launch', 'event-draw');
     void target.offsetWidth;
     target.classList.add(`event-${event.kind}`);
-  }
+  };
+  if (event.kind === 'strike') animateLaunch(event.player, event.target, highlight);
+  else highlight();
 }
 
 $('#card-dialog-close').addEventListener('click', () => $('#card-dialog').close());
@@ -221,14 +244,16 @@ $('#dismiss-hints').addEventListener('click', () => {
   try { localStorage.setItem('space-wars-hide-hints', 'true'); }
   catch (error) { message.textContent = `Could not save your tips preference: ${error.message}`; }
 });
-for (const toggle of [$('#motion-toggle'), $('#lobby-motion-toggle')]) {
+const motionToggles = [$('#motion-toggle'), $('#lobby-motion-toggle'), $('#battle-motion-toggle')];
+for (const toggle of motionToggles) {
   toggle.addEventListener('click', () => {
     const disabled = !document.documentElement.classList.contains('no-motion');
-    for (const control of [$('#motion-toggle'), $('#lobby-motion-toggle')]) {
+    for (const control of motionToggles) {
       control.setAttribute('aria-pressed', String(disabled));
       control.textContent = disabled ? 'Enable animations' : 'Skip animations';
     }
     document.documentElement.classList.toggle('no-motion', disabled);
+    stellarMap.clearEffects();
     if (disabled) for (const animation of projectiles) animation.cancel();
   });
 }
@@ -245,6 +270,7 @@ const planetStrengths = {
   Arak: 'Break through defenses',
   Gem: 'Lower build costs',
 };
+const stellarMap = new StellarMap($('#battle-view'), planetAbilities);
 
 function planetArtwork(planet) {
   const art = document.createElement('span');
@@ -391,13 +417,15 @@ function render() {
     saves.append(item);
   }
   renderMatch();
+  renderBattle();
 }
 
 function renderMatch() {
   const match = state.match;
-  $('#fleet').hidden = !match;
+  $('#fleet').hidden = !match || watching;
   if (!match) {
     matchLog = [];
+    battleLog = [];
     return;
   }
   const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'Unknown Player';
@@ -607,6 +635,28 @@ function renderMatch() {
   }
   $('#forfeit').hidden = (match.stage !== 'selection' && match.stage !== 'ready') || !own;
 }
+
+function renderBattle() {
+  const view = $('#battle-view');
+  view.hidden = !watching;
+  if (!watching) return;
+  const match = state.match;
+  $('#leave-battle').textContent = match?.viewerId ? 'Back to command table' : 'Back to game';
+  $('#battle-status').textContent = match ? $('#match-status').textContent : 'Waiting for the Host to start a Match.';
+  stellarMap.render(match, state.seats);
+}
+
+function setWatching(value) {
+  watching = value;
+  for (const animation of projectiles) animation.cancel();
+  stellarMap.clearEffects();
+  render();
+  (value ? $('#battle-title') : state?.match ? $('#fleet-title') : $('#watch-battle')).focus();
+}
+for (const control of [$('#watch-battle'), $('#fleet-watch-battle')]) {
+  control.addEventListener('click', () => setWatching(true));
+}
+$('#leave-battle').addEventListener('click', () => setWatching(false));
 
 function adjacentLiving(match, id) {
   const index = match.order.indexOf(id);
@@ -856,8 +906,10 @@ function connectPlayer() {
   socket.addEventListener('close', (event) => {
     if (playerSocket !== socket) return;
     seatConnected = false;
+    stellarMap.clearEffects();
     render();
     matchLog = [];
+    battleLog = [];
     renderLog();
     if (event.code === 4001) {
       status.textContent = 'This Seat was reclaimed on another connection.';

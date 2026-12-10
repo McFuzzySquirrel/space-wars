@@ -78,6 +78,9 @@ test('the host serves a self-contained client and scannable joining information'
   assert.equal(paymentModule.status, 200);
   assert.match(paymentModule.headers.get('content-type') ?? '', /javascript/);
   assert.match(await paymentModule.text(), /export function buildPayment/);
+  const battleModule = await fetch(`${origin}/battle-view.js`);
+  assert.equal(battleModule.status, 200);
+  assert.match(battleModule.headers.get('content-type') ?? '', /javascript/);
   const join = await fetch(`${origin}/join.json`);
   assert.equal(join.status, 200);
   const entries: unknown = await join.json();
@@ -86,6 +89,33 @@ test('the host serves a self-contained client and scannable joining information'
   for (const entry of entries) {
     assert.equal(new URL(entry.url).port, String(host.port));
     assert.match(entry.qr, /^data:image\/png;base64,/);
+  }
+});
+
+test('advertised URL supplies reachable player and private host links', async (t) => {
+  const host = await startHost({ port: 0, host: '127.0.0.1', advertisedUrl: 'http://192.168.1.50:4321' });
+  t.after(() => host.close());
+  assert.deepEqual(host.urls, ['http://192.168.1.50:4321/']);
+  const entries = await fetch(`http://127.0.0.1:${host.port}/join.json`).then((response) => response.json()) as { url: string }[];
+  assert.equal(entries[0].url, 'http://192.168.1.50:4321/');
+  const control = new WebSocket(`ws://127.0.0.1:${host.port}/lobby`);
+  t.after(() => control.terminate());
+  await once(control, 'open');
+  const received = new Promise<{ hostEntries: { url: string }[] }>((resolve) => {
+    control.on('message', (data) => {
+      const message = JSON.parse(data.toString());
+      if (message.type === 'host') resolve(message);
+    });
+  });
+  control.send(JSON.stringify({ type: 'host', token: host.controlToken }));
+  const message = await received;
+  assert.equal(message.hostEntries[0].url, `http://192.168.1.50:4321/#host=${host.controlToken}`);
+});
+
+test('advertised URL rejects non-origin or non-HTTP addresses', async () => {
+  for (const advertisedUrl of ['not a URL', 'https://example.com/', 'http://example.com/path',
+    'http://example.com/?token=secret', 'http://user:pass@example.com/']) {
+    await assert.rejects(startHost({ port: 0, host: '127.0.0.1', advertisedUrl }), /SPACE_WARS_URL/);
   }
 });
 

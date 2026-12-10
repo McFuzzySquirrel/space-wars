@@ -40,7 +40,7 @@ type Message = {
   weaponLocation?: number;
   targetDefense?: number | 'shield';
   defense?: number | 'shield';
-  event?: { kind: string; player: string; target?: string; delayed?: boolean; damage?: number; structure?: string };
+  event?: { kind: string; player: string; target?: string; from?: string; delayed?: boolean; damage?: number; structure?: string; flightId?: number };
   offer?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   request?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   match?: {
@@ -51,6 +51,7 @@ type Message = {
     turnStarted: boolean;
     mainActionTaken: boolean;
     powerPlayed: boolean;
+    flights: { id: number; player: string; target: string; location?: number; awaitingDefense: boolean }[];
     surveyCandidates?: string[];
     defenseChoice?: { attacker: string; target: string; options: (number | 'shield')[] };
     winner: string | null;
@@ -247,6 +248,26 @@ test('live events are not saved or replayed when a match is restored', () => {
   const restored = Match.restore(match.save(), (upper) => upper - 1);
   assert.deepEqual(restored.takeEvents(), []);
   assert.ok(match.takeEvents().some((event) => event.kind === 'draw'));
+});
+
+test('public flight routes survive recovery without revealing attack modifiers and disappear when their target forfeits', () => {
+  const match = new Match(['one', 'two', 'three'], (upper) => upper - 1);
+  match.choose('one', 'Endor');
+  match.choose('two', 'Gem');
+  match.choose('three', 'Hermes');
+  match.players[0].locations[0] = { name: 'Attack Missile', resources: [], creditCost: 10 };
+  match.players[0].overcharge = true;
+  assert.equal(match.attack('one', 0, 'two', 1, () => true), null);
+  const expected = [{ id: 0, player: 'one', target: 'two', location: 1, awaitingDefense: false }];
+  const spectator = match.snapshot(undefined, false);
+  assert.deepEqual(spectator.flights, expected);
+  assert.equal('hand' in spectator, false);
+  const restored = Match.restore(match.save(), (upper) => upper - 1);
+  assert.deepEqual(restored.snapshot(undefined, false).flights, expected);
+  assert.deepEqual(restored.takeEvents(), []);
+  assert.equal(restored.forfeit('two', () => true), null);
+  assert.deepEqual(restored.snapshot(undefined, false).flights, []);
+  assert.ok(restored.takeEvents().some((event) => event.kind === 'elimination' && event.player === 'two'));
 });
 
 test('played tactical Power cards return to the deck when it is exhausted', { timeout: 15000 }, async () => {
@@ -550,7 +571,8 @@ test('Attack Missile waits for the next attacker Turn and applies Breach at reso
     state.match?.currentTurn === attackerId && state.match.mainActionTaken);
   assert.equal(launched.match?.players.find((player) => player.id === defenderId)?.life, 3);
   const launch = await attacker.next('match-event', (message) => message.event?.kind === 'launch');
-  assert.deepEqual(launch.event, { kind: 'launch', player: attackerId, target: defenderId, delayed: true });
+  assert.deepEqual(launch.event, { kind: 'launch', player: attackerId, target: defenderId, delayed: true, flightId: 0 });
+  assert.deepEqual(launched.match?.flights, [{ id: 0, player: attackerId, target: defenderId, awaitingDefense: false }]);
   attacker.send({ type: 'end-turn' });
   const defenderSetupTurn = await defender.next('state', (state) =>
     state.match?.currentTurn === defenderId && !state.match.mainActionTaken);
@@ -564,7 +586,8 @@ test('Attack Missile waits for the next attacker Turn and applies Breach at reso
     state.match?.stage === 'finished' && state.match.players.find((player) => player.id === defenderId)?.life === 0);
   assert.equal(resolved.match?.winner, attackerId);
   const impact = await attacker.next('match-event', (message) => message.event?.kind === 'strike');
-  assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: defenderId, damage: 3 });
+  assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: defenderId, damage: 3, flightId: 0 });
+  assert.deepEqual(resolved.match?.flights, []);
   assert.equal(resolved.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 2);
 });
 
@@ -701,10 +724,12 @@ test('Arak chooses a Defense on the Deflector Array redirect target, not the dec
   const pending = await attacker.nextResult((state) => !!state.match?.defenseChoice || state.match?.mainActionTaken === true);
   assert.equal(pending.type, 'state');
   assert.deepEqual(pending.match?.defenseChoice, { attacker: attackerId, target: redirectedId, options: [1] });
+  assert.deepEqual(pending.match?.flights, [{ id: 0, player: attackerId, target: redirectedId, awaitingDefense: true }]);
   assert.equal(pending.match?.players.find((player) => player.id === defenderId)?.buildLocations[0], null);
   attacker.send({ type: 'choose-defense', defense: 1 });
   const resolved = await attacker.next('state', (state) =>
     !state.match?.defenseChoice && state.match?.players.find((player) => player.id === redirectedId)?.life === 1);
+  assert.deepEqual(resolved.match?.flights, []);
   assert.equal(resolved.match?.players.find((player) => player.id === defenderId)?.life, 3);
 });
 
@@ -747,9 +772,9 @@ test('Deflector Array redirects a Planet attack to an adjacent living Player', {
     state.match.players.find((player) => player.id === thirdId)?.life === 1);
   assert.equal(redirected.match?.players.find((player) => player.id === defenderId)?.life, 3);
   const redirect = await attacker.next('match-event', (message) => message.event?.kind === 'redirect');
-  assert.deepEqual(redirect.event, { kind: 'redirect', player: attackerId, target: thirdId });
+  assert.deepEqual(redirect.event, { kind: 'redirect', player: attackerId, from: defenderId, target: thirdId, flightId: 0 });
   const impact = await attacker.next('match-event', (message) => message.event?.kind === 'strike');
-  assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: thirdId, damage: 2 });
+  assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: thirdId, damage: 2, flightId: 0 });
   assert.equal(redirected.match?.players.find((player) => player.id === defenderId)?.buildLocations[0], null);
   assert.equal(redirected.match?.supply.find((structure) => structure.name === 'Deflector Array')?.available, 2);
 });
