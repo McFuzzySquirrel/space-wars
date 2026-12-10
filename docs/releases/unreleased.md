@@ -10,6 +10,7 @@ The current working tree provides a host-authoritative browser card battle with 
 
 - Two to four players join through Host-approved Seats and select distinct Planets.
 - Build, trade, and battle with inspectable cards, Planet abilities, and a live battle feed.
+- Enable optional background music and confirmed-event sounds with independent volume controls.
 - Watch the public stellar map with installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
 - Recover host-local Matches from completed-Turn checkpoints and reconnect to existing Seats.
 - Move Host controls and the Host Seat to another device using a private LAN link or QR code.
@@ -33,13 +34,16 @@ Before upgrading, back up the [correct save directory or named volume](../admin-
 - The built-in server has no TLS; use a trusted LAN, connections protected between Tailscale devices, or an HTTPS proxy.
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
 - Battle events are transient and are not replayed after reconnecting.
+- Audio is off until enabled by a player. Music is served locally by the game host; browsers without Web Audio support can still play music but not synthesized effects.
 - One server runs one active Lobby/Match; it is not a multi-room service. Returning to a fresh Lobby preserves existing checkpoints, automatically gives the Host a new Seat, and requires other players to request new Seats.
 - Automatic LAN discovery, persistent accounts, and progression are not included. The CLI is installed from the repository; no npm registry release is asserted.
 - Public HTTPS requires an externally configured reverse proxy with WebSocket support; the CLI does not configure DNS, TLS or routers.
 
 ## Validation
 
-Local validation on 2026-12-10 covered `npm run typecheck`, `npm test`, CLI packaging/global installation from a local archive, and a real Linux Podman image build and container lifecycle. The container exercise covered password login, Match creation, a fresh Lobby, stop/start and volume-backed saved-Match loading.
+Local validation on 2026-12-10 of the audio changes covered `npm run typecheck`, `npm test`, audio cue/preferences tests, host serving of the local WAV track, and browser volume-control synchronization. Audible playback and a full multiplayer audio session have not been independently verified.
+
+Earlier hosting validation covered CLI packaging/global installation from a local archive and a real Linux Podman image build and container lifecycle. The container exercise covered password login, Match creation, a fresh Lobby, stop/start and volume-backed saved-Match loading; it predates the audio changes.
 
 Browser checks covered password login, tab refresh, invitation copying and its manual fallback, and new-game cancellation/confirmation. Native macOS/Windows hosting, a public HTTPS proxy deployment, prolonged uptime and cross-version save migration have not been verified. HTTPS origin handling is covered by local host tests, not an external deployment claim.
 

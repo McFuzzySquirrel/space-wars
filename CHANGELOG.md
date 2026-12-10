@@ -15,6 +15,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 - Private LAN host-control links and QR codes for managing the Match from another device.
 - Public stellar map with installation/defense readouts, missile routes, and automatic viewing after an authoritative Turn advance.
 - A visual Lobby and battlefield, inspectable cards, contextual actions, live battle events, tips, and animation controls.
+- Opt-in background music, confirmed-event sound effects, and local music/effects volume controls.
 - User and administrator guides and architecture decision records.
 
 ### Changed

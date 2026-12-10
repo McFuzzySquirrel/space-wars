@@ -34,6 +34,15 @@
       <div class="lobby-orbit" aria-hidden="true"><span></span><i></i><b></b></div>
       <button id="lobby-motion-toggle" type="button" aria-pressed="false">Skip animations</button>
       <button class="guide-trigger lobby-guide-trigger" type="button" data-open-guide>How to play</button>
+      <details class="audio-controls audio-controls-lobby">
+        <summary>Audio</summary>
+        <div class="audio-controls-panel">
+          <label class="audio-enable"><input type="checkbox" data-audio-enabled> Enable audio</label>
+          <label>Music <span><input type="range" min="0" max="100" step="1" value="22" data-audio-volume="music"><output data-audio-value>22%</output></span></label>
+          <label>Effects <span><input type="range" min="0" max="100" step="1" value="65" data-audio-volume="effects"><output data-audio-value>65%</output></span></label>
+          <p>Audio starts only when enabled. Volume preferences stay on this device.</p>
+        </div>
+      </details>
     </header>
     <section id="connection-panel" aria-labelledby="connection-title">
       <h2 id="connection-title">Connection</h2>
@@ -87,6 +96,15 @@
         <span class="fleet-brand"><span class="brand-mark" aria-hidden="true">✧</span> Space Wars</span>
         <div class="topbar-status">
           <button id="battle-motion-toggle" type="button" aria-pressed="false">Skip animations</button>
+          <details class="audio-controls">
+            <summary>Audio</summary>
+            <div class="audio-controls-panel">
+              <label class="audio-enable"><input type="checkbox" data-audio-enabled> Enable audio</label>
+              <label>Music <span><input type="range" min="0" max="100" step="1" value="22" data-audio-volume="music"><output data-audio-value>22%</output></span></label>
+              <label>Effects <span><input type="range" min="0" max="100" step="1" value="65" data-audio-volume="effects"><output data-audio-value>65%</output></span></label>
+              <p>Audio starts only when enabled. Volume preferences stay on this device.</p>
+            </div>
+          </details>
           <button id="leave-battle" type="button">Back to game</button>
         </div>
       </div>
@@ -141,7 +159,17 @@
       </div>
     </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
-      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="fleet-watch-battle" type="button">Watch battle</button><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button></div></div>
+      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="fleet-watch-battle" type="button">Watch battle</button><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button>
+        <details class="audio-controls">
+          <summary>Audio</summary>
+          <div class="audio-controls-panel">
+            <label class="audio-enable"><input type="checkbox" data-audio-enabled> Enable audio</label>
+            <label>Music <span><input type="range" min="0" max="100" step="1" value="22" data-audio-volume="music"><output data-audio-value>22%</output></span></label>
+            <label>Effects <span><input type="range" min="0" max="100" step="1" value="65" data-audio-volume="effects"><output data-audio-value>65%</output></span></label>
+            <p>Audio starts only when enabled. Volume preferences stay on this device.</p>
+          </div>
+        </details>
+      </div></div>
       <div class="fleet-heading">
         <div><h1 id="fleet-title" tabindex="-1">The command table</h1><p>Build your planet. Outlast the galaxy.</p></div>
         <p id="match-status" class="turn-banner" role="status"></p>

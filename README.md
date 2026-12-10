@@ -45,7 +45,7 @@ The package version is `0.1.0`. These docs describe the working tree, not a publ
 | Feature | What it provides |
 |---|---|
 | Planet battles | Four Planet abilities, Structures, Resource/Power cards, trading and turn-based combat. |
-| Browser play | Desktop/mobile layouts, inspectable cards, automatic Build payments and reduced-motion controls. |
+| Browser play | Desktop/mobile layouts, inspectable cards, automatic Build payments, reduced-motion controls, opt-in music and gameplay sound effects. |
 | Stellar map | A public spectator view with missile routes and Planet/Player readouts, without taking a Seat. |
 | Host controls | Approved Seats, private reconnect codes, and password-based access from the ordinary game URL. |
 | Reusable hosting | A globally installed, repository-sourced CLI for detached Podman operation and fresh Lobbies between games. |

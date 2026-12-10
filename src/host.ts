@@ -37,7 +37,8 @@ export async function startHost(options: { port: number; host: string; randomInd
     advertisedUrl = url.href;
   }
   const store = new SaveStore(options.saveDir ?? join(homedir(), '.space-wars', 'saves'));
-  const files = await Promise.all(['index.html', 'client.js', 'style.css', 'build-payment.js', 'battle-view.js'].map((name) =>
+  const files = await Promise.all(['index.html', 'client.js', 'style.css', 'build-payment.js', 'battle-view.js',
+    'audio.js', 'audio/ambient-loop.wav'].map((name) =>
     readFile(new URL(`../public/${name}`, import.meta.url))));
   const assets = new Map([
     ['/', { content: files[0], type: 'text/html; charset=utf-8' }],
@@ -45,6 +46,8 @@ export async function startHost(options: { port: number; host: string; randomInd
     ['/style.css', { content: files[2], type: 'text/css; charset=utf-8' }],
     ['/build-payment.js', { content: files[3], type: 'text/javascript; charset=utf-8' }],
     ['/battle-view.js', { content: files[4], type: 'text/javascript; charset=utf-8' }],
+    ['/audio.js', { content: files[5], type: 'text/javascript; charset=utf-8' }],
+    ['/audio/ambient-loop.wav', { content: files[6], type: 'audio/wav' }],
   ]);
   let joinEntries: { url: string; qr: string }[] = [];
   let hostEntries: { url: string; qr: string }[] = [];

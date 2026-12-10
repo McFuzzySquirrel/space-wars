@@ -72,9 +72,13 @@ The game has no player-upload workflow. Match saves stay on the host computer; s
 
 The interface supports desktop and mobile layouts, labeled controls, keyboard-operable buttons and forms, and status announcements. Planet artwork has ambient and game-event animations. **Skip animations** disables these effects; the browser's reduced-motion preference is also respected. Tips can be dismissed and that preference is remembered on the device.
 
+Open **Audio** in the Lobby, battle view, or command table and select **Enable audio** to hear background music and confirmed gameplay sound effects. Clear it to mute both, or adjust their volumes separately. Audio is off each time the game page is opened or refreshed; enabling it is an explicit player action. Volume levels are saved only in that browser. Audio settings are independent of **Skip animations** and reduced-motion preferences.
+
 ## Privacy and Data Handling
 
 Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. The private Host link, QR code and host password grant Host control and must not be shared with other players. The game uses HTTP without TLS unless an HTTPS proxy is configured; direct connections between Tailscale devices are protected by Tailscale. See the [hosting guide](admin-guide.md#tailscale-tailnet).
+
+Audio uses a music file served by the game host and sounds synthesized in your browser. Music/effects volume preferences remain in local browser storage; audio is not uploaded or sent to a third-party service.
 
 ## Troubleshooting
 
@@ -84,6 +88,7 @@ Your hand and private draws are not shown to other players. Relevant trade detai
 - **Host access expired:** A server restart invalidates remembered Host access. Enter the password again, or use the current private link for token-only hosting.
 - **Cannot reclaim:** Check the name and current code. A reset invalidates the old code; a forfeited Seat cannot be reclaimed.
 - **Match is waiting:** Reconnect the needed player, or discuss forfeiting an abandoned Seat with the Host. Forfeiture is permanent.
+- **No sound:** Open **Audio**, enable it, and check its volume sliders and your device's output. If music plays but effects do not, the browser may not support Web Audio. An audio error is displayed if playback or preference storage fails.
 - **Saving failed:** Stop attempting actions; the Host should restart and load the last recoverable Match as described in the [administrator guide](admin-guide.md#recovery-and-support).
 
 ## Getting Help
