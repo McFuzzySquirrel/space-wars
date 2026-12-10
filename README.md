@@ -68,7 +68,7 @@ Dependency ranges are in [`package.json`](package.json); exact resolutions are i
 
 [`src/server.ts`](src/server.ts) starts the authoritative host; [`src/host.ts`](src/host.ts) serves the browser and handles Lobby connections and authorization. [`src/match.ts`](src/match.ts) validates gameplay, and [`src/saves.ts`](src/saves.ts) writes recoverable checkpoints. One server process runs one active Lobby/Match.
 
-The optional [`space-wars` launcher](src/cli.ts) builds and manages that same application in Podman. It does not host game state itself, so closing the launcher's terminal does not stop a detached game. Browsers connect to the server's origin over HTTP/WS on a trusted LAN or HTTPS/WSS through an operator-managed reverse proxy. See the [architecture decisions](docs/adr/README.md).
+The optional [`space-wars` launcher](src/cli.ts) builds and manages that same application in Podman. It does not host game state itself, so closing the launcher's terminal does not stop a detached game. Browsers connect over HTTP/WS on a trusted LAN or Tailscale network, or HTTPS/WSS through an operator-managed reverse proxy. See the [architecture decisions](docs/adr/README.md).
 
 ## Project Structure
 
@@ -124,6 +124,8 @@ space-wars status
 
 Replace the example IP with this computer's reachable address, or run `space-wars setup` to be prompted. Setup builds the application, requires a hidden host password, and leaves the server running after the terminal closes. Use a user-writable npm global installation location.
 
+For a Tailscale network, see the [tailnet setup example](docs/admin-guide.md#tailscale-tailnet).
+
 Open the printed player URL and unlock **Host controls**. Use **Copy invite link** for player invitations. Later, reopen the same URL to continue, or select **New game / return to Lobby** while preserving previous saves.
 
 Use `space-wars stop`, `space-wars start`, and `space-wars logs` to manage the container. A restart requires explicitly loading a saved Match; it does not restore unfinished-Turn progress. The [administrator guide](docs/admin-guide.md#podman) covers custom names, save-volume backups, password recovery and image upgrades.
@@ -144,7 +146,7 @@ GitHub Pages cannot run the authoritative host or serve the current frontend ind
 
 Host passwords and private host links grant administrative control; reconnect codes grant access to individual Seats. Keep all of them out of invitations, screenshots and public reports. CLI setup stores a salted password verifier in a Podman secret; private host links remain valid bearer credentials even when password login is enabled.
 
-Direct HTTP is for a trusted LAN. For remote access, use an operator-managed HTTPS reverse proxy and restrict access to your intended group; a password alone does not make this a hardened public service. Review [identity and TLS](docs/admin-guide.md#identity-secrets-and-tls) and the [security checklist](docs/admin-guide.md#security-and-privacy-checklist).
+Direct HTTP is for a trusted LAN or traffic protected between devices on a tailnet. For public access, use an operator-managed HTTPS reverse proxy and restrict access to your intended group; a password alone does not make this a hardened public service. Review [identity and TLS](docs/admin-guide.md#identity-secrets-and-tls) and the [security checklist](docs/admin-guide.md#security-and-privacy-checklist).
 
 Report non-sensitive bugs through the [issue tracker](https://github.com/McFuzzySquirrel/space-wars/issues). For vulnerabilities, use GitHub's private vulnerability reporting if enabled; otherwise arrange a private channel with the maintainer before sending sensitive details. Never post credentials or exploit details in public issues.
 

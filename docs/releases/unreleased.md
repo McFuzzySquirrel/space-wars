@@ -18,7 +18,7 @@ The current working tree provides a host-authoritative browser card battle with 
 
 ## Compatibility and Prerequisites
 
-Direct hosting and the local CLI require Node.js 20+ and npm. Container hosting also requires a running Podman engine; the image supplies Node.js 22. macOS/Windows need a running Podman machine. Players install nothing and use browsers that can reach the game URL, directly on a trusted LAN or through the operator's HTTPS reverse proxy.
+Direct hosting and the local CLI require Node.js 20+ and npm. Container hosting also requires a running Podman engine; the image supplies Node.js 22. macOS/Windows need a running Podman machine. Players use browsers that can reach the game URL, directly on a trusted LAN, over a connected tailnet, or through the operator's HTTPS reverse proxy.
 
 Windows, macOS and Linux are project targets, not a claim that every platform/browser combination has been validated. The current CLI setup is interactive and requires a user-chosen 12-256-character password; private-link-only `npm start` hosting remains available.
 
@@ -30,7 +30,7 @@ Before upgrading, back up the [correct save directory or named volume](../admin-
 
 ## Known Limitations
 
-- The built-in server has no TLS and is intended for a trusted LAN.
+- The built-in server has no TLS; use a trusted LAN, connections protected between Tailscale devices, or an HTTPS proxy.
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
 - Battle events are transient and are not replayed after reconnecting.
 - One server runs one active Lobby/Match; it is not a multi-room service. Returning to a fresh Lobby preserves existing checkpoints, automatically gives the Host a new Seat, and requires other players to request new Seats.
@@ -43,9 +43,11 @@ Local validation on 2026-12-10 covered `npm run typecheck`, `npm test`, CLI pack
 
 Browser checks covered password login, tab refresh, invitation copying and its manual fallback, and new-game cancellation/confirmation. Native macOS/Windows hosting, a public HTTPS proxy deployment, prolonged uptime and cross-version save migration have not been verified. HTTPS origin handling is covered by local host tests, not an external deployment claim.
 
+A user reported successful HTTP access over their Tailscale network using the CLI and an all-interface bind; the specific Tailscale-IP bind example and other network and platform configurations have not been independently verified.
+
 ## Security and Privacy
 
-Host passwords and private links grant full Host control; reconnect codes grant access to individual Seats. Password setup uses a salted verifier in a Podman secret, but existing private links remain bearer credentials that bypass the password prompt. Saves contain Match data and Seat codes. Direct HTTP exposes credentials to the network; use it only on a trusted LAN. See the [security checklist](../admin-guide.md#security-and-privacy-checklist) and [Host-control decision](../adr/0003-recoverable-host-controls.md).
+Host passwords and private links grant full Host control; reconnect codes grant access to individual Seats. Password setup uses a salted verifier in a Podman secret, but existing private links remain bearer credentials that bypass the password prompt. Saves contain Match data and Seat codes. Direct HTTP exposes credentials on unprotected network paths; see the [Tailscale example](../admin-guide.md#tailscale-tailnet) and [security checklist](../admin-guide.md#security-and-privacy-checklist). See also the [Host-control decision](../adr/0003-recoverable-host-controls.md).
 
 ## Documentation
 

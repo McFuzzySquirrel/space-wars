@@ -2,7 +2,7 @@
 
 ## Who This Is For
 
-This guide is for players and the Host of a two-to-four-player Space Wars Match. Everyone plays in a browser. The server can run on a separate computer/container; it must remain reachable on a trusted LAN or through the administrator's HTTPS reverse proxy.
+This guide is for players and the Host of a two-to-four-player Space Wars Match. Everyone plays in a browser. The server can run on a separate computer/container; it must remain reachable on a trusted LAN, a connected tailnet, or through the administrator's HTTPS reverse proxy.
 
 ## Before You Begin
 
@@ -74,7 +74,7 @@ The interface supports desktop and mobile layouts, labeled controls, keyboard-op
 
 ## Privacy and Data Handling
 
-Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. The private Host link, QR code and host password grant Host control and must not be shared with other players. Direct LAN connections are unencrypted; internet access requires the administrator's HTTPS reverse proxy.
+Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. The private Host link, QR code and host password grant Host control and must not be shared with other players. The game uses HTTP without TLS unless an HTTPS proxy is configured; direct connections between Tailscale devices are protected by Tailscale. See the [hosting guide](admin-guide.md#tailscale-tailnet).
 
 ## Troubleshooting
 

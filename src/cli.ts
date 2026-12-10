@@ -222,6 +222,11 @@ export async function main(args: string[]) {
   const terminal = createInterface({ input: stdin, output: stdout });
   let config: ReturnType<typeof configuration>;
   try {
+    if (!options.has('--bind') || (!options.has('--address') && !options.has('--url'))) {
+      console.log('Tailscale example (replace with your own): Bind IP 100.101.102.103; Reachable IP/hostname your-host.your-tailnet.ts.net.');
+      console.log('Run "tailscale ip -4" to find the bind IP; use your tailnet hostname or IP as the reachable address.');
+      console.log('The default bind 0.0.0.0 exposes the port on all interfaces; restrict access with a firewall.');
+    }
     const port = options.get('--port') ?? ((await terminal.question('Published port [3000]: ')) || '3000');
     const bind = options.get('--bind') ?? ((await terminal.question('Bind IP [0.0.0.0; use 127.0.0.1 behind a local proxy]: ')) || '0.0.0.0');
     const defaultAddress = Object.values(networkInterfaces()).flatMap((entries) => entries ?? [])
