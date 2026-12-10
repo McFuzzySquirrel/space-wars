@@ -14,7 +14,7 @@ Space Wars is a turn-based browser card battle for two to four players. Build an
 
 ![Space Wars showcase](docs/showcase/space-wars.gif)
 
-[View the screenshot gallery](docs/showcase/README.md) for the lobby, planet selection, command table, battlefield, and mobile layouts.
+[View the screenshot gallery](docs/showcase/README.md) for invitations, the Lobby, planet selection, command table, stellar map, and mobile layouts.
 
 ## Table of Contents
 
