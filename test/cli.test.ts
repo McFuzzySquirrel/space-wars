@@ -92,6 +92,33 @@ else if (args[0] === 'secret' && args[1] === 'create') {
   const calls = (await readFile(record, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
   assert.ok(calls.some((args) => JSON.stringify(args) === JSON.stringify(['stop', 'friends'])));
   assert.ok(!calls.some((args) => args.includes('run') || args.includes('rm') || args.includes('build')));
+  const interactive = spawn(process.execPath, [fileURLToPath(new URL('../scripts/space-wars.js', import.meta.url)), 'setup', '--name', 'new-game'], {
+    cwd: directory,
+    env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH}`, TEST_RECORD: record },
+    stdio: 'pipe',
+  });
+  let interactiveOutput = '';
+  let stage = 0;
+  interactive.stdout.on('data', (data) => {
+    interactiveOutput += data;
+    if (stage === 0 && interactiveOutput.includes('Published port')) {
+      stage = 1;
+      interactive.stdin.write('\n');
+    } else if (stage === 1 && interactiveOutput.includes('Bind IP [')) {
+      stage = 2;
+      interactive.stdin.write('100.100.100.100\n');
+    } else if (stage === 2 && interactiveOutput.includes('Reachable IP/hostname [')) {
+      stage = 3;
+      interactive.stdin.end('host.example.test\n');
+    }
+  });
+  interactive.stderr.on('data', (data) => { interactiveOutput += data; });
+  assert.notEqual((await once(interactive, 'close'))[0], 0);
+  assert.equal(stage, 3);
+  assert.match(interactiveOutput, /Bind IP 100\.101\.102\.103; Reachable IP\/hostname your-host\.your-tailnet\.ts\.net/);
+  assert.match(interactiveOutput, /tailscale ip -4.*bind IP/i);
+  assert.match(interactiveOutput, /0\.0\.0\.0 exposes the port on all interfaces/);
+  assert.match(interactiveOutput, /interactive terminal/);
   const cliUrl = new URL('../src/cli.ts', import.meta.url).href;
   const provision = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e',
     `const {provisionContainer,configuration}=await import(${JSON.stringify(cliUrl)});

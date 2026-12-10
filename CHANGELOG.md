@@ -8,7 +8,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 - Repository-installed global `space-wars` CLI for Podman setup, configurable addresses/ports, detached operation, named saves, and lifecycle commands.
 - Password-based Host controls at the ordinary player URL, clean invite-link copying, and confirmed return to a fresh Lobby without restarting the server or deleting saves.
-- HTTPS advertised origins for operator-managed reverse proxies; direct HTTP remains trusted-LAN only.
+- HTTPS advertised origins for operator-managed reverse proxies; direct HTTP requires a trusted or protected network path.
 - Local, host-authoritative LAN play for two to four browser clients, with Host-approved Seats and private reconnect codes.
 - Planet selection and abilities, Resource/Power and credit decks, Structures, trades, combat, and Match resolution.
 - Host-local saves, completed-Turn checkpoints, explicit loading, and Seat recovery.
@@ -21,6 +21,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 - Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
 - Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.
+- Interactive setup and hosting documentation include a Tailscale tailnet example and explain interface exposure.
 
 ### Fixed
 

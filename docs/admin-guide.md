@@ -2,7 +2,7 @@
 
 ## Responsibilities and Architecture
 
-The operator keeps the server running; the Host uses browser controls to approve Seats, manage reconnect codes, and recover Matches. They need not use the same device. One Node.js process owns one active Lobby/Match and serves the interface, public joining information at `/join.json`, login availability at `/hosting.json`, and WebSockets at `/lobby`. Clients connect directly over a trusted LAN or through the operator's HTTPS reverse proxy. See [ADR-0001](adr/0001-local-authoritative-host.md).
+The operator keeps the server running; the Host uses browser controls to approve Seats, manage reconnect codes, and recover Matches. They need not use the same device. One Node.js process owns one active Lobby/Match and serves the interface, public joining information at `/join.json`, login availability at `/hosting.json`, and WebSockets at `/lobby`. Clients connect over a trusted LAN or Tailscale network, or through the operator's HTTPS reverse proxy. See [ADR-0001](adr/0001-local-authoritative-host.md).
 
 ## Prerequisites
 
@@ -92,6 +92,24 @@ space-wars setup
 
 Do not pass `-v` or delete `space-wars-saves`: rerunning setup with the same name reuses it. The CLI does not recover plaintext passwords or silently remove partially created resources. If setup fails, inspect the named container/secret before explicitly removing those resources and retrying. Protect volumes and backups because saves contain Seat codes. If using manual bind mounts, ensure the container's `node` user can write them; rootless user mapping and SELinux labeling may need configuration.
 
+### Tailscale tailnet
+
+With Tailscale connected on the host and player devices, find the host's Tailscale IPv4 address:
+
+```sh
+tailscale ip -4
+```
+
+Replace `YOUR_TAILSCALE_IP` with that local IP and the example hostname with your own MagicDNS name:
+
+```sh
+space-wars setup --address your-host.your-tailnet.ts.net --port 3000 --bind YOUR_TAILSCALE_IP
+```
+
+Alternatively, run `space-wars setup` and enter the Tailscale IP at **Bind IP** and your tailnet hostname or IP at **Reachable IP/hostname**. Open the printed `http://your-host.your-tailnet.ts.net:3000` URL from each player's tailnet-connected device. Direct Tailscale connections encrypt traffic between devices; a separate HTTPS proxy is not required for this setup. Tailnet access controls and host firewall rules must permit the connection. If using a hostname, MagicDNS must resolve it on the player devices; otherwise use the host's Tailscale IP as the advertised address.
+
+Binding to the Tailscale IP avoids publishing the port on every interface. The default `0.0.0.0` publishes the HTTP port on all host interfaces, including other networks that may access it without Tailscale encryption; restrict access with a firewall. `127.0.0.1` is reachable only locally unless a proxy forwards traffic to it. On macOS or Windows, check that the IP is available to the Podman machine and that its port forwarding allows the connection. For an existing installation, follow [change settings](#change-settings-or-recover-a-password) before rerunning setup.
+
 ### HTTPS reverse proxy
 
 For an existing same-machine proxy, for example:
@@ -106,13 +124,13 @@ The CLI does not issue certificates, provision proxies, configure routers, or tu
 
 ## GitHub Pages
 
-Pages serves static files only; it cannot run the authoritative Node.js host. The current frontend uses same-origin HTTP/WS or HTTPS/WSS, depending on how the game is served. A separately hosted Pages frontend is unsupported: it would require asset-path and host-endpoint changes, not just an advertised URL. Use the server-served frontend, directly on a trusted LAN or through the HTTPS proxy described above.
+Pages serves static files only; it cannot run the authoritative Node.js host. The current frontend uses same-origin HTTP/WS or HTTPS/WSS, depending on how the game is served. A separately hosted Pages frontend is unsupported: it would require asset-path and host-endpoint changes, not just an advertised URL. Use the server-served frontend over a trusted LAN, a tailnet or the HTTPS proxy described above.
 
 ## Identity, Secrets, and TLS
 
 The host-only URL contains a randomly generated control token. Anyone with it can control the host from a reachable device, even when a host password is configured. Keep private URLs/QR codes, the password and Host browser session private. The browser remembers a control token in session storage, never the entered password; tokens change when the host restarts. CLI-managed startup prints only public links. A player can reclaim a Seat with its display name and reconnect code; verify identity outside the game before resetting a lost code and deliver the replacement privately.
 
-The built-in server uses HTTP and unencrypted WebSockets, not TLS. Use it directly only on a trusted LAN, or put it behind your own HTTPS proxy as described above. HTTP passwords and tokens can be intercepted. Do not assume LAN traffic, browser storage, or save files protect codes from someone with access to them.
+The built-in server uses HTTP and unencrypted WebSockets, not TLS. Use it directly only on a trusted LAN or over connections protected between Tailscale devices, or put it behind your own HTTPS proxy as described above. HTTP passwords and tokens can be intercepted on unprotected network paths. Do not assume LAN traffic, browser storage, or save files protect codes from someone with access to them.
 
 ## Storage and Backups
 
@@ -176,7 +194,7 @@ After either upgrade, explicitly load a saved Match and check recovery with a pr
 
 ## Security and Privacy Checklist
 
-- Use a trusted LAN, or an operator-managed HTTPS reverse proxy with restricted access; never expose the HTTP backend directly to the internet.
+- Use a trusted LAN, connections protected between Tailscale devices, or an operator-managed HTTPS reverse proxy with restricted access; never expose the HTTP backend directly to the internet.
 - Keep the password, host-only URL, Podman secret, Seat codes, browser storage, saves, and backups private. Anyone with a valid private host link can bypass the password prompt.
 - Review filesystem permissions, particularly when copying saves or operating on platforms with different permission semantics.
 - Verify players outside the game before resetting codes. Never paste secrets into public issues or logs.
