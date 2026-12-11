@@ -48,8 +48,8 @@ The package version is `0.1.0`. These docs describe the working tree, not a publ
 |---|---|
 | Planet battles | Four Planet abilities, Structures, Resource/Power cards, trading and turn-based combat. |
 | Browser play | Desktop/mobile layouts, inspectable cards, automatic Build payments, reduced-motion controls, opt-in music and gameplay sound effects. |
-| Stellar map | A public spectator view with missile routes and Planet/Player readouts, without taking a Seat. |
-| Host controls | Approved Seats, private reconnect codes, and password-based access from the ordinary game URL. |
+| Stellar map | A public spectator view with missile routes, Planet/Player readouts and a Match-long battle chronicle, without taking a Seat. |
+| Host controls | Approved Seats, private reconnect codes, optional Host participation, session exit, and password-based access. |
 | Reusable hosting | A globally installed, repository-sourced CLI for detached Podman operation and fresh Lobbies between games. |
 | Invitations | Player URLs, QR codes and **Copy invite link** for your own messaging app. |
 | Recovery | Host-local saved Matches at defined checkpoints, with explicit loading and Seat recovery. |

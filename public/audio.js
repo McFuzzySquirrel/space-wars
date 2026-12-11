@@ -10,6 +10,7 @@ const EVENT_SOUNDS = Object.freeze({
   redirect: 'redirect',
   strike: 'strike',
   elimination: 'elimination',
+  forfeit: 'elimination',
 });
 
 const CUES = Object.freeze({

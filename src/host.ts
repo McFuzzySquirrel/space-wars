@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
-import { Match, MatchSetupError } from './match.js';
+import { Match, MatchSetupError, type MatchEvent } from './match.js';
 import { SaveStore, type SavedMatch } from './saves.js';
 import { parseVerifier, validPassword, verifyPassword } from './credentials.js';
 
@@ -71,6 +71,28 @@ export async function startHost(options: { port: number; host: string; randomInd
       response.writeHead(404).end('Not found');
       return;
     }
+    if (request.url === '/audio/ambient-loop.wav') {
+      const length = asset.content.length;
+      const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
+      if (range && (range[1] || range[2])) {
+        const start = range[1] ? Number(range[1]) : Math.max(0, length - Number(range[2]));
+        const end = range[1] && range[2] ? Math.min(Number(range[2]), length - 1) : length - 1;
+        if (start >= length || start > end || (!range[1] && Number(range[2]) === 0)) {
+          response.writeHead(416, { 'Content-Range': `bytes */${length}`, 'Accept-Ranges': 'bytes' }).end();
+          return;
+        }
+        response.writeHead(206, {
+          'Content-Type': asset.type,
+          'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end}/${length}`,
+          'Content-Length': end - start + 1,
+        });
+        response.end(asset.content.subarray(start, end + 1));
+        return;
+      }
+      response.setHeader('Accept-Ranges', 'bytes');
+      response.setHeader('Content-Length', length);
+    }
     response.writeHead(200, { 'Content-Type': asset.type });
     response.end(asset.content);
   });
@@ -110,11 +132,28 @@ export async function startHost(options: { port: number; host: string; randomInd
   let match: Match | undefined;
   let saved: SavedMatch | undefined;
   let storageFailed = false;
+  type PublicEvent = Exclude<MatchEvent, { kind: 'draw' }> | { kind: 'result'; winner: string | null };
+  let battleHistory: PublicEvent[] = [];
+  let historySeats: { id: string; name: string }[] = [];
+  let historyComplete = true;
+  let resultRecorded = false;
   const send = (client: WebSocket, value: object) => {
     if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
   };
-  const sendHost = (client: WebSocket) => {
-    send(client, { type: 'host', token: controlToken, seat: { id: hostSeat.id, name: hostSeat.name }, code: hostSeat.code, hostEntries });
+  const sendHistory = (client: WebSocket) => send(client, {
+    type: 'battle-history', events: battleHistory, seats: historySeats, complete: historyComplete,
+  });
+  const resetHistory = (complete: boolean) => {
+    battleHistory = [];
+    historySeats = seats.map(({ id, name }) => ({ id, name }));
+    historyComplete = complete;
+    resultRecorded = false;
+    for (const client of sockets.clients) sendHistory(client);
+  };
+  const sendHost = (client: WebSocket, claimSeat = true) => {
+    const active = seats.includes(hostSeat) && !match?.players.some((player) => player.id === hostSeat.id && player.forfeited);
+    send(client, { type: 'host', token: controlToken, seat: active ? { id: hostSeat.id, name: hostSeat.name } : null,
+      ...(active ? { code: hostSeat.code } : {}), hostEntries, claimSeat });
   };
   const nameKey = (name: string) => name.trim().toLowerCase();
   const code = () => {
@@ -165,7 +204,12 @@ export async function startHost(options: { port: number; host: string; randomInd
   };
   const publish = () => {
     if (storageFailed) return;
-    const events = match?.takeEvents() ?? [];
+    const events: (MatchEvent | PublicEvent)[] = match?.takeEvents() ?? [];
+    if (match?.stage === 'finished' && !resultRecorded) {
+      events.push({ kind: 'result', winner: match.winner });
+      resultRecorded = true;
+    }
+    for (const event of events) if (event.kind !== 'draw') battleHistory.push(event);
     const forfeited = new Set(match?.players.filter((player) => player.forfeited).map((player) => player.id));
     const roster = seats.map((seat) => ({
       id: seat.id, name: seat.name, host: seat === hostSeat,
@@ -201,6 +245,7 @@ export async function startHost(options: { port: number; host: string; randomInd
     client.on('error', (error) => console.error('Lobby connection error:', error.message));
     broadcast();
     publish();
+    sendHistory(client);
     client.on('message', async (data) => {
       let message: unknown;
       try {
@@ -302,14 +347,14 @@ export async function startHost(options: { port: number; host: string; randomInd
         for (const seat of seats) seat.client?.close(4001, 'Loading saved Match.');
         seats.splice(0, seats.length, ...entry.roster.map(({ id, name, code }) => ({ id, name, code })));
         const loadedHost = seats.find((seat) => entry.roster.some((rosterSeat) => rosterSeat.id === seat.id && rosterSeat.host));
-        if (!loadedHost) throw new Error('Saved Match has no Host Seat.');
-        hostSeat = loadedHost;
+        hostSeat = loadedHost ?? { id: id(), name: hostSeat.name, code: code() };
         for (const seat of seats) issuedCodes.add(seat.code);
         eliminatedSeats.clear();
         for (const seat of entry.roster.filter((seat) => seat.forfeited)) eliminatedSeats.add(seat.id);
         pending.splice(0).forEach((entry) => send(entry.client, { type: 'rejected', message: 'A saved Match was loaded.' }));
         saved = entry;
         match = restored;
+        resetHistory(false);
         match.onCheckpoint = checkpoint;
         phase = 'match';
         for (const seat of entry.roster.filter((seat) => seat.forfeited)) {
@@ -320,6 +365,32 @@ export async function startHost(options: { port: number; host: string; randomInd
         }
         restored.resumeEliminatedSlot();
         for (const control of controls) sendHost(control);
+        publish();
+      } else if (action.type === 'leave-seat') {
+        const seat = seats.find((entry) => entry.client === client);
+        if (!seat) {
+          send(client, { type: 'error', message: 'No connected Seat to leave.' });
+          return;
+        }
+        const wasHost = seat === hostSeat;
+        seat.client = undefined;
+        if (phase === 'lobby') {
+          seats.splice(seats.indexOf(seat), 1);
+          if (wasHost) hostSeat = { id: id(), name: seat.name, code: code() };
+        }
+        send(client, { type: 'seat-left' });
+        if (phase === 'lobby' && wasHost) {
+          for (const control of controls) sendHost(control);
+        }
+        publish();
+      } else if (action.type === 'join-host-seat' && controls.has(client)) {
+        if (phase !== 'lobby' || seats.includes(hostSeat) || seats.length >= 4 ||
+            seats.some((seat) => nameKey(seat.name) === nameKey(hostSeat.name))) {
+          send(client, { type: 'error', message: 'The Host Seat cannot be added: the Lobby is full or the name is taken.' });
+          return;
+        }
+        seats.unshift(hostSeat);
+        for (const control of controls) sendHost(control, control === client);
         publish();
       } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
           typeof action.code === 'string') {
@@ -389,7 +460,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         publish();
       } else if (action.type === 'rename' && controls.has(client)) {
         const name = action.name;
-        if (phase !== 'lobby' || typeof name !== 'string' || !name.trim() ||
+        if (phase !== 'lobby' || !seats.includes(hostSeat) || typeof name !== 'string' || !name.trim() ||
             seats.some((seat) => seat !== hostSeat && nameKey(seat.name) === nameKey(name))) {
           send(client, { type: 'error', message: 'Choose a nonempty, unreserved name in the Lobby.' });
           return;
@@ -400,7 +471,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         publish();
       } else if (action.type === 'remove' && controls.has(client)) {
         const index = seats.findIndex((seat) => seat.id === action.id);
-        if (phase !== 'lobby' || index <= 0 || seats[index].client?.readyState === WebSocket.OPEN) {
+        if (phase !== 'lobby' || index < 0 || seats[index] === hostSeat || seats[index].client?.readyState === WebSocket.OPEN) {
           send(client, { type: 'error', message: 'Only disconnected Lobby Players can be removed.' });
           return;
         }
@@ -426,6 +497,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         initialSave.roster = savedRoster();
         persistence(() => store.write(initialSave));
         saved = initialSave;
+        resetHistory(true);
         for (const control of controls) saveList(control);
         match.onCheckpoint = checkpoint;
         for (const entry of pending.splice(0)) send(entry.client, { type: 'rejected', message: 'The roster is locked.' });
@@ -496,6 +568,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           }
           send(client, { type: 'error', message: error });
         } else {
+          if (seat.client === client) send(client, { type: 'forfeit-complete' });
           publish();
         }
       } else if (action.type === 'reset' && controls.has(client)) {

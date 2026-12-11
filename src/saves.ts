@@ -28,7 +28,7 @@ export class SaveStore {
         !saved.roster.every((seat) => seat && /^[a-f0-9]{32}$/.test(seat.id) &&
           /^[a-f0-9]{32}$/.test(seat.code) && typeof seat.name === 'string' && !!seat.name.trim() &&
           typeof seat.host === 'boolean' && typeof seat.forfeited === 'boolean') ||
-        saved.roster.filter((seat) => seat.host).length !== 1 ||
+        saved.roster.filter((seat) => seat.host).length > 1 ||
         new Set(saved.roster.map((seat) => seat.id)).size !== saved.roster.length ||
         new Set(saved.roster.map((seat) => seat.code)).size !== saved.roster.length ||
         new Set(saved.roster.map((seat) => seat.name.trim().toLowerCase())).size !== saved.roster.length ||

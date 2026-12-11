@@ -458,6 +458,8 @@ main:has(#battle-view:not([hidden])) > #battle-view { margin: 0; padding: clamp(
 .battle-feed { margin-top: 1rem; }
 .battle-feed > p { color: #a9bfd2; font-size: .7rem; }
 #battle-log { margin-bottom: 0; color: #c6d6e4; font-size: .8rem; }
+.chronicle-log { max-height: 24rem; overflow-y: auto; overflow-wrap: anywhere; }
+body.session-exited main > :not(#session-exited) { display: none; }
 @media (max-width: 1000px) {
   .stellar-layout { grid-template-columns: 1fr; }
   .stellar-telemetry { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

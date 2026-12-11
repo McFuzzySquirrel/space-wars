@@ -8,10 +8,12 @@ applies_to:
   - "public/client.js"
   - "test/cli.test.ts"
   - "test/host.test.ts"
-status: Accepted
+status: Superseded
 ---
 
 # ADR-0003: Password recovery of bearer-token Host controls
+
+Superseded by [ADR-0004](0004-optional-host-seat.md), which retains the password and shared-control decisions while allowing the Host to release its player Seat. The rules and checks below describe the original decision.
 
 - **Deciders:** Project owner, through the hosting requirements confirmed during implementation.
 - **Date:** 2026-12-10

@@ -90,7 +90,26 @@ test('the host serves a self-contained client and scannable joining information'
   const music = await fetch(`${origin}/audio/ambient-loop.wav`);
   assert.equal(music.status, 200);
   assert.match(music.headers.get('content-type') ?? '', /audio\/wav/);
-  assert.equal((await music.arrayBuffer()).byteLength > 44, true);
+  assert.equal(music.headers.get('accept-ranges'), 'bytes');
+  const musicBytes = Buffer.from(await music.arrayBuffer());
+  assert.deepEqual(musicBytes, readFileSync(new URL('../public/audio/ambient-loop.wav', import.meta.url)));
+  for (const [range, start, end] of [
+    ['bytes=0-1', 0, 1],
+    ['bytes=44-', 44, musicBytes.length - 1],
+    ['bytes=-10', musicBytes.length - 10, musicBytes.length - 1],
+    ['bytes=0-999999999', 0, musicBytes.length - 1],
+  ] as const) {
+    const partial = await fetch(`${origin}/audio/ambient-loop.wav`, { headers: { Range: range } });
+    assert.equal(partial.status, 206);
+    assert.equal(partial.headers.get('content-range'), `bytes ${start}-${end}/${musicBytes.length}`);
+    assert.equal(partial.headers.get('content-length'), String(end - start + 1));
+    assert.deepEqual(Buffer.from(await partial.arrayBuffer()), musicBytes.subarray(start, end + 1));
+  }
+  const invalidRange = await fetch(`${origin}/audio/ambient-loop.wav`, { headers: { Range: `bytes=${musicBytes.length}-` } });
+  assert.equal(invalidRange.status, 416);
+  assert.equal(invalidRange.headers.get('content-range'), `bytes */${musicBytes.length}`);
+  const emptySuffix = await fetch(`${origin}/audio/ambient-loop.wav`, { headers: { Range: 'bytes=-0' } });
+  assert.equal(emptySuffix.status, 416);
   const join = await fetch(`${origin}/join.json`);
   assert.equal(join.status, 200);
   const entries: unknown = await join.json();
@@ -327,6 +346,69 @@ test('host password attempts are limited across fresh socket connections', { tim
   assert.match((await client.next('host-auth-error')).message, /too many/i);
   client.send({ type: 'new-game' });
   assert.match((await client.next('error')).message, /not authorized/i);
+});
+
+test('the Host can release its Lobby Seat and load a Match without a Host player', { timeout: 10000 }, async (t) => {
+  const { host, connect } = await hostingFixture(t);
+  const control = await connect();
+  const otherControl = await connect();
+  for (const socket of [control, otherControl]) socket.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  await otherControl.next('host');
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await hostPlayer.next('identity');
+  hostPlayer.send({ type: 'leave-seat' });
+  await hostPlayer.next('seat-left');
+  await control.next('host', (message) => message.seat === null);
+  await otherControl.next('host', (message) => message.seat === null);
+  hostPlayer.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  assert.match((await hostPlayer.next('error')).message, /invalid/i);
+  const guests = [];
+  for (const name of ['Alice', 'Bob', 'Carol', 'Dave']) {
+    const guest = await connect();
+    guest.send({ type: 'request', name });
+    control.send({ type: 'approve', id: (await guest.next('requested')).id });
+    await guest.next('identity');
+    guests.push(guest);
+  }
+  await control.next('state', (message) => message.seats.length === 4);
+  control.send({ type: 'join-host-seat' });
+  assert.match((await control.next('error')).message, /full/i);
+  control.send({ type: 'start' });
+  const selection = await guests[0].next('state', (message) => message.match?.stage === 'selection');
+  assert.equal(selection.seats.length, 4);
+  const saves = await control.next('saves', (message) => message.saves.length === 1);
+  control.send({ type: 'new-game' });
+  await control.next('host', (message) => message.seat !== null);
+  control.send({ type: 'load-save', id: saves.saves[0].id });
+  await control.next('host', (message) => message.seat === null);
+  const restored = await control.next('state', (message) => message.match?.stage === 'selection');
+  assert.equal(restored.seats.length, 4);
+});
+
+test('the Host can rejoin a released Seat without moving other control sessions', { timeout: 5000 }, async (t) => {
+  const { host, connect } = await hostingFixture(t);
+  const control = await connect();
+  const otherControl = await connect();
+  for (const socket of [control, otherControl]) socket.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  await otherControl.next('host');
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await hostPlayer.next('identity');
+  hostPlayer.send({ type: 'leave-seat' });
+  await hostPlayer.next('seat-left');
+  await control.next('host', (message) => message.seat === null);
+  await otherControl.next('host', (message) => message.seat === null);
+  control.send({ type: 'join-host-seat' });
+  const joined = await control.next('host', (message) => message.seat !== null && message.seat.id !== welcome.seat.id);
+  const other = await otherControl.next('host', (message) => message.seat !== null && message.seat.id === joined.seat.id);
+  assert.equal((joined as HostingMessage & { claimSeat: boolean }).claimSeat, true);
+  assert.equal((other as HostingMessage & { claimSeat: boolean }).claimSeat, false);
+  assert.notEqual(joined.code, welcome.code);
+  hostPlayer.send({ type: 'reclaim', name: joined.seat.name, code: joined.code });
+  await hostPlayer.next('identity');
 });
 
 test('HTTPS advertisement supports matching browser origins and rejects cross-origin controls', { timeout: 5000 }, async (t) => {

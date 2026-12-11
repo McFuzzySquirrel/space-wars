@@ -568,6 +568,56 @@ test('the local host control has a reserved host seat and private code', { timeo
   assert.equal((await player.next('identity')).name, 'Host');
 });
 
+test('leaving the Lobby releases only the connected player Seat and invalidates its code', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup();
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  await control.next('host');
+  const guest = await connect();
+  guest.send({ type: 'request', name: 'Alice' });
+  control.send({ type: 'approve', id: (await guest.next('requested')).id });
+  const identity = await guest.next('identity');
+  const outsider = await connect();
+  outsider.send({ type: 'leave-seat' });
+  assert.match((await outsider.next('error')).message ?? '', /no connected seat/i);
+  guest.send({ type: 'leave-seat' });
+  await guest.next('seat-left');
+  await control.next('state', (state) => state.seats?.length === 1);
+  guest.send({ type: 'reclaim', name: 'Alice', code: identity.code });
+  assert.match((await guest.next('error')).message ?? '', /invalid/i);
+  guest.send({ type: 'request', name: 'Alice' });
+  control.send({ type: 'approve', id: (await guest.next('requested')).id });
+  assert.notEqual((await guest.next('identity')).code, identity.code);
+});
+
+test('leaving a Match keeps the Seat and code, while forfeiting permanently eliminates it', { timeout: 5000 }, async () => {
+  const { host, connect } = await setup((upper) => upper - 1);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const first = await connect();
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  const second = await connect();
+  second.send({ type: 'request', name: 'Alice' });
+  control.send({ type: 'approve', id: (await second.next('requested')).id });
+  const alice = await second.next('identity');
+  control.send({ type: 'start' });
+  await first.next('state', (state) => state.match?.stage === 'selection');
+  first.send({ type: 'leave-seat' });
+  await first.next('seat-left');
+  const paused = await second.next('state', (state) => state.match?.stage === 'selection' && state.match.paused);
+  assert.equal(paused.seats?.find((seat) => seat.name === 'Host')?.connected, false);
+  first.send({ type: 'reclaim', name: 'Host', code: welcome.code });
+  await first.next('identity');
+  second.send({ type: 'forfeit' });
+  await second.next('forfeit-complete');
+  await first.next('state', (state) => state.match?.stage === 'finished');
+  const returning = await connect();
+  returning.send({ type: 'reclaim', name: 'Alice', code: alice.code });
+  assert.match((await returning.next('error')).message ?? '', /invalid/i);
+});
+
 test('disconnected lobby seats remain reserved until host removal, and old codes cannot reclaim them', { timeout: 5000 }, async () => {
   const { host, connect } = await setup();
   const control = await connect();

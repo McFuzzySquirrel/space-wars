@@ -62,7 +62,7 @@ Omit setup settings to be prompted, or consult `space-wars --help` without start
 
 Container port 3000 remains internal. Use a reachable LAN address, not a container address. `PORT` in your shell is not a substitute for the launcher's `--port`. Use `--name friends` to create an independently named instance, and supply that name to every later command, for example `space-wars status --name friends`.
 
-Setup always prompts in a terminal for a hidden, confirmed password of 12-256 characters. There is deliberately no password argument or unattended setup mode. It creates a salted scrypt verifier, transfers it through a temporary private file that is removed afterward, and mounts the Podman secret `<name>-host` read-only at `/run/secrets/host-password` for the container user. It never prints the password. Open the ordinary player URL, unlock **Host controls**, and approve Seats as usual. Anyone knowing the password can regain controls; reclaiming the single Host Seat replaces its previous player connection, not other authorized control connections. See [ADR-0003](adr/0003-recoverable-host-controls.md).
+Setup always prompts in a terminal for a hidden, confirmed password of 12-256 characters. There is deliberately no password argument or unattended setup mode. It creates a salted scrypt verifier, transfers it through a temporary private file that is removed afterward, and mounts the Podman secret `<name>-host` read-only at `/run/secrets/host-password` for the container user. It never prints the password. Open the ordinary player URL, unlock **Host controls**, and approve Seats as usual. Anyone knowing the password can regain controls; reclaiming the Host Seat replaces its previous player connection, not other authorized control connections. See [ADR-0004](adr/0004-optional-host-seat.md).
 
 ### Long-running operation
 
@@ -76,6 +76,8 @@ space-wars start
 The detached container continues when the terminal closes. Start reuses the configured container, URL, password secret, and `<name>-saves` volume. Setup refuses to overwrite an existing container/secret. The restart policy is `unless-stopped`; automatic startup after a computer reboot still depends on the operating system's Podman service/machine. CLI lifecycle commands reject containers without the launcher's ownership label.
 
 Browser disconnections do not reset the running Match. To play another Match, use **New game / return to Lobby** and confirm: the roster is cleared, the Host automatically reclaims a fresh Host Seat, and other players request new Seats. Previous saves remain at their existing recoverable checkpoints, without capturing unfinished-Turn progress. Host controls stay authorized. To resume an older Match, return to the Lobby and select it from **Saved Matches**.
+
+**Exit session** signs the current browser out without stopping the server. In the Lobby it releases the connected Seat, including the Host Seat; a Host may sign back in to manage games without playing or rejoin when a slot is available. During a Match, players may leave their Seat reserved for reconnection or explicitly forfeit. Other authorized Host devices remain connected.
 
 Stopping/restarting the container loses live, incomplete-Turn state; unlock controls again and explicitly load a saved Match. The password remains usable, but browser host-session tokens change on server restart. Verify the advertised URL from another device; startup's local readiness check does not verify remote routing.
 
@@ -130,11 +132,15 @@ Pages serves static files only; it cannot run the authoritative Node.js host. Th
 
 The host-only URL contains a randomly generated control token. Anyone with it can control the host from a reachable device, even when a host password is configured. Keep private URLs/QR codes, the password and Host browser session private. The browser remembers a control token in session storage, never the entered password; tokens change when the host restarts. CLI-managed startup prints only public links. A player can reclaim a Seat with its display name and reconnect code; verify identity outside the game before resetting a lost code and deliver the replacement privately.
 
+Exiting clears the current tab's token and local Seat identity; it does not revoke a copied Host link, the shared token in other tabs, or the password. Restarting rotates the token. If browser storage cannot be cleared, the exit screen reports the failure and the device's site data must be cleared manually.
+
 The built-in server uses HTTP and unencrypted WebSockets, not TLS. Use it directly only on a trusted LAN or over connections protected between Tailscale devices, or put it behind your own HTTPS proxy as described above. HTTP passwords and tokens can be intercepted on unprotected network paths. Do not assume LAN traffic, browser storage, or save files protect codes from someone with access to them.
 
 ## Storage and Backups
 
 Each Match has one latest recoverable JSON save. The host creates the directory with private permissions where supported, writes saves with private permissions, and uses a temporary file, fsync, and atomic rename. Saves include Seat codes and serialized Match state; protect backups like credentials. Do not load untrusted or modified save files.
+
+Matches started without a Host player save a roster with no Host Seat. Older versions that require a Host Seat may reject these saves, including when listing saves; use a compatible backup when rolling back.
 
 Initial Match setup and Planet-selection progress are also checkpointed. Once Turns begin, the recovery boundary is the last completed Turn or resolved eliminated-Seat slot, with independent forfeits/code changes retained. Stopping the server or returning to the Lobby does not save unfinished-Turn gameplay.
 

@@ -41,6 +41,8 @@ type Message = {
   targetDefense?: number | 'shield';
   defense?: number | 'shield';
   event?: { kind: string; player: string; target?: string; from?: string; delayed?: boolean; damage?: number; structure?: string; flightId?: number };
+  events?: { kind: string; player?: string; winner?: string | null }[];
+  complete?: boolean;
   offer?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   request?: { resources: string[]; credits: number; structure?: { location: number; destination: number } };
   match?: {
@@ -207,7 +209,7 @@ async function setupMatch(
     await player.next('identity');
     return player;
   };
-  return { host, control, players, order, firstTurn, restart, reconnect, saveDir };
+  return { host, control, players, order, firstTurn, restart, reconnect, connect, saveDir };
 }
 
 test('live events describe successful public actions without exposing private draws or replaying on reconnect', { timeout: 5000 }, async () => {
@@ -234,9 +236,50 @@ test('live events describe successful public actions without exposing private dr
   assert.ok(control.takeEvents().every((event) => event?.kind !== 'draw'));
 
   const returned = await reconnect(0);
+  const history = await returned.next('battle-history', (message) => message.events?.some((event) => event.kind === 'build') === true);
+  assert.equal(history.complete, true);
+  assert.ok(history.events?.every((event) => event.kind !== 'draw'));
   returned.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [], credits: 3 });
   await returned.next('error');
   assert.deepEqual(returned.takeEvents(), []);
+});
+
+test('public battle history survives reconnect and the Lobby until a new Match starts', { timeout: 10000 }, async () => {
+  const { control, players, order, reconnect, connect } = await setupMatch(2, scriptedShuffle(
+    Array(20).fill('Metal'), Array(12).fill(10),
+  ));
+  for (let turn = 0; turn < 8; turn++) {
+    const active = players[turn % 2];
+    active.send({ type: 'draw' });
+    await active.next('state', (message) => message.match?.currentTurn === order[turn % 2] && message.match.mainActionTaken);
+    active.send({ type: 'end-turn' });
+    await active.next('state', (message) => message.match?.currentTurn === order[(turn + 1) % 2]);
+  }
+  const returned = await reconnect(0);
+  const history = await returned.next('battle-history', (message) => (message.events?.length ?? 0) > 8);
+  assert.deepEqual(history.events?.slice(0, 3).map((event) => event.kind), ['planet', 'planet', 'turn']);
+  assert.ok(history.events?.every((event) => event.kind !== 'draw'));
+  control.send({ type: 'forfeit', id: order[1] });
+  const result = await returned.next('match-event', (message) => message.event?.kind === 'result');
+  assert.equal((result.event as { winner?: string }).winner, order[0]);
+  control.send({ type: 'new-game' });
+  await control.next('state', (message) => message.phase === 'lobby');
+  const spectator = await connect();
+  const previous = await spectator.next('battle-history', (message) => message.events?.some((event) => event.kind === 'result') === true);
+  assert.equal(previous.complete, true);
+  assert.ok((previous.events?.length ?? 0) > 8);
+  assert.deepEqual(previous.events?.at(-1), { kind: 'result', winner: order[0] });
+  const newHost = await control.next('host', (message) => message.seat?.id !== order[0]);
+  const hostPlayer = await connect();
+  hostPlayer.send({ type: 'reclaim', name: newHost.seat?.name, code: newHost.code });
+  await hostPlayer.next('identity');
+  spectator.send({ type: 'request', name: 'New guest' });
+  const request = await spectator.next('requested');
+  control.send({ type: 'approve', id: request.id });
+  await spectator.next('identity');
+  control.send({ type: 'start' });
+  const fresh = await spectator.next('battle-history', (message) => message.complete === true && message.events?.length === 0);
+  assert.deepEqual(fresh.events, []);
 });
 
 test('live events are not saved or replayed when a match is restored', () => {
@@ -248,6 +291,27 @@ test('live events are not saved or replayed when a match is restored', () => {
   const restored = Match.restore(match.save(), (upper) => upper - 1);
   assert.deepEqual(restored.takeEvents(), []);
   assert.ok(match.takeEvents().some((event) => event.kind === 'draw'));
+});
+
+test('loading a saved Match starts a clearly incomplete public history', { timeout: 5000 }, async () => {
+  const { restart } = await setupMatch(2, scriptedShuffle(
+    ['Metal', 'Energy', 'Metal', 'Energy', 'Crystal', 'Crystal', 'Metal'], Array(8).fill(10),
+  ));
+  const { restored } = await restart();
+  const history = await restored[0].next('battle-history', (message) => message.complete === false);
+  assert.deepEqual(history.events, []);
+});
+
+test('public events distinguish forfeits and conceal played Power card identities', () => {
+  const match = new Match(['one', 'two'], (upper) => upper - 1);
+  assert.equal(match.choose('one', 'Endor'), null);
+  assert.equal(match.choose('two', 'Gem'), null);
+  match.takeEvents();
+  match.players[0].resources.push('Breach');
+  assert.equal(match.playPower('one', match.players[0].resources.length - 1), null);
+  assert.deepEqual(match.takeEvents(), [{ kind: 'power', player: 'one' }]);
+  assert.equal(match.forfeit('two', () => true), null);
+  assert.deepEqual(match.takeEvents(), [{ kind: 'forfeit', player: 'two' }]);
 });
 
 test('public flight routes survive recovery without revealing attack modifiers and disappear when their target forfeits', () => {
@@ -267,7 +331,7 @@ test('public flight routes survive recovery without revealing attack modifiers a
   assert.deepEqual(restored.takeEvents(), []);
   assert.equal(restored.forfeit('two', () => true), null);
   assert.deepEqual(restored.snapshot(undefined, false).flights, []);
-  assert.ok(restored.takeEvents().some((event) => event.kind === 'elimination' && event.player === 'two'));
+  assert.ok(restored.takeEvents().some((event) => event.kind === 'forfeit' && event.player === 'two'));
 });
 
 test('played tactical Power cards return to the deck when it is exhausted', { timeout: 15000 }, async () => {
