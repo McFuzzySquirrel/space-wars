@@ -9,25 +9,25 @@ const variants = [
 const planets = [
   {
     name: 'Endor', owner: 'Ada', color: 0x84cc9d, position: [-6.1, -3.4], life: 4, defense: 2,
-    spin: .045,
+    spin: .09,
     locations: 5, ability: 'More room to build', lore: 'Five Build locations instead of four; printed Structure credit costs apply.',
     buildings: ['Pulse cannon', 'Deflector array'],
   },
   {
     name: 'Hermes', owner: 'Mira', color: 0xe9b57d, position: [1, -5], life: 4, defense: 0,
-    spin: .032,
+    spin: .064,
     locations: 4, ability: 'Even-turn Resource draw', lore: 'Draw one extra Resource/Power card at the start of every even-numbered own Turn.',
     buildings: ['Credit foundry', 'Survey array'],
   },
   {
     name: 'Arak', owner: 'Jasper', color: 0xe595aa, position: [8.6, 2.4], life: 3, defense: 1,
-    spin: .06,
+    spin: .12,
     locations: 4, ability: 'Defense-breaking chance', lore: 'Each weapon strike has a 40% chance to ignore one active Defense. Defensive Structures cost 150%.',
     buildings: ['Attack missile', 'Ablative plating'],
   },
   {
     name: 'Gem', owner: 'Sol', color: 0xafa3ef, position: [-3.6, 10.1], life: 4, defense: 0,
-    spin: .026,
+    spin: .052,
     locations: 4, ability: 'Lower Structure costs', lore: 'Structures cost 65%; reduce the normal Turn-start Space-credit draw by one, minimum zero.',
     buildings: ['Mine'],
   },
@@ -161,27 +161,8 @@ const corona = new THREE.Mesh(
 );
 solarSystem.add(corona);
 
-const flareMaterial = new THREE.MeshBasicMaterial({
-  color: 0xffc15d, transparent: true, opacity: .68, blending: THREE.AdditiveBlending,
-  toneMapped: false,
-});
-for (const angle of [0, Math.PI / 2, Math.PI]) {
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1, 0, 0),
-    new THREE.Vector3(-1.38, .68, 0),
-    new THREE.Vector3(-1.22, 1.45, 0),
-    new THREE.Vector3(0, 1.92, 0),
-    new THREE.Vector3(1.22, 1.45, 0),
-    new THREE.Vector3(1.38, .68, 0),
-    new THREE.Vector3(1, 0, 0),
-  ]);
-  const flare = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, .026, 6, false), flareMaterial);
-  flare.rotation.y = angle;
-  solarSystem.add(flare);
-}
-
 const solarGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: solarGlowTexture(), transparent: true, opacity: .65, blending: THREE.AdditiveBlending,
+  map: solarGlowTexture(), transparent: true, opacity: .48, blending: THREE.AdditiveBlending,
   depthWrite: false, toneMapped: false,
 }));
 solarGlow.position.copy(solarSystem.position);
@@ -661,13 +642,13 @@ function animate(time) {
   const delta = Math.min((time - previousTime) / 1000, .05);
   previousTime = time;
   if (motionEnabled) {
-    sun.rotation.y += delta * .012;
-    solarSystem.rotation.y += delta * .003;
+    sun.rotation.y += delta * .024;
+    solarSystem.rotation.y += delta * .006;
     for (const planet of planets) {
       const entry = planetMeshes.get(planet.name);
       entry.mesh.rotation.y += delta * planet.spin;
       const clouds = cloudLayers.get(planet.name);
-      if (clouds) clouds.rotation.y -= delta * .012;
+      if (clouds) clouds.rotation.y -= delta * .02;
     }
     if (missileActive) {
       missileProgress += delta / 2.1;
