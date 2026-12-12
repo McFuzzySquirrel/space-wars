@@ -54,6 +54,7 @@
       <p id="status" role="status" aria-live="polite">Connecting to the host...</p>
       <p id="count">Waiting for Lobby state.</p>
       <p id="message" role="status" aria-live="polite"></p>
+      <div class="music-recovery" data-music-recovery hidden><span data-music-state role="status"></span><button type="button" data-resume-music>Resume music</button></div>
       <button id="watch-battle" type="button">Watch battle</button>
       <span class="spectator-note">No Seat needed. Follow the live battle.</span>
       <button type="button" data-copy-spectator>Copy spectator link</button>
@@ -111,6 +112,7 @@
         <span class="fleet-brand"><span class="brand-mark" aria-hidden="true">✧</span> Space Wars</span>
         <div class="topbar-status">
           <button id="battle-motion-toggle" type="button" aria-pressed="false">Skip animations</button>
+          <div class="music-recovery" data-music-recovery hidden><span data-music-state role="status"></span><button type="button" data-resume-music>Resume music</button></div>
           <details class="audio-controls">
             <summary>Audio</summary>
             <div class="audio-controls-panel">
@@ -126,15 +128,17 @@
       </div>
       <div class="stellar-heading">
         <div><p class="stellar-eyebrow">Public broadcast · no Seat required</p><h1 id="battle-title" tabindex="-1">The stellar map</h1></div>
-        <p id="battle-connection" role="status"></p>
+        <div class="broadcast-state">
+          <p id="battle-status" class="turn-banner" role="status"></p>
+          <p id="battle-connection" role="status"></p>
+          <span id="stellar-summary"></span>
+          <p id="stellar-selection-status" role="status" class="stellar-selection-status"></p>
+        </div>
       </div>
-      <p id="battle-status" class="turn-banner" role="status"></p>
       <p id="battle-message" role="status" aria-live="polite"></p>
+      <p id="public-board-notice" role="status"></p>
       <div class="stellar-layout">
         <div class="stellar-sector">
-          <div class="stellar-map-heading"><h2>Planetary system</h2><span id="stellar-summary"></span></div>
-          <p id="stellar-selection-status" role="status" class="stellar-selection-status"></p>
-          <p id="public-board-notice" role="status"></p>
           <div id="public-stellar-board" class="stellar-board" hidden>
             <div class="stellar-board-scene" data-board-scene></div>
             <div class="stellar-board-worlds" data-board-worlds role="group" aria-label="Inspect public Planet telemetry"></div>
@@ -172,24 +176,37 @@
             <div id="stellar-worlds"></div>
           </div>
           <div class="stellar-legend"><span><i class="legend-turn"></i> Current Turn</span><span><i class="legend-flight"></i> Missile in flight</span><span>Diagram, not attack range</span></div>
-          <div class="stellar-flight-readout">
-            <h3>Incoming / outgoing</h3>
-            <ul id="stellar-flight-list"></ul>
-          </div>
         </div>
-        <aside class="stellar-telemetry" aria-label="Public Planet and Player readouts">
+        <div id="public-flights-panel" class="stellar-flight-readout broadcast-panel" hidden>
+          <button type="button" class="broadcast-close" data-close-public="flights" aria-label="Close flight readout">Close</button>
+          <h3>Incoming / outgoing</h3>
+          <ul id="stellar-flight-list"></ul>
+        </div>
+        <aside id="public-planet-panel" class="stellar-telemetry broadcast-panel" aria-label="Public Planet readout" hidden>
+          <button type="button" class="broadcast-close" data-close-public="planet" aria-label="Close Planet inspector">Close</button>
           <div id="stellar-detail"></div>
+        </aside>
+        <aside id="public-roster-panel" class="broadcast-panel" aria-label="Public Player readouts" hidden>
+          <button type="button" class="broadcast-close" data-close-public="roster" aria-label="Close Player roster">Close</button>
           <div class="stellar-roster"><h2>Player readouts</h2><ol id="stellar-roster"></ol></div>
         </aside>
       </div>
-      <div class="battle-feed">
+      <div id="public-log-panel" class="battle-feed broadcast-panel" hidden>
+        <button type="button" class="broadcast-close" data-close-public="log" aria-label="Close battle chronicle">Close</button>
         <h2>Battle chronicle</h2>
         <p data-history-note></p>
         <ol id="battle-log" class="chronicle-log" role="list" tabindex="0" aria-label="Battle chronicle" aria-live="polite"></ol>
       </div>
+      <nav class="broadcast-toolbar" aria-label="Public map readouts">
+        <button type="button" data-public-panel="planet" aria-expanded="false" aria-controls="public-planet-panel">Planet</button>
+        <button type="button" data-public-panel="roster" aria-expanded="false" aria-controls="public-roster-panel">Players</button>
+        <button type="button" data-public-panel="flights" aria-expanded="false" aria-controls="public-flights-panel">Flights</button>
+        <button type="button" data-public-panel="log" aria-expanded="false" aria-controls="public-log-panel">Chronicle</button>
+      </nav>
     </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
       <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="fleet-watch-battle" type="button">Watch battle</button><button type="button" data-exit-session>Exit session</button><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button>
+        <div class="music-recovery" data-music-recovery hidden><span data-music-state role="status"></span><button type="button" data-resume-music>Resume music</button></div>
         <details class="audio-controls">
           <summary>Audio</summary>
           <div class="audio-controls-panel">
@@ -202,7 +219,10 @@
       </div></div>
       <div class="fleet-heading">
         <div><h1 id="fleet-title" tabindex="-1">The command table</h1><p>Build your planet. Outlast the galaxy.</p></div>
+      </div>
+      <div class="command-turn-bar">
         <p id="match-status" class="turn-banner" role="status"></p>
+        <div class="turn-bar-action"><div id="end-turn"><button id="end-turn-button" type="button" disabled aria-describedby="end-turn-reason">End Turn →</button></div><p id="end-turn-reason" role="status"></p></div>
       </div>
       <p id="fleet-message" role="status" aria-live="polite"></p>
       <div id="game-hint" class="game-hint" hidden>
@@ -338,7 +358,6 @@
             <p id="card-dialog-effect"></p>
             <div id="card-dialog-actions"></div>
           </dialog>
-          <div id="end-turn"></div>
           <button id="forfeit" type="button" hidden>Forfeit Seat</button>
         </aside>
       </div>

@@ -2,6 +2,7 @@ import { buildPayment } from '/build-payment.js';
 import { StellarMap, battleEventText, shouldWatchAfterTurn } from '/battle-view.js';
 import { GameAudio, soundForEvent } from '/audio.js';
 import { isSpectatorLocation, spectatorUrl } from '/spectator.js';
+import { endTurnState } from '/turn-controls.js';
 
 const $ = (selector) => document.querySelector(selector);
 const status = $('#status');
@@ -50,11 +51,50 @@ let publicBoardLoad;
 let publicBoardLoadError;
 let spectatorInviteUrl = location.href;
 const gameAudio = new GameAudio({
+  onChange: syncAudioControls,
   onError: (error) => {
     const target = document.body.classList.contains('session-exited') ? $('#session-exited-message') : message;
     target.textContent = target === message ? `Audio: ${error.message}` : `${target.textContent} Audio: ${error.message}`;
   },
 });
+$('#end-turn-button').addEventListener('click', () => send(playerSocket, { type: 'end-turn' }));
+function setPublicPanel(name, open) {
+  for (const toggle of document.querySelectorAll('[data-public-panel]')) {
+    const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+    const shown = open && toggle.dataset.publicPanel === name;
+    if (!shown && panel.contains(document.activeElement)) toggle.focus();
+    panel.hidden = !shown;
+    toggle.setAttribute('aria-expanded', String(shown));
+  }
+}
+for (const toggle of document.querySelectorAll('[data-public-panel]')) {
+  toggle.addEventListener('click', () => setPublicPanel(
+    toggle.dataset.publicPanel, toggle.getAttribute('aria-expanded') !== 'true',
+  ));
+}
+for (const close of document.querySelectorAll('[data-close-public]')) {
+  close.addEventListener('click', () => setPublicPanel(close.dataset.closePublic, false));
+}
+$('#stellar-worlds').addEventListener('click', (event) => {
+  if (event.target.closest('.stellar-world')) setPublicPanel('planet', true);
+});
+$('#battle-view').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  const expanded = document.querySelector('[data-public-panel][aria-expanded="true"]');
+  if (expanded) { setPublicPanel(expanded.dataset.publicPanel, false); event.preventDefault(); }
+});
+const publicView = $('#battle-view');
+const publicLayout = new ResizeObserver(() => {
+  if (publicView.hidden) return;
+  const bounds = publicView.getBoundingClientRect();
+  const heading = publicView.querySelector('.stellar-heading').getBoundingClientRect();
+  const toolbar = publicView.querySelector('.broadcast-toolbar').getBoundingClientRect();
+  publicView.style.setProperty('--broadcast-map-top', `${heading.bottom - bounds.top + 8}px`);
+  publicView.style.setProperty('--broadcast-map-bottom', `${bounds.bottom - toolbar.top + 8}px`);
+});
+for (const element of [publicView, publicView.querySelector('.stellar-heading'), publicView.querySelector('.broadcast-toolbar')]) {
+  publicLayout.observe(element);
+}
 
 const cardEffects = {
   Metal: 'A resource used to build structures or exchange for space credits.',
@@ -312,6 +352,20 @@ for (const toggle of motionToggles) {
 }
 function syncAudioControls() {
   const volumes = gameAudio.getVolumes();
+  const musicState = gameAudio.getMusicState();
+  const musicStatus = {
+    off: 'Audio muted.',
+    starting: 'Starting music…',
+    playing: 'Music playing.',
+    buffering: 'Music is buffering. Resume if playback does not return.',
+    interrupted: 'Music stopped. Tap Resume music to continue.',
+  }[musicState];
+  for (const notice of document.querySelectorAll('[data-music-state]')) {
+    if (notice.textContent !== musicStatus) notice.textContent = musicStatus;
+  }
+  for (const recovery of document.querySelectorAll('[data-music-recovery]')) {
+    recovery.hidden = !gameAudio.isEnabled() || !['buffering', 'interrupted'].includes(musicState);
+  }
   for (const toggle of document.querySelectorAll('[data-audio-enabled]')) {
     toggle.checked = gameAudio.isEnabled();
   }
@@ -322,6 +376,13 @@ function syncAudioControls() {
     slider.value = String(percentage);
     slider.parentElement.querySelector('[data-audio-value]').textContent = `${percentage}%`;
   }
+}
+for (const resume of document.querySelectorAll('[data-resume-music]')) {
+  resume.addEventListener('click', async () => {
+    try { await gameAudio.resumeMusic(); }
+    catch (error) { message.textContent = `Audio: ${error.message}`; }
+    syncAudioControls();
+  });
 }
 for (const toggle of document.querySelectorAll('[data-audio-enabled]')) {
   toggle.addEventListener('change', async () => {
@@ -409,6 +470,7 @@ function renderPublicBoard() {
       onSelect: (name) => {
         stellarMap.selected = name;
         stellarMap.render(state.match, state.seats);
+        setPublicPanel('planet', true);
       },
     });
     publicBoard.setMotion(!document.documentElement.classList.contains('no-motion'));
@@ -600,6 +662,11 @@ function renderMatch() {
         : match.defenseChoice ? `${name(match.defenseChoice.attacker)} chooses a Defense on ${name(match.defenseChoice.target)}.`
         : `${name(match.currentTurn)}'s Turn${match.mainActionTaken ? ' · Main action taken' : ''}.`;
   if (watching) return;
+  const ending = endTurnState(match, seatConnected && playerSocket?.readyState === WebSocket.OPEN);
+  $('#end-turn-button').disabled = !ending.enabled;
+  $('#end-turn').hidden = !own;
+  if ($('#end-turn-reason').textContent !== ending.reason) $('#end-turn-reason').textContent = ending.reason;
+  $('.command-turn-bar').classList.toggle('can-end-turn', ending.enabled);
   const myTurn = match.stage === 'ready' && match.currentTurn === match.viewerId;
   $('#game-hint').hidden = hintsDismissed || !own || match.stage === 'finished';
   $('#game-hint-text').textContent = match.stage === 'selection'
@@ -941,9 +1008,6 @@ function renderEconomy(match, own, name) {
         exchangeActions.append(button(`Exchange ${card} for credit`, () => send(playerSocket, { type: 'exchange', index }), !canAct));
       }
     }
-    $('#end-turn').replaceChildren(button('End Turn →', () => send(playerSocket, { type: 'end-turn' }), !active || !match.mainActionTaken || !!match.defenseChoice));
-  } else {
-    $('#end-turn').replaceChildren();
   }
   const attack = $('#attack-form');
   attack.hidden = !own || match.stage !== 'ready';

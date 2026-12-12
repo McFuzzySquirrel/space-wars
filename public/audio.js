@@ -45,20 +45,25 @@ function createAudioContext() {
 }
 
 export class GameAudio {
-  constructor({ storage, musicFactory, contextFactory = createAudioContext, onError = () => {} } = {}) {
+  constructor({ storage, musicFactory, contextFactory = createAudioContext, onError = () => {}, onChange = () => {} } = {}) {
     this.storage = storage;
     this.musicFactory = musicFactory ?? (() => {
       const music = new Audio('/audio/ambient-loop.wav');
-      music.loop = true;
       music.preload = 'none';
       return music;
     });
     this.contextFactory = contextFactory;
     this.onError = onError;
+    this.onChange = onChange;
     this.enabled = false;
+    this.musicState = 'off';
+    this.generation = 0;
     this.music = null;
     this.context = null;
     this.volumes = this.readVolumes();
+    globalThis.document?.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.enabled && this.music?.paused) this.setMusicState('interrupted');
+    });
   }
 
   readVolumes() {
@@ -84,6 +89,46 @@ export class GameAudio {
     return this.enabled;
   }
 
+  getMusicState() {
+    return this.musicState;
+  }
+
+  setMusicState(state) {
+    if (state === this.musicState) return;
+    this.musicState = state;
+    this.onChange();
+  }
+
+  prepareMusic() {
+    if (this.music) return;
+    this.music = this.musicFactory();
+    this.music.loop = true;
+    this.music.addEventListener?.('playing', () => {
+      if (!this.enabled) {
+        this.music.pause();
+        return;
+      }
+      this.setMusicState('playing');
+    });
+    this.music.addEventListener?.('pause', () => {
+      if (this.enabled) this.setMusicState('interrupted');
+    });
+    for (const event of ['waiting', 'stalled']) {
+      this.music.addEventListener?.(event, () => {
+        if (this.enabled) this.setMusicState('buffering');
+      });
+    }
+    this.music.addEventListener?.('error', () => {
+      if (!this.enabled) return;
+      this.setMusicState('interrupted');
+      this.onError(new Error(`Background music stopped: ${this.music.error?.message || 'Media playback failed.'}`));
+    });
+    this.music.addEventListener?.('ended', () => {
+      if (!this.enabled) return;
+      this.resumeMusic().catch((error) => this.onError(error));
+    });
+  }
+
   setVolume(channel, value) {
     if (channel !== 'music' && channel !== 'effects') {
       throw new TypeError(`Unknown audio channel: ${channel}`);
@@ -96,8 +141,11 @@ export class GameAudio {
 
   async setEnabled(enabled) {
     if (!enabled) {
+      this.generation++;
       this.enabled = false;
+      this.playback = null;
       this.music?.pause();
+      this.setMusicState('off');
       if (this.context?.state === 'running') {
         try {
           await this.context.suspend();
@@ -107,35 +155,82 @@ export class GameAudio {
       }
       return;
     }
-    if (this.enabled) return;
-
+    if (this.enabled && ['starting', 'playing'].includes(this.musicState)) return this.playback;
+    const starting = !this.enabled;
     this.enabled = true;
+    const playback = this.startMusic();
+    const generation = this.generation;
+    try {
+      await playback;
+    } catch (error) {
+      if (generation === this.generation && starting && this.enabled) {
+        this.enabled = false;
+        this.setMusicState('off');
+      }
+      throw error;
+    }
+  }
+
+  async resumeMusic() {
+    if (!this.enabled) throw new Error('Enable audio before resuming music.');
+    if (this.playback && ['buffering', 'interrupted'].includes(this.musicState)) {
+      this.generation++;
+      this.playback = null;
+      this.music.pause();
+    }
+    return this.startMusic();
+  }
+
+  startMusic() {
+    if (this.playback) return this.playback;
+    const generation = ++this.generation;
+    const playback = this.startPlayback(generation);
+    this.playback = playback;
+    const release = () => {
+      if (this.playback === playback) this.playback = null;
+    };
+    playback.then(release, release);
+    return playback;
+  }
+
+  async startPlayback(generation) {
+    this.setMusicState('starting');
     let playback;
     try {
-      this.music ??= this.musicFactory();
+      this.prepareMusic();
       this.music.volume = this.volumes.music;
+      if (this.music.ended) this.music.currentTime = 0;
       playback = this.music.play();
     } catch (error) {
-      this.enabled = false;
       this.music?.pause();
+      this.setMusicState('interrupted');
       throw new Error(`Could not start background music: ${error.message}`);
     }
 
     let contextError;
+    const startEffects = async () => {
+      try {
+        this.context ??= this.contextFactory();
+        if (this.context?.state === 'suspended') await this.context.resume();
+        if (!this.context) contextError = new Error('Sound effects are unavailable in this browser.');
+      } catch (error) {
+        contextError = new Error(`Could not start sound effects: ${error.message}`);
+      }
+    };
     try {
-      this.context ??= this.contextFactory();
-      if (this.context?.state === 'suspended') await this.context.resume();
-      if (!this.context) contextError = new Error('Sound effects are unavailable in this browser.');
+      await Promise.all([playback, startEffects()]);
     } catch (error) {
-      contextError = new Error(`Could not start sound effects: ${error.message}`);
-    }
-
-    try {
-      await playback;
-    } catch (error) {
-      this.enabled = false;
+      if (generation !== this.generation) return;
       this.music?.pause();
+      this.setMusicState('interrupted');
       throw new Error(`Could not start background music: ${error.message}`);
+    }
+    if (generation !== this.generation || !this.enabled) {
+      if (!this.enabled) this.music?.pause();
+      return;
+    }
+    if (this.musicState === 'starting') {
+      this.setMusicState(this.music.paused === true ? 'interrupted' : 'playing');
     }
     if (contextError) this.onError(contextError);
   }

@@ -38,6 +38,8 @@ The Battlefield also has a live 3D stellar board. Select a labeled Planet to ins
 
 The command table puts Turn/resource status above the Battlefield, with your Planet sites and actions alongside it on larger screens and your illustrated hand below. Resource and Power cards show distinct artwork and a short effect description; open a card for its full details. Draw, build, Power and impact feedback follows confirmed events. Chronicles have no visible list numbers and keep the newest event first.
 
+**End Turn** stays in the top Turn bar as you scroll the command table. It becomes available after your Main action and any required Survey/Defense choice, while the Match is connected, unpaused and on your Turn. Disabled controls explain what is needed. Optional trades remain available; finish them before ending if desired.
+
 The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
 
 ### Planet abilities
@@ -66,6 +68,8 @@ Exiting also signs out Host controls in that tab and leaves the server and other
 Anyone who can reach the shared player URL can select **Watch battle** without requesting a Seat. Use **Copy spectator link** in the Lobby or joining-address cards to share a direct `/?view=spectator` entry. It does not automatically reclaim a saved Seat or unlock saved Host access, including after refresh/reconnect. Existing credentials remain stored but unused. **Return to Lobby** explicitly opens the ordinary player flow, where normal identity restoration applies. Ending a dedicated spectator session also leaves saved credentials unchanged.
 
 The public map uses the same Three.js tabletop board as the command table, with pan/zoom, individually detailed worlds, Structure markers, persistent missile routes and confirmed-event effects. If Three.js or WebGL is unavailable, it shows the interactive SVG map instead. Telemetry follows the active Player automatically as Turns change; select any Planet to inspect it until the next Turn. An **Inspecting** readout identifies the selected Planet, and the active Planet is labeled for the current Turn. A blue field marks an installed Ablative Plating or Deflector Array, or an active Shield Power card. These defenses have different effects; see the installation details for their rules. Player readouts show the Turn order; unclaimed and eliminated worlds remain identifiable. Map positions are a diagram, not a measure of Attack range.
+
+The map fills the browser viewport without requesting native fullscreen or forcing landscape orientation. Use **Planet**, **Players**, **Flights** and **Chronicle** to open a scrollable readout; only one is open at a time. Selecting a Planet opens its inspector. **Close** or Escape hides the readout and returns keyboard focus to its toolbar button. Turn, connection and selection status, map navigation, audio and Lobby return remain accessible.
 
 Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. The **Battle chronicle** shows public events throughout the Match, newest first, including its result; scroll to see earlier entries. It is also available on the command table and, after returning to the Lobby, under **Previous battle chronicle**. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
 
@@ -97,6 +101,8 @@ The interface supports desktop and mobile layouts, labeled controls, keyboard-op
 
 Open **Audio** in the Lobby, battle view, or command table and select **Enable audio** to hear background music and confirmed gameplay sound effects. Clear it to mute both, or adjust their volumes separately. Audio is off each time the game page is opened or refreshed; enabling it is an explicit player action. Volume levels are saved only in that browser. Audio settings are independent of **Skip animations** and reduced-motion preferences.
 
+Music loops while playback is available. If the browser interrupts it or buffering does not recover, a notice offers **Resume music**; tap it to restart playback without disabling sound effects or changing volumes. A blocked restart shows an error rather than retrying indefinitely. Mobile browsers or operating systems may suspend audio and require another tap; uninterrupted background playback is not guaranteed.
+
 ## Privacy and Data Handling
 
 Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. Exit removes the local Seat identity and this tab's Host token, but does not revoke copies, other tabs' Host access, private links, or the password. The private Host link, QR code and host password grant Host control and must not be shared with other players. The game uses HTTP without TLS unless an HTTPS proxy is configured; direct connections between Tailscale devices are protected by Tailscale. See the [hosting guide](admin-guide.md#tailscale-tailnet).
@@ -112,6 +118,7 @@ Audio uses a music file served by the game host and sounds synthesized in your b
 - **Cannot reclaim:** Check the name and current code. A reset invalidates the old code; a forfeited Seat cannot be reclaimed.
 - **Match is waiting:** Reconnect the needed player, or discuss forfeiting an abandoned Seat with the Host. Forfeiture is permanent.
 - **No sound:** Open **Audio**, enable it, and check its volume sliders and your device's output. If music plays but effects do not, the browser may not support Web Audio. An audio error is displayed if playback or preference storage fails. If an updated game still reports that background music is unsupported, check that the Host has deployed the updated server and reload the page; a container image must be rebuilt as described in the [upgrade guide](admin-guide.md#upgrades-and-rollback).
+- **Music stops:** Use **Resume music** when the interruption/buffering notice appears. If it fails, check the audio error, network and device output, then try again with a tap. A prolonged visible-page stop on iOS/Android has not been reproduced in local desktop checks.
 - **Saving failed:** Stop attempting actions; the Host should restart and load the last recoverable Match as described in the [administrator guide](admin-guide.md#recovery-and-support).
 
 ## Getting Help

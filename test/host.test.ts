@@ -105,6 +105,10 @@ test('the host serves a self-contained client and scannable joining information'
   assert.equal(paymentModule.status, 200);
   assert.match(paymentModule.headers.get('content-type') ?? '', /javascript/);
   assert.match(await paymentModule.text(), /export function buildPayment/);
+  const turnModule = await fetch(`${origin}/turn-controls.js`);
+  assert.equal(turnModule.status, 200);
+  assert.match(turnModule.headers.get('content-type') ?? '', /javascript/);
+  assert.match(await turnModule.text(), /export function endTurnState/);
   const battleModule = await fetch(`${origin}/battle-view.js`);
   assert.equal(battleModule.status, 200);
   assert.match(battleModule.headers.get('content-type') ?? '', /javascript/);

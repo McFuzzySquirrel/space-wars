@@ -14,9 +14,12 @@ The current working tree provides a host-authoritative browser card battle with 
 - Build, trade, and battle with inspectable cards, Planet abilities, and a story-driven public battle chronicle that survives reconnects.
 - Consult the expanded in-game guide for Planet ability timing, effects, and credit-price examples.
 - Enable optional background music and confirmed-event sounds with independent volume controls.
+- Recover interrupted music with **Resume music** without resetting volumes; unexpected media ends restart while audio remains enabled.
 - Use a live Three.js stellar board on the command table, with planet inspection, Structure/Defense readouts, missile paths and pan/zoom controls; existing game actions stay in the accessible DOM.
 - Share a direct spectator link that leaves saved Seat/Host credentials unused, watch the same Three.js board publicly, and return explicitly to the Lobby.
 - Use a battlefield-first command table with an illustrated hand, adjacent actions/Planet sites, confirmed-event feedback and unnumbered chronicles.
+- Keep End Turn visible in a sticky top Turn bar with legal-state explanations; optional trades do not block ending.
+- Fill the spectator browser viewport with tabletop visuals and one collapsible Planet/Player/flight/chronicle readout at a time; no native fullscreen or orientation lock is requested.
 - Watch the public stellar map with a clear inspected-Planet readout, active-Turn labels, installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
 - Recover host-local Matches from completed-Turn checkpoints and reconnect to existing Seats.
 - Move Host controls and the Host Seat to another device using a private LAN link or QR code.
@@ -46,12 +49,15 @@ The background-music compatibility fix requires the updated server; rebuild an e
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
 - The public chronicle stays in host memory until another Match starts, a save is loaded, or the server stops. Loaded Matches start an incomplete chronicle; private draws and trade details are not included. Past animations are not replayed.
 - Audio is off until enabled by a player. Music is served locally by the game host; browsers without Web Audio support can still play music but not synthesized effects.
+- Browser/OS audio interruptions may require a fresh tap on **Resume music**. The reported prolonged visible-page music stop on iOS/Android has not been reproduced on physical devices; desktop native-loop checks do not establish a mobile root cause.
 - The 3D board requires browser WebGL. If WebGL cannot initialize, command-table inspection/actions remain available; the public view falls back to its interactive SVG map.
 - One server runs one active Lobby/Match; it is not a multi-room service. Returning to a fresh Lobby preserves existing checkpoints, automatically gives the Host a new Seat, and requires other players to request new Seats.
 - Automatic LAN discovery, persistent accounts, and progression are not included. The CLI is installed from the repository; no npm registry release is asserted.
 - Public HTTPS requires an externally configured reverse proxy with WebSocket support; the CLI does not configure DNS, TLS or routers.
 
 ## Validation
+
+The music/Turn/immersive-view pass passed 95 tests, TypeScript checks and browser-module syntax checks. Focused cases cover interruption/resume, unexpected media ends, blocked playback, stale startup completions and End Turn prerequisites. Firefox checks exercised a real authoritative Turn advance, sticky control/focus, spectator credential bypass, single-panel Close/Escape behavior, desktop/500px/320px/landscape framing, selection, pan/zoom and interactive SVG fallback. Actual music crossed three native loop boundaries while the page stayed visible and recovered after a deliberate pause using the client Resume control. This did not reproduce the reported prolonged iOS/Android stop; physical mobile playback and screen-reader behavior remain unverified.
 
 The inspected-Planet readout and active-Player labels were checked with focused stellar-map tests and TypeScript checking. Browser and assistive-technology testing for these changes remains unverified.
 
