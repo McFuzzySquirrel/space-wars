@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- Prototype question: which Three.js board-game presentation makes Space Wars feel more tactile and engaging? -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09131d">
+  <title>Space Wars — Three.js board prototype</title>
+  <link rel="stylesheet" href="/three-board-prototype.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body data-variant="tabletop">
+  <div class="prototype-stamp">SPACE WARS <span>VISUAL PROTOTYPE</span></div>
+  <button class="motion-toggle" id="motion-toggle" type="button" aria-pressed="false">Motion: On</button>
+
+  <main>
+    <section class="variant-panel tabletop-panel is-active" data-variant-panel="tabletop" aria-label="Tabletop orbit presentation">
+      <header class="tabletop-header">
+        <div class="wordmark"><span class="wordmark-mark">SW</span><span>SPACE WARS<small>FLEET COMMAND</small></span></div>
+        <div class="match-stamp"><span class="live-dot"></span> MATCH 08 <b>TURN 03</b></div>
+        <div class="header-player"><span class="avatar avatar-ada">A</span><span>Ada's command<small>4,280 credits</small></span></div>
+      </header>
+      <div class="tabletop-layout">
+        <aside class="tabletop-rail">
+          <p class="eyebrow">COMMAND SEATS</p>
+          <ol class="seat-list">
+            <li class="is-turn"><span class="avatar avatar-ada">A</span><span>Ada<small>Endor · YOUR TURN</small></span><b>03</b></li>
+            <li><span class="avatar avatar-mira">M</span><span>Mira<small>Hermes · 4 life</small></span><b>02</b></li>
+            <li><span class="avatar avatar-jasper">J</span><span>Jasper<small>Arak · 3 life</small></span><b>01</b></li>
+            <li><span class="avatar avatar-sol">S</span><span>Sol<small>Gem · 4 life</small></span><b>04</b></li>
+          </ol>
+          <div class="rail-note"><span class="status-pip"></span><span>Fleet channel<small>All commanders connected</small></span></div>
+          <p class="rail-footnote">LOCAL NETWORK<br>PUBLIC MATCH VIEW</p>
+        </aside>
+
+        <section class="tabletop-board" aria-labelledby="tabletop-title">
+          <div class="board-title-row">
+            <div><p class="eyebrow">THE OUTER REACH</p><h1 id="tabletop-title">Stellar system</h1></div>
+            <p class="inspect-pill" data-inspect-status>Inspecting Endor · public telemetry</p>
+          </div>
+          <div class="tabletop-scene scene-frame" data-scene-slot>
+            <p class="scene-fallback">Loading the 3D board...</p>
+            <div class="scene-corner scene-corner-tl">SECTOR 04 <span>·</span> ORBITAL TABLE</div>
+            <div class="scene-corner scene-corner-br">TAP A PLANET TO INSPECT</div>
+          </div>
+          <div class="planet-strip" aria-label="Select a planet">
+            <button type="button" data-world="Endor" aria-pressed="true"><i class="planet-dot endor-dot"></i><span>END<small>ADA · 4 LIFE</small></span><b>01</b></button>
+            <button type="button" data-world="Hermes" aria-pressed="false"><i class="planet-dot hermes-dot"></i><span>HER<small>MIRA · 4 LIFE</small></span><b>02</b></button>
+            <button type="button" data-world="Arak" aria-pressed="false"><i class="planet-dot arak-dot"></i><span>ARA<small>JASPER · 3 LIFE</small></span><b>03</b></button>
+            <button type="button" data-world="Gem" aria-pressed="false"><i class="planet-dot gem-dot"></i><span>GEM<small>SOL · 4 LIFE</small></span><b>04</b></button>
+          </div>
+          <div class="turn-track"><span class="track-label">TURN 03</span><i class="track-complete"></i><i class="track-active"></i><i></i><i></i><i></i><span>YOUR COMMAND</span></div>
+        </section>
+
+        <aside class="planet-inspector">
+          <p class="eyebrow">PLANET INSPECTOR</p>
+          <div class="inspector-heading"><span class="inspector-orb"></span><div><h2 data-selected-name>Endor</h2><p data-selected-owner>Ada's world</p></div></div>
+          <div class="inspector-stats"><div><small>LIFE</small><b data-selected-life>4</b></div><div><small>DEFENSE</small><b data-selected-defense>2</b></div><div><small>SITES</small><b data-selected-sites>2 / 5</b></div></div>
+          <p class="inspector-section-label">SURFACE INSTALLATIONS</p>
+          <ul class="installation-list" data-selected-buildings>
+            <li><i class="structure-icon cannon-icon"></i><span>Pulse cannon<small>Site 01 · weapon</small></span><b>●</b></li>
+            <li><i class="structure-icon shield-icon"></i><span>Deflector array<small>Site 03 · defense</small></span><b>●</b></li>
+          </ul>
+          <div class="ability-card"><span>STRATEGIC EDGE</span><b data-selected-ability>More room to build</b><p data-selected-lore>Five Build locations instead of four; printed Structure credit costs apply.</p></div>
+          <button class="preview-button" type="button" data-preview-shot>Preview missile effect <span>↗</span></button>
+          <p class="prototype-note" data-event-status role="status">Visual preview only · no game state changes</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="variant-panel hologram-panel" data-variant-panel="hologram" aria-label="Holographic command presentation" hidden>
+      <div class="holo-backdrop scene-frame" data-scene-slot>
+        <div class="holo-grid" aria-hidden="true"></div>
+        <header class="holo-header">
+          <div><p class="eyebrow">SPACE WARS // TACTICAL UPLINK</p><h1>THE FOUR WORLDS</h1></div>
+          <div class="holo-live"><span class="live-dot"></span> LIVE MATCH <b>TURN 03 / ADA</b></div>
+        </header>
+        <aside class="holo-left holo-panel">
+          <p class="eyebrow">FLEET STATUS</p>
+          <div class="holo-commander"><span class="avatar avatar-ada">A</span><div><b>Ada</b><small>ACTIVE COMMANDER</small></div><strong>03</strong></div>
+          <div class="holo-resource"><span>◈</span> 4,280 <small>CREDITS</small></div>
+          <div class="holo-meter"><span style="width: 72%"></span></div>
+          <p class="holo-caption">Next commander <b>Mira · Hermes</b></p>
+          <p class="holo-caption">Match status <b>All fleets operational</b></p>
+        </aside>
+        <div class="holo-center-label"><span>PUBLIC SYSTEM TELEMETRY</span><b data-inspect-status>Inspecting Endor · public telemetry</b></div>
+        <div class="holo-world-picker" aria-label="Select a planet">
+          <button type="button" data-world="Endor" aria-pressed="true"><span class="holo-line endor-line"></span><b>ENDOR</b><small>ADA · 4 / 2</small></button>
+          <button type="button" data-world="Hermes" aria-pressed="false"><span class="holo-line hermes-line"></span><b>HERMES</b><small>MIRA · 4 / 0</small></button>
+          <button type="button" data-world="Arak" aria-pressed="false"><span class="holo-line arak-line"></span><b>ARAK</b><small>JASPER · 3 / 1</small></button>
+          <button type="button" data-world="Gem" aria-pressed="false"><span class="holo-line gem-line"></span><b>GEM</b><small>SOL · 4 / 0</small></button>
+        </div>
+        <aside class="holo-right holo-panel">
+          <p class="eyebrow">INSPECTED WORLD</p><h2 data-selected-name>Endor</h2><p data-selected-owner>Ada's world</p>
+          <div class="holo-readout"><span>LIFE</span><b data-selected-life>4</b><span>DEFENSE</span><b data-selected-defense>2</b><span>INSTALLATIONS</span><b data-selected-sites>2 / 5</b></div>
+          <p class="holo-ability"><small>STRATEGIC EDGE</small><b data-selected-ability>More room to build</b><span data-selected-lore>Five Build locations instead of four; printed Structure credit costs apply.</span></p>
+        </aside>
+        <footer class="holo-footer"><span>FLIGHT PATH <b>HERMES → ARAK</b></span><span>ORBITAL DEFENSE <b>2 ACTIVE</b></span><button type="button" data-preview-shot>PREVIEW STRIKE ↗</button></footer>
+      </div>
+      <p class="holo-event" data-event-status role="status">Visual preview only · no game state changes</p>
+    </section>
+
+    <section class="variant-panel atlas-panel" data-variant-panel="atlas" aria-label="Strategic atlas presentation" hidden>
+      <header class="atlas-header">
+        <div><p class="eyebrow">COMMAND ARCHIVE / MATCH 08</p><h1>Known space</h1></div>
+        <div class="atlas-turn"><span>YOUR MOVE</span><b>03</b><small>ADA · ENDOR</small></div>
+      </header>
+      <div class="atlas-layout">
+        <aside class="atlas-sidebar">
+          <div class="atlas-inspected"><p class="eyebrow">SELECTED SYSTEM</p><p data-inspect-status>Inspecting Endor · public telemetry</p><h2 data-selected-name>Endor</h2><p data-selected-owner>Ada's world</p></div>
+          <div class="atlas-vitals"><div><small>LIFE</small><b data-selected-life>4</b></div><div><small>DEFENSE</small><b data-selected-defense>2</b></div><div><small>SITES</small><b data-selected-sites>2 / 5</b></div></div>
+          <div class="atlas-installations"><p class="eyebrow">STRATEGIC EDGE / BUILT ON THIS WORLD</p><b data-selected-ability>More room to build</b><p data-selected-lore>Five Build locations instead of four; printed Structure credit costs apply.</p><div class="atlas-structure-row" data-atlas-buildings><i class="structure-icon cannon-icon"></i><span>Pulse cannon</span><i class="structure-icon shield-icon"></i><span>Deflector array</span></div></div>
+          <button class="preview-button" type="button" data-preview-shot>Preview missile effect <span>↗</span></button>
+          <p class="prototype-note" data-event-status role="status">Visual preview only · no game state changes</p>
+        </aside>
+        <section class="atlas-map">
+          <div class="atlas-map-heading"><div><p class="eyebrow">SECTOR 04 · ORBITAL CARTOGRAPHY</p><h2>Four worlds, one system</h2></div><span>Turn 03 / 12</span></div>
+          <div class="atlas-scene scene-frame" data-scene-slot>
+            <div class="atlas-coordinate atlas-coord-a">N-04</div><div class="atlas-coordinate atlas-coord-b">E-11</div>
+            <div class="atlas-scale"><i></i><span>1 ORBITAL UNIT</span></div>
+          </div>
+          <div class="atlas-world-list" aria-label="Select a planet">
+            <button type="button" data-world="Endor" aria-pressed="true"><i class="planet-dot endor-dot"></i><span><b>Endor</b><small>Ada · 4 life · 2 defense</small></span><strong>YOUR TURN</strong></button>
+            <button type="button" data-world="Hermes" aria-pressed="false"><i class="planet-dot hermes-dot"></i><span><b>Hermes</b><small>Mira · 4 life · 0 defense</small></span><strong>WAITING</strong></button>
+            <button type="button" data-world="Arak" aria-pressed="false"><i class="planet-dot arak-dot"></i><span><b>Arak</b><small>Jasper · 3 life · 1 defense</small></span><strong>INCOMING</strong></button>
+            <button type="button" data-world="Gem" aria-pressed="false"><i class="planet-dot gem-dot"></i><span><b>Gem</b><small>Sol · 4 life · 0 defense</small></span><strong>WAITING</strong></button>
+          </div>
+        </section>
+      </div>
+      <footer class="atlas-footer"><span>MISSILE PATH: <b>HERMES TO ARAK</b></span><span>All readouts are public match telemetry.</span><button type="button" data-preview-shot>PREVIEW STRIKE</button></footer>
+    </section>
+  </main>
+
+  <nav class="prototype-switcher" aria-label="Prototype variations">
+    <button type="button" data-step="-1" aria-label="Previous visual direction">PREV</button>
+    <span id="variant-label" aria-live="polite">01 / 03 · TABLETOP ORBIT</span>
+    <button type="button" data-step="1" aria-label="Next visual direction">NEXT</button>
+  </nav>
+  <script type="module" src="/three-board-prototype.js"></script>
+</body>
+</html>
