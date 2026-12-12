@@ -1,32 +1,32 @@
 import * as THREE from 'three';
 
 const variants = [
-  { key: 'tabletop', label: 'TABLETOP ORBIT', camera: [0, 12, 16], targetHeight: 0 },
-  { key: 'hologram', label: 'HOLOGRAPHIC COMMAND', camera: [0, 19, .01], targetHeight: -1 },
-  { key: 'atlas', label: 'STRATEGIC ATLAS', camera: [0, 9, 20], targetHeight: 0 },
+  { key: 'tabletop', label: 'TABLETOP ORBIT', camera: [0, 16, 24] },
+  { key: 'hologram', label: 'HOLOGRAPHIC COMMAND', camera: [0, 27, .01] },
+  { key: 'atlas', label: 'STRATEGIC ATLAS', camera: [0, 14, 24] },
 ];
 
 const planets = [
   {
-    name: 'Endor', owner: 'Ada', color: 0x84cc9d, position: [-5.8, -2.6], life: 4, defense: 2,
+    name: 'Endor', owner: 'Ada', color: 0x84cc9d, position: [-6.1, -3.4], life: 4, defense: 2,
     spin: .045,
     locations: 5, ability: 'More room to build', lore: 'Five Build locations instead of four; printed Structure credit costs apply.',
     buildings: ['Pulse cannon', 'Deflector array'],
   },
   {
-    name: 'Hermes', owner: 'Mira', color: 0xe9b57d, position: [1.1, -5.2], life: 4, defense: 0,
+    name: 'Hermes', owner: 'Mira', color: 0xe9b57d, position: [1, -5], life: 4, defense: 0,
     spin: .032,
     locations: 4, ability: 'Even-turn Resource draw', lore: 'Draw one extra Resource/Power card at the start of every even-numbered own Turn.',
     buildings: ['Credit foundry', 'Survey array'],
   },
   {
-    name: 'Arak', owner: 'Jasper', color: 0xe595aa, position: [5.5, 2.2], life: 3, defense: 1,
+    name: 'Arak', owner: 'Jasper', color: 0xe595aa, position: [8.6, 2.4], life: 3, defense: 1,
     spin: .06,
     locations: 4, ability: 'Defense-breaking chance', lore: 'Each weapon strike has a 40% chance to ignore one active Defense. Defensive Structures cost 150%.',
     buildings: ['Attack missile', 'Ablative plating'],
   },
   {
-    name: 'Gem', owner: 'Sol', color: 0xafa3ef, position: [-1.4, 5.2], life: 4, defense: 0,
+    name: 'Gem', owner: 'Sol', color: 0xafa3ef, position: [-3.6, 10.1], life: 4, defense: 0,
     spin: .026,
     locations: 4, ability: 'Lower Structure costs', lore: 'Structures cost 65%; reduce the normal Turn-start Space-credit draw by one, minimum zero.',
     buildings: ['Mine'],
@@ -61,20 +61,132 @@ scene.add(sunLight);
 const board = new THREE.Group();
 scene.add(board);
 
+function solarTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 384;
+  const context = canvas.getContext('2d');
+  const surface = context.createLinearGradient(0, 0, 0, canvas.height);
+  surface.addColorStop(0, '#f0802c');
+  surface.addColorStop(.22, '#ffb941');
+  surface.addColorStop(.5, '#ffd568');
+  surface.addColorStop(.78, '#fba238');
+  surface.addColorStop(1, '#d95827');
+  context.fillStyle = surface;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const random = (seed) => {
+    const value = Math.sin(seed * 91.73 + 17.31) * 41317.19;
+    return value - Math.floor(value);
+  };
+  for (let index = 0; index < 1500; index++) {
+    const x = random(index + 1) * canvas.width;
+    const y = random(index + 1601) * canvas.height;
+    const radius = 1 + random(index + 3201) * 3.8;
+    context.beginPath();
+    context.ellipse(x, y, radius * 1.8, radius, random(index + 4801), 0, Math.PI * 2);
+    context.fillStyle = index % 3 ? '#fff1aa4f' : '#c9471e55';
+    context.fill();
+  }
+
+  for (let index = 0; index < 8; index++) {
+    const x = 56 + random(index + 7001) * 650;
+    const y = 30 + random(index + 7101) * 320;
+    const radius = 8 + random(index + 7201) * 16;
+    const spot = context.createRadialGradient(x, y, 1, x, y, radius);
+    spot.addColorStop(0, '#7b2c1cdd');
+    spot.addColorStop(.48, '#bd482477');
+    spot.addColorStop(1, '#ffb14500');
+    context.fillStyle = spot;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(x, y, radius * 1.08, 0, Math.PI * 2);
+    context.strokeStyle = '#fff0a677';
+    context.lineWidth = 2;
+    context.stroke();
+  }
+
+  context.strokeStyle = '#fff2b577';
+  context.lineWidth = 2;
+  for (let index = 0; index < 13; index++) {
+    const y = 16 + index * 29;
+    context.beginPath();
+    context.moveTo(0, y);
+    context.bezierCurveTo(170, y - 17, 290, y + 15, 430, y);
+    context.bezierCurveTo(560, y - 14, 660, y + 17, 768, y - 4);
+    context.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+  return texture;
+}
+
+function solarGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const glow = context.createRadialGradient(64, 64, 5, 64, 64, 64);
+  glow.addColorStop(0, '#fff0adbb');
+  glow.addColorStop(.18, '#ffd2648c');
+  glow.addColorStop(.48, '#ff972c3b');
+  glow.addColorStop(1, '#ff7b1800');
+  context.fillStyle = glow;
+  context.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const solarSystem = new THREE.Group();
+solarSystem.position.set(0, .24, 0);
+board.add(solarSystem);
+
 const sun = new THREE.Mesh(
-  new THREE.SphereGeometry(1.12, 32, 24),
-  new THREE.MeshBasicMaterial({ color: 0xffd997 }),
+  new THREE.SphereGeometry(1.12, 48, 32),
+  new THREE.MeshBasicMaterial({ map: solarTexture(), toneMapped: false }),
 );
-sun.position.set(0, .24, 0);
-board.add(sun);
+solarSystem.add(sun);
 
 const corona = new THREE.Mesh(
-  new THREE.TorusGeometry(1.42, .035, 8, 64),
-  new THREE.MeshBasicMaterial({ color: 0xffcc79, transparent: true, opacity: .72 }),
+  new THREE.SphereGeometry(1.32, 40, 28),
+  new THREE.MeshBasicMaterial({
+    color: 0xffa33b, transparent: true, opacity: .13, blending: THREE.AdditiveBlending,
+    depthWrite: false, toneMapped: false,
+  }),
 );
-corona.rotation.x = Math.PI / 2;
-corona.position.y = .24;
-board.add(corona);
+solarSystem.add(corona);
+
+const flareMaterial = new THREE.MeshBasicMaterial({
+  color: 0xffc15d, transparent: true, opacity: .68, blending: THREE.AdditiveBlending,
+  toneMapped: false,
+});
+for (const angle of [0, Math.PI / 2, Math.PI]) {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(-1.38, .68, 0),
+    new THREE.Vector3(-1.22, 1.45, 0),
+    new THREE.Vector3(0, 1.92, 0),
+    new THREE.Vector3(1.22, 1.45, 0),
+    new THREE.Vector3(1.38, .68, 0),
+    new THREE.Vector3(1, 0, 0),
+  ]);
+  const flare = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, .026, 6, false), flareMaterial);
+  flare.rotation.y = angle;
+  solarSystem.add(flare);
+}
+
+const solarGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: solarGlowTexture(), transparent: true, opacity: .65, blending: THREE.AdditiveBlending,
+  depthWrite: false, toneMapped: false,
+}));
+solarGlow.position.copy(solarSystem.position);
+solarGlow.scale.set(5.2, 5.2, 1);
+scene.add(solarGlow);
 
 const starPositions = [];
 for (let index = 0; index < 380; index++) {
@@ -549,6 +661,8 @@ function animate(time) {
   const delta = Math.min((time - previousTime) / 1000, .05);
   previousTime = time;
   if (motionEnabled) {
+    sun.rotation.y += delta * .012;
+    solarSystem.rotation.y += delta * .003;
     for (const planet of planets) {
       const entry = planetMeshes.get(planet.name);
       entry.mesh.rotation.y += delta * planet.spin;
