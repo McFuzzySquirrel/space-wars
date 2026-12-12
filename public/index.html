@@ -24,6 +24,11 @@
     <symbol id="structure-survey-array" viewBox="0 0 64 64"><path d="M29 31h6v19h13v6H16v-6h13zM10 15l4-4 25 25-4 4C24 39 11 26 10 15zM40 11l4 4-11 11-4-4zM43 5c8 1 15 8 16 16l-5 1C53 16 48 11 42 10z"/></symbol>
   </svg>
   <main>
+    <section id="session-exited" aria-labelledby="session-exited-title" hidden>
+      <h1 id="session-exited-title" tabindex="-1">You have exited</h1>
+      <p id="session-exited-message" role="status"></p>
+      <button id="return-to-game" type="button">Return to game</button>
+    </section>
     <header class="lobby-hero">
       <div class="lobby-hero-copy">
         <p class="lobby-brand"><span class="brand-mark" aria-hidden="true">✧</span> Space Wars</p>
@@ -50,6 +55,7 @@
       <p id="count">Waiting for Lobby state.</p>
       <p id="message" role="status" aria-live="polite"></p>
       <button id="watch-battle" type="button">Watch battle</button>
+      <button type="button" data-exit-session>Exit session</button>
     </section>
     <section id="host-login" aria-labelledby="host-login-title" hidden>
       <h2 id="host-login-title">Host controls</h2>
@@ -91,6 +97,11 @@
         <button id="start" type="button">Start Match</button>
       </div>
     </section>
+    <section id="lobby-history" aria-labelledby="lobby-history-title" hidden>
+      <h2 id="lobby-history-title">Previous battle chronicle</h2>
+      <p data-history-note></p>
+      <ol id="lobby-log" class="chronicle-log" tabindex="0" aria-label="Previous battle chronicle"></ol>
+    </section>
     <section id="battle-view" aria-labelledby="battle-title" hidden>
       <div class="battle-topbar">
         <span class="fleet-brand"><span class="brand-mark" aria-hidden="true">✧</span> Space Wars</span>
@@ -106,6 +117,7 @@
             </div>
           </details>
           <button id="leave-battle" type="button">Back to game</button>
+          <button type="button" data-exit-session>Exit session</button>
         </div>
       </div>
       <div class="stellar-heading">
@@ -153,13 +165,13 @@
         </aside>
       </div>
       <div class="battle-feed">
-        <h2>Battle feed</h2>
-        <p>Live public events since connecting.</p>
-        <ol id="battle-log" aria-live="polite"></ol>
+        <h2>Battle chronicle</h2>
+        <p data-history-note></p>
+        <ol id="battle-log" class="chronicle-log" tabindex="0" aria-label="Battle chronicle" aria-live="polite"></ol>
       </div>
     </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
-      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="fleet-watch-battle" type="button">Watch battle</button><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button>
+      <div class="fleet-topbar"><span class="fleet-brand"><span class="brand-mark">✧</span> Space Wars</span><div class="topbar-status"><span id="fleet-connection"></span><button id="fleet-watch-battle" type="button">Watch battle</button><button type="button" data-exit-session>Exit session</button><button class="guide-trigger" type="button" data-open-guide>How to play</button><button id="motion-toggle" type="button" aria-pressed="false">Skip animations</button>
         <details class="audio-controls">
           <summary>Audio</summary>
           <div class="audio-controls-panel">
@@ -284,9 +296,9 @@
           <div id="trades"></div>
           </div>
           <div class="fleet-panel">
-            <h2>Battle feed</h2>
-            <p class="fleet-note">Live events since connecting.</p>
-            <ol id="match-log" aria-live="polite"></ol>
+            <h2>Battle chronicle</h2>
+            <p class="fleet-note" data-history-note></p>
+            <ol id="match-log" class="chronicle-log" tabindex="0" aria-label="Battle chronicle" aria-live="polite"></ol>
           </div>
           <dialog id="card-dialog" aria-labelledby="card-dialog-title">
             <div class="card-dialog-top"><span id="card-dialog-type"></span><button id="card-dialog-close" type="button" aria-label="Close card details">×</button></div>
@@ -306,6 +318,8 @@
       <p>Verify a Player outside the game before resetting their code; share the replacement privately.</p>
       <p id="host-status" role="status"></p>
       <p id="reset-code" class="private-code" hidden></p>
+      <button id="join-host-seat" type="button" hidden>Join the Lobby as Host</button>
+      <p id="join-host-seat-help" hidden>Leave your current Seat before joining as Host.</p>
       <button id="new-game" type="button">New game / return to Lobby</button>
       <p>Preserves the previous Match's recoverable save, not unfinished-Turn progress. Everyone requests new Seats.</p>
       <details>
@@ -331,6 +345,14 @@
       <div id="addresses"><p>Loading addresses...</p></div>
     </section>
   </main>
+  <dialog id="exit-dialog" aria-labelledby="exit-title">
+    <h2 id="exit-title">Exit session</h2>
+    <p id="exit-description"></p>
+    <p id="exit-reconnect" class="private-code" hidden></p>
+    <button id="exit-keep" type="button">Exit</button>
+    <button id="exit-forfeit" type="button" hidden>Forfeit Seat and exit</button>
+    <button id="exit-cancel" type="button">Cancel</button>
+  </dialog>
   <dialog id="guide-dialog" aria-labelledby="guide-title">
     <div class="guide-header">
       <h2 id="guide-title">How to play</h2>
@@ -350,6 +372,14 @@
       <li><strong>Attack:</strong> Use an installed weapon against a neighboring living planet or one of its sites. Defenses can reduce damage; some weapons strike later.</li>
       <li><strong>Salvage:</strong> Remove one of your structures to recover part of its cost.</li>
       <li><strong>Exchange or draw:</strong> Exchange a resource card for credits, or draw an extra resource/power card instead.</li>
+    </ul>
+    <h3>Planet abilities</h3>
+    <p>Each planet has a permanent ability that applies automatically. Check the planet cards when choosing, or open <strong>Planet abilities</strong> on the battlefield for a reminder. Credit price changes do not change resource costs.</p>
+    <ul>
+      <li><strong>Hermes:</strong> Draw one extra resource/power card at the start of every even-numbered turn you take (your second, fourth, and so on). This is in addition to your normal draw and any Mine draws.</li>
+      <li><strong>Endor:</strong> Has five build sites instead of four, so it can hold one more structure. It pays the printed credit cost.</li>
+      <li><strong>Arak:</strong> Each weapon strike has a 40% chance to let you choose one active defense to ignore for that strike. A delayed missile checks when it strikes, and a redirected strike checks its new target. Ablative Plating and an active Shield each count as one defense; a Deflector Array redirects a planet strike before this check. Defensive structures cost 150% of their printed credits, rounded up (3 costs 5; 10 costs 15).</li>
+      <li><strong>Gem:</strong> All structures cost 65% of their printed credits, rounded up (3 costs 2; 10 costs 7; 15 costs 10). Your normal turn-start credit draw is reduced by 1 credit, to a minimum of zero; setup, exchange and Credit Foundry draws are not reduced.</li>
     </ul>
     <h3>Trade and inspect</h3>
     <p>Select cards or structures to inspect their costs and effects. Grayed-out structures can still be inspected. Trades require both players to agree; a structure trade also uses the proposer's main action.</p>

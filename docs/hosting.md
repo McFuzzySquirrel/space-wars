@@ -20,7 +20,7 @@ default name `Host` in the Lobby.
 To play and manage the game from another device on the same trusted network,
 open **Move host controls to another device** under Host controls and scan the
 private QR code or open its link on that device. This reclaims the Host Seat
-there; the host computer must keep running. Anyone with the private link can
+there if it is still reserved; the host computer must keep running. Anyone with the private link can
 manage the game, and connections are unencrypted. Do not share that link or
 QR code with other players. Restarting the host invalidates old host links.
 Share a LAN URL or QR code (not the host-only link) with other devices on the
@@ -31,7 +31,7 @@ the displayed address manually. Never include a host password or private link.
 
 Password-enabled servers let anyone with the password unlock Host controls from
 the default URL, including after several days or a device change. Multiple
-controllers remain authorized, but there is only one Host Seat. Use **New game /
+controllers remain authorized, but there is at most one Host Seat. Use **New game /
 return to Lobby** and confirm to start again without restarting the server.
 Everyone gets a fresh Seat; existing saves stay available for explicit recovery.
 Browser disconnects preserve live state; server restarts still use checkpoint recovery.
@@ -62,8 +62,15 @@ sites to build or salvage, or select an in-range opponent and target site when
 attacking; the action controls also provide selection alternatives.
 Dismissible tips are remembered on the current device. Use **Skip animations**
 to disable match effects; the browser's reduced-motion preference is also
-respected. The battle feed shows live events only and starts fresh after a
-reconnect or reload. Other Players cannot see your private card draws.
+respected. Use **Exit session** to release a Lobby Seat or, during a Match,
+leave with a saved reconnect code or permanently forfeit. Exiting clears this
+browser's Seat identity and this tab's Host access; it does not stop the
+server. A Host who releases their Lobby Seat can later sign in and choose
+**Join the Lobby as Host** if there is room. The public battle chronicle is available on reconnect and in the
+Lobby after a Match while the host remains running. Starting another Match,
+loading a save, or stopping the server clears it; a loaded Match begins an
+incomplete chronicle. Other Players cannot see your private card draws or trade
+details.
 Use Fleet command to build, Salvage, exchange a Resource card, draw instead,
 play a Supply Cache, or propose a trade. Space credit draws add their printed
 value to a fungible balance; drawn cards return to the credit discard pile.

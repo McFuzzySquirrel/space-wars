@@ -6,6 +6,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Added
 
+- Session exit with Lobby Seat release, temporary Match leave or permanent forfeiture, and local Host sign-out without stopping the server.
 - Standalone A4 print-and-play game with a stellar-map board, drawable cards, planet mats, paper props and tabletop rules.
 - Repository-installed global `space-wars` CLI for Podman setup, configurable addresses/ports, detached operation, named saves, and lifecycle commands.
 - Password-based Host controls at the ordinary player URL, clean invite-link copying, and confirmed return to a fresh Lobby without restarting the server or deleting saves.
@@ -21,6 +22,9 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Changed
 
+- The Host can release its Lobby Seat and administer a Match without occupying a player slot.
+- Replaced the short live battle feed with a story-driven public chronicle available throughout the Match and in the Lobby afterward, including after reconnecting.
+- Expanded the in-game How to play guide with Planet ability effects, timing, and pricing examples.
 - Refreshed the showcase with player invitations and a slower tour of the stellar map.
 - Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
 - Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.
@@ -28,6 +32,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Fixed
 
+- Serve byte ranges for background music so browsers that require partial media requests can play it.
 - Startup host links respect the configured HTTP/HTTPS origin and public port instead of assuming a localhost HTTP endpoint.
 
 See the [Unreleased notes](docs/releases/unreleased.md) for compatibility, validation boundaries and known limitations.

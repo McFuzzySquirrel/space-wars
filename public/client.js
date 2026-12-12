@@ -1,5 +1,5 @@
 import { buildPayment } from '/build-payment.js';
-import { StellarMap, shouldWatchAfterTurn } from '/battle-view.js';
+import { StellarMap, battleEventText, shouldWatchAfterTurn } from '/battle-view.js';
 import { GameAudio, soundForEvent } from '/audio.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -28,6 +28,8 @@ let hostIdentityLoaded = false;
 let seatConnected = false;
 let matchLog = [];
 let battleLog = [];
+let historySeats = [];
+let historyComplete = true;
 let hintsDismissed = false;
 let inspectReturnFocus;
 let watching = false;
@@ -35,9 +37,13 @@ let passwordEnabled = false;
 let playerRetry;
 let controlRetry;
 let resetLobbyId;
+let exitPending = false;
 const projectiles = new Set();
 const gameAudio = new GameAudio({
-  onError: (error) => { message.textContent = `Audio: ${error.message}`; },
+  onError: (error) => {
+    const target = document.body.classList.contains('session-exited') ? $('#session-exited-message') : message;
+    target.textContent = target === message ? `Audio: ${error.message}` : `${target.textContent} Audio: ${error.message}`;
+  },
 });
 
 const cardEffects = {
@@ -148,7 +154,12 @@ function inspectCard({ name, type, effect, cost, index, available }) {
 }
 
 function renderLog() {
-  for (const [log, entries] of [[$('#match-log'), matchLog], [$('#battle-log'), battleLog]]) {
+  $('#lobby-history').hidden = state?.phase !== 'lobby' || !battleLog.length;
+  for (const note of document.querySelectorAll('[data-history-note]')) {
+    note.textContent = historyComplete ? 'Public events, newest first. Kept while the host runs, until another Match starts or a save is loaded.'
+      : 'Public events since this saved Match was loaded, newest first. Earlier events are unavailable.';
+  }
+  for (const [log, entries] of [[$('#match-log'), matchLog], [$('#battle-log'), battleLog], [$('#lobby-log'), battleLog]]) {
     log.replaceChildren();
     if (!entries.length) {
       const empty = document.createElement('li');
@@ -161,6 +172,13 @@ function renderLog() {
       log.append(item);
     }
   }
+}
+
+function prependLogEntry(log, text, wasEmpty) {
+  if (wasEmpty) log.replaceChildren();
+  const item = document.createElement('li');
+  item.textContent = text;
+  log.prepend(item);
 }
 
 function animateLaunch(player, target, onImpact) {
@@ -197,30 +215,14 @@ function animateLaunch(player, target, onImpact) {
 function recordMatchEvent(event) {
   if (!state?.match || !event || typeof event !== 'object') return;
   gameAudio.play(soundForEvent(event));
-  const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'A player';
-  let text;
-  if (event.kind === 'draw') text = 'You drew a card.';
-  else if (event.kind === 'planet') text = `${name(event.player)} chose ${event.planet}.`;
-  else if (event.kind === 'turn') text = `${name(event.player)} started a turn.`;
-  else if (event.kind === 'build') text = `${name(event.player)} built ${event.structure} at site ${event.location + 1}.`;
-  else if (event.kind === 'salvage') text = `${name(event.player)} salvaged ${event.structure} at site ${event.location + 1}.`;
-  else if (event.kind === 'exchange') text = `${name(event.player)} exchanged a resource for credits.`;
-  else if (event.kind === 'launch') text = `${name(event.player)} launched ${event.delayed ? 'a delayed missile' : 'an attack'} at ${name(event.target)}.`;
-  else if (event.kind === 'redirect') text = `A deflector redirected the strike to ${name(event.target)}.`;
-  else if (event.kind === 'elimination') text = `${name(event.player)}'s Planet was eliminated.`;
-  else if (event.kind === 'strike') {
-    text = event.location === undefined
-      ? `${name(event.target)} ${event.damage ? `lost ${event.damage} life` : 'blocked the strike'}.`
-      : `${name(event.target)}'s site ${event.location + 1} ${event.destroyed ? 'was destroyed' : 'survived the strike'}.`;
-  }
+  const text = event.kind === 'draw' ? 'You drew a card.' : battleEventText(event, historySeats);
   if (!text) return;
+  prependLogEntry($('#match-log'), text, !matchLog.length);
   matchLog.unshift(text);
-  matchLog = matchLog.slice(0, 8);
   if (event.kind !== 'draw') {
+    for (const log of [$('#battle-log'), $('#lobby-log')]) prependLogEntry(log, text, !battleLog.length);
     battleLog.unshift(text);
-    battleLog = battleLog.slice(0, 8);
   }
-  renderLog();
   if (watching) {
     stellarMap.enqueue(event);
     return;
@@ -346,6 +348,7 @@ try {
   message.textContent = `Could not remember Host access in this tab: ${error.message}`;
 }
 if (fragment.has('host')) history.replaceState(null, '', location.pathname + location.search);
+fragment.delete('host');
 try {
   const saved = JSON.parse(localStorage.getItem('seat') || 'null');
   if (!hostToken && saved && typeof saved.name === 'string' && typeof saved.code === 'string') credentials = saved;
@@ -383,6 +386,7 @@ function button(label, action, disabled = false) {
 
 function render() {
   if (!state) return;
+  $('#lobby-history').hidden = state.phase !== 'lobby' || !battleLog.length;
   hostPanel.hidden = !isHost;
   $('#host-login').hidden = !passwordEnabled || isHost;
   $('#phase').textContent = state.phase === 'match' ? 'Match started — roster locked.' : 'Lobby open.';
@@ -396,7 +400,10 @@ function render() {
   $('#request-form').hidden = state.phase !== 'lobby' || seatConnected;
   $('.reclaim-details').hidden = seatConnected;
   $('#launch-controls').hidden = !isHost || state.phase !== 'lobby';
-  $('#rename-form').hidden = state.phase !== 'lobby';
+  $('#join-host-seat').hidden = !isHost || state.phase !== 'lobby' || !!hostSeatId;
+  $('#join-host-seat').disabled = state.seats.length >= 4 || seatConnected;
+  $('#join-host-seat-help').hidden = $('#join-host-seat').hidden || !seatConnected;
+  $('#rename-form').hidden = state.phase !== 'lobby' || !hostSeatId;
   const list = $('#seats');
   list.replaceChildren();
   for (const seat of state.seats) {
@@ -472,11 +479,7 @@ function render() {
 function renderMatch() {
   const match = state.match;
   $('#fleet').hidden = !match || watching;
-  if (!match) {
-    matchLog = [];
-    battleLog = [];
-    return;
-  }
+  if (!match) return;
   const name = (id) => state.seats.find((seat) => seat.id === id)?.name || 'Unknown Player';
   const own = match.players.find((player) => player.id === match.viewerId);
   $('#match-status').textContent = match.stage === 'finished'
@@ -485,7 +488,6 @@ function renderMatch() {
       : match.stage === 'selection' ? `${name(match.choosing)} chooses a Planet.`
         : match.defenseChoice ? `${name(match.defenseChoice.attacker)} chooses a Defense on ${name(match.defenseChoice.target)}.`
         : `${name(match.currentTurn)}'s Turn${match.mainActionTaken ? ' · Main action taken' : ''}.`;
-  renderLog();
   const myTurn = match.stage === 'ready' && match.currentTurn === match.viewerId;
   $('#game-hint').hidden = hintsDismissed || !own || match.stage === 'finished';
   $('#game-hint-text').textContent = match.stage === 'selection'
@@ -966,8 +968,6 @@ function resetForLobby(id) {
   seatConnected = false;
   watching = false;
   requests = [];
-  matchLog = [];
-  battleLog = [];
   clearTimeout(playerRetry);
   stellarMap.clearEffects();
   for (const animation of projectiles) animation.cancel();
@@ -1001,7 +1001,18 @@ function connectPlayer() {
     if (data.type === 'new-lobby') resetForLobby(data.id);
     if (data.type === 'lobby') count.textContent = `${data.connectedClients} ${data.connectedClients === 1 ? 'connection' : 'connections'} to the host`;
     if (data.type === 'state') receiveState(data);
+    if (data.type === 'battle-history') {
+      historySeats = data.seats;
+      historyComplete = data.complete;
+      battleLog = data.events.map((entry) => battleEventText(entry, historySeats)).filter(Boolean).reverse();
+      matchLog = [...battleLog];
+      renderLog();
+    }
     if (data.type === 'match-event') recordMatchEvent(data.event);
+    if ((data.type === 'seat-left' || data.type === 'forfeit-complete') && exitPending) {
+      finishExit();
+      return;
+    }
     if (data.type === 'identity') {
       seatConnected = true;
       message.textContent = '';
@@ -1023,16 +1034,20 @@ function connectPlayer() {
     if (data.type === 'requested') message.textContent = 'Seat requested; waiting for Host approval.';
     if (data.type === 'rejected') message.textContent = data.message || 'The Host rejected your request. You may request again.';
     if (data.type === 'host-stopping') message.textContent = data.message;
-    if (data.type === 'error') message.textContent = data.message;
+    if (data.type === 'error') {
+      exitPending = false;
+      message.textContent = data.message;
+    }
   });
   socket.addEventListener('close', (event) => {
     if (playerSocket !== socket) return;
+    if (exitPending) {
+      exitPending = false;
+      message.textContent = 'Could not confirm your exit with the host. Try again, or exit locally while disconnected.';
+    }
     seatConnected = false;
     stellarMap.clearEffects();
     render();
-    matchLog = [];
-    battleLog = [];
-    renderLog();
     if (event.code === 4001 && event.reason === 'Loading saved Match.') {
       status.textContent = 'Saved Match loaded. Reconnecting...';
       playerRetry = setTimeout(connectPlayer, 0);
@@ -1074,14 +1089,16 @@ function connectControl(password) {
     if (controlSocket !== socket) return;
     const data = JSON.parse(event.data);
     if (data.type === 'host') {
-      const switchedMatch = hostIdentityLoaded && hostSeatId !== data.seat.id;
+      const nextSeatId = data.seat?.id;
+      const switchedMatch = hostIdentityLoaded && !!hostSeatId && !!nextSeatId && hostSeatId !== nextSeatId;
+      const claimSeat = !!nextSeatId && data.claimSeat !== false && (!hostIdentityLoaded || switchedMatch || !hostSeatId);
       if (switchedMatch) resetForLobby(data.seat.id);
       isHost = true;
       hostToken = data.token;
       try { sessionStorage.setItem('hostToken', hostToken); }
       catch (error) { message.textContent = `Could not remember Host access in this tab: ${error.message}`; }
-      hostSeatId = data.seat.id;
-      $('#host-name').value = data.seat.name;
+      hostSeatId = nextSeatId;
+      if (data.seat) $('#host-name').value = data.seat.name;
       hostPanel.hidden = false;
       $('#host-status').textContent = 'Host controls connected.';
       $('#host-login-status').textContent = '';
@@ -1105,14 +1122,11 @@ function connectControl(password) {
         card.append(link, image);
         addresses.append(card);
       }
-      if (!hostIdentityLoaded) {
-        hostIdentityLoaded = true;
-        saveIdentity({ name: data.seat.name, code: data.code });
-        connectPlayer();
-      } else if (switchedMatch) {
+      if (claimSeat) {
         saveIdentity({ name: data.seat.name, code: data.code });
         connectPlayer();
       }
+      hostIdentityLoaded = true;
       render();
     }
     if (data.type === 'state' && playerSocket?.readyState !== WebSocket.OPEN) receiveState(data);
@@ -1164,6 +1178,115 @@ $('#new-game').addEventListener('click', () => {
   if (confirm('Return everyone to a fresh Lobby? Previous saves remain at their last recoverable checkpoint; unfinished-Turn progress is not saved.')) {
     send(controlSocket, { type: 'new-game' });
   }
+});
+$('#join-host-seat').addEventListener('click', () => send(controlSocket, { type: 'join-host-seat' }));
+
+function finishExit(localOnly = false) {
+  exitPending = false;
+  clearTimeout(playerRetry);
+  clearTimeout(controlRetry);
+  const player = playerSocket;
+  const control = controlSocket;
+  playerSocket = undefined;
+  controlSocket = undefined;
+  player?.close();
+  control?.close();
+  credentials = undefined;
+  hostToken = undefined;
+  hostSeatId = undefined;
+  hostIdentityLoaded = false;
+  isHost = false;
+  seatConnected = false;
+  watching = false;
+  state = undefined;
+  requests = [];
+  savedMatches = [];
+  matchLog = [];
+  battleLog = [];
+  stellarMap.clearEffects();
+  stellarMap.render(null, []);
+  for (const animation of projectiles) animation.cancel();
+  const failures = [];
+  try { localStorage.removeItem('seat'); }
+  catch { failures.push('Seat identity from local storage'); }
+  try { sessionStorage.removeItem('hostToken'); }
+  catch { failures.push('Host access from session storage'); }
+  for (const selector of ['#private-code', '#reset-code', '#identity', '#host-addresses', '#hand', '#hand-summary',
+    '#trades', '#survey', '#build-resources', '#salvage-resources', '#match-log', '#battle-log', '#lobby-log',
+    '#exit-reconnect', '#card-dialog-art', '#card-dialog-title', '#card-dialog-effect', '#card-dialog-cost', '#card-dialog-actions']) {
+    $(selector).replaceChildren();
+  }
+  $('#trade-form').reset();
+  for (const selector of ['#reclaim-name', '#reclaim-code', '#request-name', '#host-password',
+    '#trade-offer-cards', '#trade-request-cards', '#trade-offer-credits', '#trade-request-credits']) {
+    $(selector).value = '';
+  }
+  $('#card-dialog').close();
+  $('#guide-dialog').close();
+  $('#exit-dialog').close();
+  $('#fleet').hidden = true;
+  $('#battle-view').hidden = true;
+  hostPanel.hidden = true;
+  $('#private-code').hidden = true;
+  $('#reset-code').hidden = true;
+  const notice = localOnly ? ' The host could not confirm a Seat release; your Seat may still be reserved.' : '';
+  $('#session-exited-message').textContent = (failures.length
+    ? `Exited, but could not remove ${failures.join(' or ')}. Clear your browser's site data before sharing this device.`
+    : 'This device is signed out. The server and other players remain online.') + notice;
+  $('#session-exited').hidden = false;
+  document.body.classList.add('session-exited');
+  $('#session-exited-title').focus();
+  void gameAudio.setEnabled(false).then(syncAudioControls).catch((error) => {
+    $('#session-exited-message').textContent += ` Audio: ${error.message}`;
+  });
+}
+
+for (const trigger of document.querySelectorAll('[data-exit-session]')) {
+  trigger.addEventListener('click', () => {
+    const connectedSeat = seatConnected && playerSocket?.readyState === WebSocket.OPEN;
+    const active = connectedSeat && (state?.match?.stage === 'selection' || state?.match?.stage === 'ready');
+    $('#exit-forfeit').hidden = !active;
+    $('#exit-keep').textContent = active ? 'Leave and keep Seat' : 'Exit session';
+    $('#exit-description').textContent = (active
+      ? 'Leaving keeps your Seat but removes its code from this device. Save your reconnect code first. The Match waits when you are needed. You can instead permanently forfeit.'
+      : connectedSeat && state?.phase === 'lobby'
+        ? 'Leaving releases your Lobby Seat. Your saved Seat and Host access on this device will be cleared; the server stays online.'
+        : credentials && !connectedSeat
+          ? 'You are disconnected, so the Host cannot confirm releasing your Seat. Exiting clears this device only; your Seat may remain reserved.'
+          : 'Exiting clears saved Seat and Host access on this device. The server stays online.') +
+      (isHost || hostToken ? ' This also signs out Host controls in this tab.' : '');
+    $('#exit-reconnect').hidden = !active || !credentials;
+    $('#exit-reconnect').textContent = active && credentials
+      ? `Your reconnect name: ${credentials.name}. Private code: ${credentials.code}. Keep it safe.` : '';
+    $('#exit-dialog').showModal();
+  });
+}
+$('#exit-dialog').addEventListener('close', () => { $('#exit-reconnect').textContent = ''; });
+$('#exit-cancel').addEventListener('click', () => $('#exit-dialog').close());
+$('#exit-keep').addEventListener('click', () => {
+  if (exitPending) return;
+  if (seatConnected && playerSocket?.readyState === WebSocket.OPEN) {
+    exitPending = true;
+    $('#exit-dialog').close();
+    send(playerSocket, { type: 'leave-seat' });
+  } else finishExit(!!credentials);
+});
+$('#exit-forfeit').addEventListener('click', () => {
+  if (exitPending || !confirm('Permanently forfeit your Seat and exit? You cannot rejoin this Match.')) return;
+  if (!seatConnected || playerSocket?.readyState !== WebSocket.OPEN) {
+    $('#exit-dialog').close();
+    message.textContent = 'Connect to the host before forfeiting your Seat.';
+    return;
+  }
+  exitPending = true;
+  $('#exit-dialog').close();
+  send(playerSocket, { type: 'forfeit' });
+});
+$('#return-to-game').addEventListener('click', () => {
+  document.body.classList.remove('session-exited');
+  $('#session-exited').hidden = true;
+  $('#identity').textContent = 'You do not have a Seat yet.';
+  connectPlayer();
 });
 
 $('#request-form').addEventListener('submit', (event) => {

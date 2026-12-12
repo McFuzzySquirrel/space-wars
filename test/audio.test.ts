@@ -6,6 +6,7 @@ test('confirmed game event kinds map to distinct sound cues', () => {
   assert.equal(soundForEvent({ kind: 'build' }), 'build');
   assert.equal(soundForEvent({ kind: 'strike' }), 'strike');
   assert.equal(soundForEvent({ kind: 'elimination' }), 'elimination');
+  assert.equal(soundForEvent({ kind: 'forfeit' }), 'elimination');
   assert.equal(soundForEvent({ kind: 'turn' }), null);
   assert.equal(soundForEvent(null), null);
 });

@@ -82,13 +82,15 @@ export type MatchEvent =
   | { kind: 'draw'; player: string }
   | { kind: 'planet'; player: string; planet: Planet }
   | { kind: 'turn'; player: string }
+  | { kind: 'power'; player: string }
   | { kind: 'build'; player: string; structure: string; location: number }
   | { kind: 'salvage'; player: string; structure: string; location: number }
   | { kind: 'exchange'; player: string }
   | { kind: 'launch'; player: string; target: string; delayed: boolean; flightId: number }
   | { kind: 'redirect'; player: string; from: string; target: string; flightId: number }
   | { kind: 'strike'; player: string; target: string; damage: number; location?: number; destroyed?: boolean; flightId: number }
-  | { kind: 'elimination'; player: string };
+  | { kind: 'elimination'; player: string }
+  | { kind: 'forfeit'; player: string };
 
 function selected<T>(hand: T[], indices: unknown): T[] | null {
   if (!Array.isArray(indices) || !indices.every((index) => Number.isInteger(index) && index >= 0 && index < hand.length) ||
@@ -248,8 +250,8 @@ export class Match {
     player.planet = planet;
     player.life = 3;
     player.locations = Array(planet === 'Endor' ? 5 : 4).fill(null);
-    if (!this.choosing) this.deal();
     this.events.push({ kind: 'planet', player: id, planet });
+    if (!this.choosing) this.deal();
     return null;
   }
 
@@ -380,6 +382,7 @@ export class Match {
     }
     const [card] = player.resources.splice(index, 1);
     this.resourceDeck.discard([card]);
+    this.events.push({ kind: 'power', player: id });
     if (card === 'Supply Cache') {
       const drawn = this.resourceDeck.draw();
       if (drawn !== undefined) this.giveResource(player, drawn);
@@ -570,10 +573,10 @@ export class Match {
     if (this.stage === 'ready' && !this.turnStarted) this.advanceAfter(player.id, connected);
   }
 
-  private eliminate(player: Player): void {
+  private eliminate(player: Player, reason: 'elimination' | 'forfeit' = 'elimination'): void {
     if (player.forfeited) return;
     player.forfeited = true;
-    this.events.push({ kind: 'elimination', player: player.id });
+    this.events.push({ kind: reason, player: player.id });
     player.life = 0;
     for (const [location, structure] of player.locations.entries()) {
       if (structure) this.returnStructure(player, location, structure);
@@ -802,6 +805,7 @@ export class Match {
       return 'That Seat cannot forfeit now.';
     }
     if (this.stage === 'selection') {
+      this.events.push({ kind: 'forfeit', player: id });
       player.forfeited = true;
       player.life = player.life === null ? null : 0;
       player.locations = [];
@@ -821,7 +825,7 @@ export class Match {
       this.resourceDeck.returnToTop(this.surveyCandidates);
       this.surveyCandidates = [];
     }
-    this.eliminate(player);
+    this.eliminate(player, 'forfeit');
     if (this.pendingDefense) {
       if (id === this.pendingDefense.strike.attacker || id === this.pendingDefense.target) {
         this.completeDefense(0, connected);

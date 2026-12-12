@@ -2,7 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const moduleUrl = new URL('../public/battle-view.js', import.meta.url).href;
-const { StellarMap, shouldWatchAfterTurn } = await import(moduleUrl);
+const { StellarMap, battleEventText, shouldWatchAfterTurn } = await import(moduleUrl);
+
+test('battle chronicle describes public outcomes without inventing results', () => {
+  const seats = [{ id: 'one', name: 'Ada' }, { id: 'two', name: 'Mira' }];
+  assert.match(battleEventText({ kind: 'launch', player: 'one', target: 'two', delayed: true }, seats), /Ada launches a missile toward Mira.*later turn/);
+  assert.match(battleEventText({ kind: 'strike', target: 'two', location: 1, destroyed: false }, seats), /site 2.*destroys no structure/);
+  assert.match(battleEventText({ kind: 'strike', target: 'two', damage: 0 }, seats), /without losing life/);
+  assert.match(battleEventText({ kind: 'result', winner: 'one' }, seats), /Ada.*wins/);
+  assert.match(battleEventText({ kind: 'result', winner: null }, seats), /draw/);
+  assert.match(battleEventText({ kind: 'forfeit', player: 'two' }, seats), /Mira forfeits/);
+  assert.equal(battleEventText({ kind: 'draw', player: 'one' }, seats), null);
+});
 
 test('completed Turns open the map only after an authoritative advance to another Player', () => {
   const ownTurn = { stage: 'ready', viewerId: 'one', currentTurn: 'one' };

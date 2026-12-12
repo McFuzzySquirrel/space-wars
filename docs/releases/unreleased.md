@@ -10,7 +10,9 @@ The current working tree provides a host-authoritative browser card battle with 
 
 - A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, cards to illustrate, planet mats, paper props and tabletop rules.
 - Two to four players join through Host-approved Seats and select distinct Planets.
-- Build, trade, and battle with inspectable cards, Planet abilities, and a live battle feed.
+- Exit a session, release a Lobby Seat, or leave/forfeit a Match; the Host can sign out without stopping the server or occupying a Seat.
+- Build, trade, and battle with inspectable cards, Planet abilities, and a story-driven public battle chronicle that survives reconnects.
+- Consult the expanded in-game guide for Planet ability timing, effects, and credit-price examples.
 - Enable optional background music and confirmed-event sounds with independent volume controls.
 - Watch the public stellar map with installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
 - Recover host-local Matches from completed-Turn checkpoints and reconnect to existing Seats.
@@ -30,12 +32,16 @@ Follow [Getting Started](../../README.md#getting-started). Install the CLI from 
 
 Before upgrading, back up the [correct save directory or named volume](../admin-guide.md#storage-and-backups). **`space-wars start` reuses an existing image/container; it does not deploy updated source.** Follow the [upgrade and rollback procedure](../admin-guide.md#upgrades-and-rollback) to rebuild while preserving the save volume. Cross-version save compatibility is not guaranteed.
 
+Older versions may reject saved Matches started without a Host player, including while listing saves. Keep a compatible pre-upgrade backup for rollback.
+
+The background-music compatibility fix requires the updated server; rebuild an existing container image and reload browser pages after upgrading.
+
 ## Known Limitations
 
 - The print-and-play kit has not yet been physically printed or playtested.
 - The built-in server has no TLS; use a trusted LAN, connections protected between Tailscale devices, or an HTTPS proxy.
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
-- Battle events are transient and are not replayed after reconnecting.
+- The public chronicle stays in host memory until another Match starts, a save is loaded, or the server stops. Loaded Matches start an incomplete chronicle; private draws and trade details are not included. Past animations are not replayed.
 - Audio is off until enabled by a player. Music is served locally by the game host; browsers without Web Audio support can still play music but not synthesized effects.
 - One server runs one active Lobby/Match; it is not a multi-room service. Returning to a fresh Lobby preserves existing checkpoints, automatically gives the Host a new Seat, and requires other players to request new Seats.
 - Automatic LAN discovery, persistent accounts, and progression are not included. The CLI is installed from the repository; no npm registry release is asserted.
@@ -45,7 +51,11 @@ Before upgrading, back up the [correct save directory or named volume](../admin-
 
 The tabletop PDFs were checked for A4 page size, card quantities and text bounds, and representative game scenarios were compared with the game model. Physical printing and a tabletop playtest remain unverified.
 
-Local validation on 2026-12-10 of the audio changes covered `npm run typecheck`, `npm test`, audio cue/preferences tests, host serving of the local WAV track, and browser volume-control synchronization. Audible playback and a full multiplayer audio session have not been independently verified.
+Local validation on 2026-12-11 covered audio and host tests, TypeScript checking, byte-range responses and enabling music in a Chromium browser. Audible playback, the reporting user's browser and a full multiplayer audio session have not been independently verified.
+
+Chronicle validation covered public-event privacy, reconnects, Match completion, Lobby retention, clearing for a new Match and incomplete saved-Match histories. A Chromium browser displayed the previous chronicle after a refresh; cross-browser accessibility and long-Match performance have not been independently verified.
+
+Session-exit validation covered Lobby Seat release, Match leave and forfeiture, Host Seat rejoining, and loading a Match without a Host player. Chromium checks exercised Host sign-out and rejoin, temporary Match leave, and guest forfeiture; other browsers remain unverified.
 
 Earlier hosting validation covered CLI packaging/global installation from a local archive and a real Linux Podman image build and container lifecycle. The container exercise covered password login, Match creation, a fresh Lobby, stop/start and volume-backed saved-Match loading; it predates the audio changes.
 
@@ -55,7 +65,7 @@ A user reported successful HTTP access over their Tailscale network using the CL
 
 ## Security and Privacy
 
-Host passwords and private links grant full Host control; reconnect codes grant access to individual Seats. Password setup uses a salted verifier in a Podman secret, but existing private links remain bearer credentials that bypass the password prompt. Saves contain Match data and Seat codes. Direct HTTP exposes credentials on unprotected network paths; see the [Tailscale example](../admin-guide.md#tailscale-tailnet) and [security checklist](../admin-guide.md#security-and-privacy-checklist). See also the [Host-control decision](../adr/0003-recoverable-host-controls.md).
+Host passwords and private links grant full Host control; reconnect codes grant access to individual Seats. Signing out clears local access but does not revoke copied links, tokens or passwords. Password setup uses a salted verifier in a Podman secret, but existing private links remain bearer credentials that bypass the password prompt. Saves contain Match data and Seat codes. Direct HTTP exposes credentials on unprotected network paths; see the [Tailscale example](../admin-guide.md#tailscale-tailnet) and [security checklist](../admin-guide.md#security-and-privacy-checklist). See also the [Host-control decision](../adr/0004-optional-host-seat.md).
 
 ## Documentation
 

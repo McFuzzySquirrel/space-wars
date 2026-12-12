@@ -16,13 +16,13 @@ For a password-enabled Podman server, open the same ordinary game URL as everyon
 
 Use **Copy invite link** under **Invite your crew** and paste it into your own messaging app. It copies a player URL without host credentials. If automatic copying is unavailable, select and copy the displayed URL manually.
 
-To play and manage the game on another device, enter the host password there or use **Move host controls to another device** and its private QR code/link. Use an address reachable from that device. The new device reclaims the Host Seat; the original player connection is replaced, but other authenticated Host controls remain usable. A control connection automatically reconnects while its session token remains valid; restarting the server invalidates it. The server must stay running.
+To play and manage the game on another device, enter the host password there or use **Move host controls to another device** and its private QR code/link. Use an address reachable from that device. If a Host Seat is reserved, the new device reclaims it and replaces the original player connection; other authenticated Host controls remain usable. A control connection automatically reconnects while its session token remains valid; restarting the server invalidates it. The server must stay running.
 
 Open a shared player URL, enter a display name, and select **Request a Seat**. The Host approves or rejects the request. Names must be nonempty and unique ignoring case. After approval, keep your reconnect code private: someone with your name and code can take over your Seat. Your browser also stores the identity locally.
 
 The host password unlocks administrative controls; a Seat's reconnect code only reclaims that Seat. Neither belongs in a player invitation.
 
-The Host has a Seat automatically and can change its name in the Lobby. A disconnected player keeps their Lobby Seat until the Host removes it. Rejected players can request again.
+The Host initially has a Seat and can change its name in the Lobby. A disconnected player keeps their Lobby Seat until the Host removes it; deliberately exiting the Lobby releases it instead. The Host can also release its Seat and manage the game without playing. Rejected players can request again.
 
 ## Main Workflows
 
@@ -36,17 +36,34 @@ Select **How to play** in the Lobby or command table for a quick rules and contr
 
 The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
 
+### Planet abilities
+
+Abilities apply automatically throughout the Match; choose a different Planet each game to try another strategy. Price changes affect only Space credits, not required Resource cards.
+
+- **Hermes:** Draw one extra Resource/Power card at the start of every even-numbered own Turn (second, fourth, and so on), in addition to normal and Mine draws.
+- **Endor:** Five Build locations instead of four allow one more installed Structure; printed credit prices apply.
+- **Arak:** Each weapon strike has a 40% chance to let Arak choose one active Defense to ignore. Delayed missiles check at impact; redirected strikes check the new target. Ablative Plating and an active Shield each provide one Defense. A Deflector Array redirects a Planet-targeting strike before this check. Defensive Structures cost 150% of printed credits, rounded up: 3 costs 5 and 10 costs 15.
+- **Gem:** All Structures cost 65% of printed credits, rounded up: 3 costs 2, 10 costs 7 and 15 costs 10. Reduce only the normal Turn-start credit draw by 1, to a minimum of zero; setup, exchange and Credit Foundry draws are unaffected.
+
 ### Continue or start another game
 
 Leave the server running to continue the current Match after disconnecting; reclaim your Seat as usual. To start over, even before a Match finishes, the Host selects **New game / return to Lobby** and confirms. The Host automatically gets a fresh Host Seat; everyone else requests a new Seat. Old Seat codes no longer claim Seats in the new Lobby, but still apply when the corresponding saved Match is loaded. Existing saves remain available, but unfinished-Turn progress is not captured when returning to the Lobby. To resume an older Match, the Host first returns to the Lobby, then chooses it in **Saved Matches**.
 
 Anyone with the host password can recover Host controls. Several devices may have controls open, but reclaiming the single Host Seat moves that player connection to the newest device.
 
+### Exit a session
+
+Select **Exit session** from the Lobby, command table, or stellar map. In the Lobby, exiting releases your Seat and invalidates its code. During an active Match, choose **Leave and keep Seat** to disconnect without forfeiting; save the private name and code shown in the dialog first because they are removed from this browser. The Match waits when your Seat is needed. Alternatively, choose **Forfeit Seat and exit** and confirm: forfeiture is permanent and you cannot reclaim that Match Seat. If you exit while disconnected, the server cannot confirm a Lobby release, so the Seat may remain reserved.
+
+Exiting also signs out Host controls in that tab and leaves the server and other devices running. A Host who released their Lobby Seat can authenticate again and select **Join the Lobby as Host**, provided a slot is open and their Host name is available. If already seated as another player, leave that Seat first. The Host can instead manage a Match without taking a Seat. After exiting, **Return to game** reconnects without automatically reclaiming a Seat or Host controls.
+
 ### Watch a Match
 
 Anyone who can reach the shared player URL can select **Watch battle** without requesting a Seat. The stellar map shows all four worlds around the sun, with missile trajectories, confirmed impacts and redirections. Telemetry follows the active Player automatically as Turns change; select any Planet to inspect it until the next Turn. Installation icons appear around each Planet's rim, and a blue field marks an installed Ablative Plating or Deflector Array, or an active Shield Power card. These defenses have different effects; see the installation details for their rules. Player readouts show the Turn order; unclaimed and eliminated worlds remain identifiable. Map positions are a diagram, not a measure of Attack range.
 
-Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
+Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. The **Battle chronicle** shows public events throughout the Match, newest first, including its result; scroll to see earlier entries. It is also available on the command table and, after returning to the Lobby, under **Previous battle chronicle**. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
+
+The host retains the public chronicle in memory for reconnecting players and spectators until another Match starts, a saved Match is loaded, or the server stops. Loading a saved Match starts a new, explicitly incomplete chronicle; earlier events are not recovered. Private card draws and trade details are not part of the public chronicle. The command table also shows your own live card-draw notices, which are not restored on reconnect.
 
 Ending your Turn automatically opens the stellar map after the Host confirms the Turn has advanced. You can return to the command table at any time, including to trade. When your next Turn arrives, the map announces it and the return button invites you to continue; it does not switch views until you choose to return.
 
@@ -62,7 +79,7 @@ After a server restart, the Host unlocks controls again and explicitly loads a s
 
 ## Statuses and Notifications
 
-The Lobby shows connection and roster status, pending requests, and launch readiness. The command table shows whose Turn it is, available actions, errors, and the winner when decided. The battle feed shows live events since connecting; it is not saved or replayed after reconnecting.
+The Lobby shows connection and roster status, pending requests, and launch readiness. The command table shows whose Turn it is, available actions, errors, and the winner when decided. The battle chronicle records public events for the running host's current or previous Match.
 
 ## Attachments or Other Data
 
@@ -76,7 +93,7 @@ Open **Audio** in the Lobby, battle view, or command table and select **Enable a
 
 ## Privacy and Data Handling
 
-Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. The private Host link, QR code and host password grant Host control and must not be shared with other players. The game uses HTTP without TLS unless an HTTPS proxy is configured; direct connections between Tailscale devices are protected by Tailscale. See the [hosting guide](admin-guide.md#tailscale-tailnet).
+Your hand and private draws are not shown to other players. Relevant trade details are visible to the participants. Display names and public gameplay are shared in the Match; the Host's save files contain Seat codes and serialized Match data. Reconnect codes are also stored in the browser's local storage, so protect shared devices and do not share screenshots containing codes. Exit removes the local Seat identity and this tab's Host token, but does not revoke copies, other tabs' Host access, private links, or the password. The private Host link, QR code and host password grant Host control and must not be shared with other players. The game uses HTTP without TLS unless an HTTPS proxy is configured; direct connections between Tailscale devices are protected by Tailscale. See the [hosting guide](admin-guide.md#tailscale-tailnet).
 
 Audio uses a music file served by the game host and sounds synthesized in your browser. Music/effects volume preferences remain in local browser storage; audio is not uploaded or sent to a third-party service.
 
@@ -88,7 +105,7 @@ Audio uses a music file served by the game host and sounds synthesized in your b
 - **Host access expired:** A server restart invalidates remembered Host access. Enter the password again, or use the current private link for token-only hosting.
 - **Cannot reclaim:** Check the name and current code. A reset invalidates the old code; a forfeited Seat cannot be reclaimed.
 - **Match is waiting:** Reconnect the needed player, or discuss forfeiting an abandoned Seat with the Host. Forfeiture is permanent.
-- **No sound:** Open **Audio**, enable it, and check its volume sliders and your device's output. If music plays but effects do not, the browser may not support Web Audio. An audio error is displayed if playback or preference storage fails.
+- **No sound:** Open **Audio**, enable it, and check its volume sliders and your device's output. If music plays but effects do not, the browser may not support Web Audio. An audio error is displayed if playback or preference storage fails. If an updated game still reports that background music is unsupported, check that the Host has deployed the updated server and reload the page; a container image must be rebuilt as described in the [upgrade guide](admin-guide.md#upgrades-and-rollback).
 - **Saving failed:** Stop attempting actions; the Host should restart and load the last recoverable Match as described in the [administrator guide](admin-guide.md#recovery-and-support).
 
 ## Getting Help

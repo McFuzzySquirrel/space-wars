@@ -6,6 +6,34 @@ const worlds = {
 };
 const namespace = 'http://www.w3.org/2000/svg';
 
+export function battleEventText(event, seats) {
+  const name = (id) => seats.find((seat) => seat.id === id)?.name || 'A player';
+  if (event.kind === 'planet') return `${name(event.player)} claims ${event.planet} and joins the fight.`;
+  if (event.kind === 'turn') return `Command passes to ${name(event.player)}.`;
+  if (event.kind === 'power') return `${name(event.player)} plays a Power card.`;
+  if (event.kind === 'build') return `${name(event.player)} brings ${event.structure} online at site ${event.location + 1}.`;
+  if (event.kind === 'salvage') return `${name(event.player)} dismantles ${event.structure} at site ${event.location + 1} for salvage.`;
+  if (event.kind === 'exchange') return `${name(event.player)} exchanges a resource for credits.`;
+  if (event.kind === 'launch') return event.delayed
+    ? `${name(event.player)} launches a missile toward ${name(event.target)}. Impact awaits a later turn.`
+    : `${name(event.player)} opens fire on ${name(event.target)}.`;
+  if (event.kind === 'redirect') return `A deflector sends the strike away from ${name(event.from)} and toward ${name(event.target)}.`;
+  if (event.kind === 'elimination') return `${name(event.player)} is eliminated from the battle.`;
+  if (event.kind === 'forfeit') return `${name(event.player)} forfeits and leaves the battle.`;
+  if (event.kind === 'strike') {
+    if (event.location !== undefined) return event.destroyed
+      ? `Impact! ${name(event.target)} loses the structure at site ${event.location + 1}.`
+      : `The strike at ${name(event.target)}'s site ${event.location + 1} destroys no structure.`;
+    return event.damage
+      ? `Impact! ${name(event.target)} loses ${event.damage} life.`
+      : `${name(event.target)} withstands the strike without losing life.`;
+  }
+  if (event.kind === 'result') return event.winner
+    ? `${name(event.winner)} wins the Match!`
+    : 'The battle ends in a draw.';
+  return null;
+}
+
 export function shouldWatchAfterTurn(previous, next) {
   return !!previous?.viewerId && previous.viewerId === next?.viewerId &&
     previous.stage === 'ready' && next.stage === 'ready' &&
@@ -227,7 +255,7 @@ export class StellarMap {
   }
 
   enqueue(event) {
-    if (this.root.hidden || document.hidden || !['launch', 'redirect', 'strike', 'build', 'elimination'].includes(event.kind)) return;
+    if (this.root.hidden || document.hidden || !['launch', 'redirect', 'strike', 'build', 'elimination', 'forfeit'].includes(event.kind)) return;
     if (this.motion.matches || document.documentElement.classList.contains('no-motion')) return;
     if (this.queue.length > 16) this.clearEffects();
     this.queue.push(event);
@@ -287,7 +315,7 @@ export class StellarMap {
       } else {
         const player = this.match?.players.find((entry) => entry.id === event.player);
         const art = this.nodes.get(player?.planet)?.querySelector('.planet-art');
-        if (art) await this.animate(art, event.kind === 'elimination'
+        if (art) await this.animate(art, event.kind === 'elimination' || event.kind === 'forfeit'
           ? [{ filter: 'brightness(3)', scale: '1' }, { filter: 'brightness(.4)', scale: '.65' }]
           : [{ filter: 'brightness(2)' }, { filter: 'brightness(1)' }], { duration: 650 });
       }

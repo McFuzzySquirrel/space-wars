@@ -68,5 +68,5 @@ Use one authoritative Node.js/TypeScript host and same-origin WebSocket-connecte
 
 - Implemented by [`src/server.ts`](../../src/server.ts), [`src/host.ts`](../../src/host.ts), and [`src/match.ts`](../../src/match.ts).
 - Related: [ADR-0002](0002-completed-turn-recovery.md).
-- Host-control access: [ADR-0003](0003-recoverable-host-controls.md).
+- Host-control access: [ADR-0004](0004-optional-host-seat.md).
 - Operation: [administrator guide](../admin-guide.md).
