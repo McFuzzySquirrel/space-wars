@@ -185,6 +185,7 @@ scene.add(stars);
 const planetMeshes = new Map();
 const selectionRings = new Map();
 const cloudLayers = new Map();
+const planetPreviewImages = new Map();
 const pickTargets = [];
 const structureMaterial = new THREE.MeshStandardMaterial({ color: 0xd8d0b5, roughness: .54, metalness: .45 });
 
@@ -337,9 +338,16 @@ for (const planet of planets) {
   group.position.set(planet.position[0], .25, planet.position[1]);
   board.add(group);
 
+  const texture = surfaceTexture(planet.name);
+  const preview = document.createElement('canvas');
+  preview.width = 128;
+  preview.height = 64;
+  preview.getContext('2d').drawImage(texture.image, 0, 0, preview.width, preview.height);
+  planetPreviewImages.set(planet.name, preview.toDataURL());
+
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: surfaceTexture(planet.name),
+    map: texture,
     roughness: .82,
     metalness: .025,
     emissive: planet.color,
@@ -436,10 +444,59 @@ const flightPath = new THREE.Mesh(
 );
 board.add(flightPath);
 
-const missile = new THREE.Mesh(
-  new THREE.ConeGeometry(.12, .48, 8),
-  new THREE.MeshBasicMaterial({ color: 0xffd2a0 }),
+const missile = new THREE.Group();
+const missileBody = new THREE.Mesh(
+  new THREE.CylinderGeometry(.065, .065, .34, 10),
+  new THREE.MeshStandardMaterial({ color: 0xcbd6dc, roughness: .34, metalness: .68 }),
 );
+missile.add(missileBody);
+
+const missileNose = new THREE.Mesh(
+  new THREE.ConeGeometry(.082, .2, 10),
+  new THREE.MeshStandardMaterial({ color: 0xd96f55, roughness: .4, metalness: .3 }),
+);
+missileNose.position.y = .27;
+missile.add(missileNose);
+
+const missileNozzle = new THREE.Mesh(
+  new THREE.CylinderGeometry(.084, .065, .075, 10),
+  new THREE.MeshStandardMaterial({ color: 0x495963, roughness: .55, metalness: .5 }),
+);
+missileNozzle.position.y = -.2;
+missile.add(missileNozzle);
+
+const missileBand = new THREE.Mesh(
+  new THREE.TorusGeometry(.067, .012, 6, 16),
+  new THREE.MeshStandardMaterial({ color: 0xf0c57c, roughness: .42, metalness: .55 }),
+);
+missileBand.rotation.x = Math.PI / 2;
+missileBand.position.y = .09;
+missile.add(missileBand);
+
+const finShape = new THREE.Shape();
+finShape.moveTo(.035, -.055);
+finShape.lineTo(.18, -.21);
+finShape.lineTo(.07, -.19);
+finShape.lineTo(.025, -.08);
+const finGeometry = new THREE.ExtrudeGeometry(finShape, { depth: .025, bevelEnabled: false });
+const finMaterial = new THREE.MeshStandardMaterial({
+  color: 0xd96f55, roughness: .46, metalness: .28, side: THREE.DoubleSide,
+});
+for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+  const fin = new THREE.Mesh(finGeometry, finMaterial);
+  fin.rotation.y = angle;
+  missile.add(fin);
+}
+
+const missileExhaust = new THREE.Mesh(
+  new THREE.ConeGeometry(.045, .15, 8),
+  new THREE.MeshBasicMaterial({
+    color: 0xffa145, transparent: true, opacity: .8, blending: THREE.AdditiveBlending,
+  }),
+);
+missileExhaust.rotation.z = Math.PI;
+missileExhaust.position.y = -.31;
+missile.add(missileExhaust);
 missile.visible = false;
 board.add(missile);
 
@@ -482,6 +539,13 @@ function renderPlanetDetails() {
   for (const status of document.querySelectorAll('[data-inspect-status]')) {
     status.textContent = `Inspecting ${selectedPlanet.name} · public telemetry`;
   }
+  const inspectorOrb = document.querySelector('.inspector-orb');
+  inspectorOrb.dataset.planet = selectedPlanet.name;
+  inspectorOrb.style.setProperty('--planet-texture', `url("${planetPreviewImages.get(selectedPlanet.name)}")`);
+  inspectorOrb.style.setProperty(
+    '--planet-glow',
+    `#${selectedPlanet.color.toString(16).padStart(6, '0')}`,
+  );
   for (const [selector, value] of [
     ['[data-selected-name]', selectedPlanet.name],
     ['[data-selected-owner]', `${selectedPlanet.owner}'s world`],
