@@ -9,21 +9,25 @@ const variants = [
 const planets = [
   {
     name: 'Endor', owner: 'Ada', color: 0x84cc9d, position: [-5.8, -2.6], life: 4, defense: 2,
+    spin: .045,
     locations: 5, ability: 'More room to build', lore: 'Five Build locations instead of four; printed Structure credit costs apply.',
     buildings: ['Pulse cannon', 'Deflector array'],
   },
   {
     name: 'Hermes', owner: 'Mira', color: 0xe9b57d, position: [1.1, -5.2], life: 4, defense: 0,
+    spin: .032,
     locations: 4, ability: 'Even-turn Resource draw', lore: 'Draw one extra Resource/Power card at the start of every even-numbered own Turn.',
     buildings: ['Credit foundry', 'Survey array'],
   },
   {
     name: 'Arak', owner: 'Jasper', color: 0xe595aa, position: [5.5, 2.2], life: 3, defense: 1,
+    spin: .06,
     locations: 4, ability: 'Defense-breaking chance', lore: 'Each weapon strike has a 40% chance to ignore one active Defense. Defensive Structures cost 150%.',
     buildings: ['Attack missile', 'Ablative plating'],
   },
   {
     name: 'Gem', owner: 'Sol', color: 0xafa3ef, position: [-1.4, 5.2], life: 4, defense: 0,
+    spin: .026,
     locations: 4, ability: 'Lower Structure costs', lore: 'Structures cost 65%; reduce the normal Turn-start Space-credit draw by one, minimum zero.',
     buildings: ['Mine'],
   },
@@ -57,35 +61,6 @@ scene.add(sunLight);
 const board = new THREE.Group();
 scene.add(board);
 
-const deck = new THREE.Mesh(
-  new THREE.CircleGeometry(9.6, 96),
-  new THREE.MeshStandardMaterial({ color: 0x10212d, roughness: .82, metalness: .18, side: THREE.DoubleSide }),
-);
-deck.rotation.x = -Math.PI / 2;
-deck.position.y = -.48;
-board.add(deck);
-
-for (const [radius, color, opacity] of [[3.5, 0x79a6ba, .4], [6.4, 0x6a9aac, .32], [8.8, 0x8e9fbd, .24]]) {
-  const orbit = new THREE.Mesh(
-    new THREE.TorusGeometry(radius, .018, 5, 144),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity }),
-  );
-  orbit.rotation.x = Math.PI / 2;
-  orbit.position.y = -.35;
-  board.add(orbit);
-}
-
-for (let index = 0; index < 36; index++) {
-  const angle = index * Math.PI * 2 / 36;
-  const marker = new THREE.Mesh(
-    new THREE.BoxGeometry(.045, .025, .24),
-    new THREE.MeshBasicMaterial({ color: index % 3 === 0 ? 0x8cb5c2 : 0x496777, transparent: true, opacity: .7 }),
-  );
-  marker.position.set(Math.cos(angle) * 9.35, -.43, Math.sin(angle) * 9.35);
-  marker.rotation.y = -angle;
-  board.add(marker);
-}
-
 const sun = new THREE.Mesh(
   new THREE.SphereGeometry(1.12, 32, 24),
   new THREE.MeshBasicMaterial({ color: 0xffd997 }),
@@ -116,8 +91,153 @@ scene.add(stars);
 
 const planetMeshes = new Map();
 const selectionRings = new Map();
+const cloudLayers = new Map();
 const pickTargets = [];
 const structureMaterial = new THREE.MeshStandardMaterial({ color: 0xd8d0b5, roughness: .54, metalness: .45 });
+
+function surfaceTexture(name) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 384;
+  const context = canvas.getContext('2d');
+  const random = (seed) => {
+    const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  if (name === 'Endor') {
+    const ocean = context.createLinearGradient(0, 0, 0, canvas.height);
+    ocean.addColorStop(0, '#214e59');
+    ocean.addColorStop(.5, '#183d4b');
+    ocean.addColorStop(1, '#29535a');
+    context.fillStyle = ocean;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    for (let index = 0; index < 19; index++) {
+      const x = 46 + random(index + 1) * 676;
+      const y = 18 + random(index + 21) * 348;
+      context.beginPath();
+      context.ellipse(
+        x, y, 22 + random(index + 41) * 64, 10 + random(index + 61) * 29,
+        random(index + 81) * Math.PI, 0, Math.PI * 2,
+      );
+      context.fillStyle = ['#497a53', '#639362', '#88a76a'][index % 3];
+      context.fill();
+    }
+    context.strokeStyle = '#d7e3c344';
+    context.lineWidth = 5;
+    for (let index = 0; index < 9; index++) {
+      const y = 28 + index * 39;
+      context.beginPath();
+      context.moveTo(12, y);
+      context.bezierCurveTo(180, y - 25, 230, y + 22, 380, y);
+      context.bezierCurveTo(520, y - 22, 610, y + 18, 756, y - 3);
+      context.stroke();
+    }
+  } else if (name === 'Hermes') {
+    const bands = ['#d19a61', '#b97a4e', '#e3b576', '#aa6d4d', '#d89b5d', '#c17d51'];
+    bands.forEach((color, index) => {
+      const y = index * 64;
+      context.beginPath();
+      context.moveTo(0, y);
+      context.bezierCurveTo(180, y + 28, 430, y - 18, canvas.width, y + 9);
+      context.lineTo(canvas.width, y + 66);
+      context.bezierCurveTo(480, y + 43, 210, y + 83, 0, y + 62);
+      context.closePath();
+      context.fillStyle = color;
+      context.fill();
+    });
+    for (let index = 0; index < 5; index++) {
+      context.beginPath();
+      context.ellipse(118 + index * 137, 54 + (index % 2) * 180, 39, 12, -.18, 0, Math.PI * 2);
+      context.strokeStyle = '#f0d09a77';
+      context.lineWidth = 4;
+      context.stroke();
+    }
+  } else if (name === 'Arak') {
+    const crust = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    crust.addColorStop(0, '#713b4d');
+    crust.addColorStop(.52, '#4a2939');
+    crust.addColorStop(1, '#8a4b55');
+    context.fillStyle = crust;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    for (let index = 0; index < 22; index++) {
+      const x = 24 + random(index + 5) * 720;
+      const y = 14 + random(index + 35) * 356;
+      const radius = 4 + random(index + 65) * 17;
+      context.beginPath();
+      context.ellipse(x, y, radius * 1.25, radius * .72, random(index + 95), 0, Math.PI * 2);
+      context.fillStyle = '#321e30aa';
+      context.fill();
+      context.beginPath();
+      context.ellipse(x - 2, y - 2, radius * .72, radius * .4, random(index + 125), Math.PI, Math.PI * 2);
+      context.strokeStyle = '#ef9b7377';
+      context.lineWidth = 2;
+      context.stroke();
+    }
+    context.strokeStyle = '#f18c6388';
+    context.lineWidth = 2;
+    for (let index = 0; index < 10; index++) {
+      const x = 18 + index * 79;
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x + 24, 76);
+      context.lineTo(x - 10, 141);
+      context.lineTo(x + 18, 223);
+      context.lineTo(x - 8, 384);
+      context.stroke();
+    }
+  } else {
+    const facets = ['#8878c7', '#7060ae', '#a69bdc', '#574c91', '#c1b6e6', '#786db5'];
+    const cellWidth = 64;
+    const cellHeight = 48;
+    for (let row = 0; row < Math.ceil(canvas.height / cellHeight); row++) {
+      for (let column = 0; column < Math.ceil(canvas.width / cellWidth); column++) {
+        const x = column * cellWidth;
+        const y = row * cellHeight;
+        context.fillStyle = facets[Math.floor(random(row * 73 + column * 3) * facets.length)];
+        context.beginPath();
+        if (random(row * 41 + column) > .5) {
+          context.moveTo(x, y);
+          context.lineTo(x + cellWidth, y);
+          context.lineTo(x + cellWidth, y + cellHeight);
+        } else {
+          context.moveTo(x, y);
+          context.lineTo(x + cellWidth, y + cellHeight);
+          context.lineTo(x, y + cellHeight);
+        }
+        context.closePath();
+        context.fill();
+        context.strokeStyle = '#d9d1ff44';
+        context.lineWidth = 1;
+        context.stroke();
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+  return texture;
+}
+
+function cloudTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 384;
+  const context = canvas.getContext('2d');
+  context.strokeStyle = '#e2f6e477';
+  context.lineWidth = 15;
+  for (let index = 0; index < 10; index++) {
+    const y = 24 + index * 37;
+    context.beginPath();
+    context.moveTo(10, y);
+    context.bezierCurveTo(190, y - 24, 260, y + 25, 420, y);
+    context.bezierCurveTo(560, y - 23, 640, y + 18, 758, y - 2);
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+  return texture;
+}
 
 for (const planet of planets) {
   const group = new THREE.Group();
@@ -125,20 +245,52 @@ for (const planet of planets) {
   board.add(group);
 
   const material = new THREE.MeshStandardMaterial({
-    color: planet.color, roughness: .76, metalness: .08, emissive: planet.color, emissiveIntensity: .12,
+    color: 0xffffff,
+    map: surfaceTexture(planet.name),
+    roughness: .82,
+    metalness: .025,
+    emissive: planet.color,
+    emissiveIntensity: .055,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(.83, 32, 24), material);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(.83, 48, 32), material);
   group.add(mesh);
   mesh.userData.planetName = planet.name;
   pickTargets.push(mesh);
   planetMeshes.set(planet.name, { group, mesh });
 
-  const surfaceBand = new THREE.Mesh(
-    new THREE.TorusGeometry(.86, .026, 5, 48),
-    new THREE.MeshBasicMaterial({ color: planet.color, transparent: true, opacity: .68 }),
-  );
-  surfaceBand.rotation.set(.85, .3, .22);
-  group.add(surfaceBand);
+  if (planet.name === 'Endor') {
+    const clouds = new THREE.Mesh(
+      new THREE.SphereGeometry(.849, 48, 32),
+      new THREE.MeshStandardMaterial({
+        map: cloudTexture(), transparent: true, opacity: .62, depthWrite: false, roughness: 1,
+      }),
+    );
+    mesh.add(clouds);
+    cloudLayers.set(planet.name, clouds);
+  }
+
+  if (planet.name === 'Hermes') {
+    const rings = new THREE.Mesh(
+      new THREE.RingGeometry(1.02, 1.42, 72),
+      new THREE.MeshStandardMaterial({
+        color: 0xe1b779, roughness: .7, metalness: .16, transparent: true, opacity: .7,
+        side: THREE.DoubleSide,
+      }),
+    );
+    rings.rotation.set(Math.PI / 2 + .22, 0, .13);
+    rings.position.y = .02;
+    group.add(rings);
+  }
+
+  if (planet.name === 'Gem') {
+    const facets = new THREE.Mesh(
+      new THREE.SphereGeometry(.847, 12, 8),
+      new THREE.MeshBasicMaterial({
+        color: 0xd9d2ff, wireframe: true, transparent: true, opacity: .2,
+      }),
+    );
+    mesh.add(facets);
+  }
 
   for (let site = 0; site < planet.buildings.length; site++) {
     const angle = -Math.PI / 2 + site * Math.PI * 2 / Math.max(planet.buildings.length, 2);
@@ -171,7 +323,7 @@ for (const planet of planets) {
   const orbitRadius = Math.hypot(...planet.position);
   const orbit = new THREE.Mesh(
     new THREE.TorusGeometry(orbitRadius, .012, 4, 128),
-    new THREE.MeshBasicMaterial({ color: planet.color, transparent: true, opacity: .23 }),
+    new THREE.MeshBasicMaterial({ color: planet.color, transparent: true, opacity: .15 }),
   );
   orbit.rotation.x = Math.PI / 2;
   orbit.position.y = -.31;
@@ -399,8 +551,9 @@ function animate(time) {
   if (motionEnabled) {
     for (const planet of planets) {
       const entry = planetMeshes.get(planet.name);
-      entry.mesh.rotation.y += delta * .11;
-      entry.group.rotation.y += delta * .018;
+      entry.mesh.rotation.y += delta * planet.spin;
+      const clouds = cloudLayers.get(planet.name);
+      if (clouds) clouds.rotation.y -= delta * .012;
     }
     if (missileActive) {
       missileProgress += delta / 2.1;
