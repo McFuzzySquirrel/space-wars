@@ -64,8 +64,8 @@
           <div class="inspector-stats"><div><small>LIFE</small><b data-selected-life>4</b></div><div><small>DEFENSE</small><b data-selected-defense>2</b></div><div><small>SITES</small><b data-selected-sites>2 / 5</b></div></div>
           <p class="inspector-section-label">SURFACE INSTALLATIONS</p>
           <ul class="installation-list" data-selected-buildings>
-            <li><i class="structure-icon cannon-icon"></i><span>Pulse cannon<small>Site 01 · weapon</small></span><b>●</b></li>
-            <li><i class="structure-icon shield-icon"></i><span>Deflector array<small>Site 03 · defense</small></span><b>●</b></li>
+            <li><i class="structure-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16"/><path d="M7 18v-3h10v3"/><path d="M11 15V6h2v9"/><path d="M9 8l3-3 3 3"/></svg></i><span>Pulse cannon<small>Site 01 · weapon</small></span><b>●</b></li>
+            <li><i class="structure-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z"/><path d="m8 12 2.5 2.5L16 9"/></svg></i><span>Deflector array<small>Site 03 · defense</small></span><b>●</b></li>
           </ul>
           <div class="ability-card"><span>STRATEGIC EDGE</span><b data-selected-ability>More room to build</b><p data-selected-lore>Five Build locations instead of four; printed Structure credit costs apply.</p></div>
           <button class="preview-button" type="button" data-preview-shot>Preview missile effect <span>↗</span></button>
@@ -115,7 +115,7 @@
         <aside class="atlas-sidebar">
           <div class="atlas-inspected"><p class="eyebrow">SELECTED SYSTEM</p><p data-inspect-status>Inspecting Endor · public telemetry</p><h2 data-selected-name>Endor</h2><p data-selected-owner>Ada's world</p></div>
           <div class="atlas-vitals"><div><small>LIFE</small><b data-selected-life>4</b></div><div><small>DEFENSE</small><b data-selected-defense>2</b></div><div><small>SITES</small><b data-selected-sites>2 / 5</b></div></div>
-          <div class="atlas-installations"><p class="eyebrow">STRATEGIC EDGE / BUILT ON THIS WORLD</p><b data-selected-ability>More room to build</b><p data-selected-lore>Five Build locations instead of four; printed Structure credit costs apply.</p><div class="atlas-structure-row" data-atlas-buildings><i class="structure-icon cannon-icon"></i><span>Pulse cannon</span><i class="structure-icon shield-icon"></i><span>Deflector array</span></div></div>
+          <div class="atlas-installations"><p class="eyebrow">STRATEGIC EDGE / BUILT ON THIS WORLD</p><b data-selected-ability>More room to build</b><p data-selected-lore>Five Build locations instead of four; printed Structure credit costs apply.</p><div class="atlas-structure-row" data-atlas-buildings><i class="structure-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16"/><path d="M7 18v-3h10v3"/><path d="M11 15V6h2v9"/><path d="M9 8l3-3 3 3"/></svg></i><span>Pulse cannon</span><i class="structure-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z"/><path d="m8 12 2.5 2.5L16 9"/></svg></i><span>Deflector array</span></div></div>
           <button class="preview-button" type="button" data-preview-shot>Preview missile effect <span>↗</span></button>
           <p class="prototype-note" data-event-status role="status">Visual preview only · no game state changes</p>
         </aside>
@@ -137,6 +137,13 @@
     </section>
   </main>
 
+  <div id="map-controls" class="map-controls" role="group" aria-label="Map navigation">
+    <span class="map-controls-hint">DRAG TO PAN / SCROLL TO ZOOM</span>
+    <button type="button" data-map-action="zoom-in" aria-label="Zoom in">+</button>
+    <output id="map-zoom-level" aria-label="Map zoom level" aria-live="off">100%</output>
+    <button type="button" data-map-action="zoom-out" aria-label="Zoom out">-</button>
+    <button type="button" data-map-action="reset" aria-label="Reset map view">RESET</button>
+  </div>
   <nav class="prototype-switcher" aria-label="Prototype variations">
     <button type="button" data-step="-1" aria-label="Previous visual direction">PREV</button>
     <span id="variant-label" aria-live="polite">01 / 03 · TABLETOP ORBIT</span>

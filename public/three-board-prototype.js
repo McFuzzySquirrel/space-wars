@@ -33,6 +33,16 @@ const planets = [
   },
 ];
 
+const structureIconPaths = {
+  'Pulse cannon': ['M4 18h16', 'M7 18v-3h10v3', 'M11 15V6h2v9', 'M9 8l3-3 3 3'],
+  'Deflector array': ['M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z', 'm8 12 2.5 2.5L16 9'],
+  'Credit foundry': ['M4 20V10l5 3V9l5 4V6h5v14H4Z', 'M16 9h1', 'M7 17h2', 'M12 17h2'],
+  'Survey array': ['M12 12 5 5', 'M12 12l8-2', 'M12 12l-2 8', 'M4 4l3-1 1 3', 'M18 7l3 2-3 2', 'M8 18l2 3 2-3', 'M12 12h.01'],
+  'Attack missile': ['M12 3 16 11l-2 2v5h-4v-5l-2-2 4-8Z', 'm9 13-3 4h4', 'm15 13 3 4h-4', 'M10 18l2 3 2-3'],
+  'Ablative plating': ['M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z', 'M8 8l8 6', 'M7 12l7 5', 'M11 6l7 5'],
+  Mine: ['m12 3 3 4 5 1-2 5 1 5-6 3-6-3 1-5-2-5 5-1 1-4Z', 'm9 12 2 2 4-4'],
+};
+
 const panels = new Map([...document.querySelectorAll('[data-variant-panel]')]
   .map((panel) => [panel.dataset.variantPanel, panel]));
 const selectedParam = new URL(location.href).searchParams.get('variant');
@@ -503,11 +513,14 @@ board.add(missile);
 let targetPosition = new THREE.Vector3(0, 0, 0);
 const targetCameraPosition = new THREE.Vector3(...variants[variantIndex].camera);
 const cameraFocus = targetPosition.clone();
+const mapPan = new THREE.Vector3();
+let mapZoom = 1;
 let activeVariant = variants[variantIndex];
 camera.position.copy(targetCameraPosition);
 camera.lookAt(targetPosition);
 
 const sceneHost = document.querySelector('[data-scene-slot]');
+const mapControls = document.querySelector('#map-controls');
 sceneHost?.append(renderer.domElement);
 const fallback = document.querySelector('.scene-fallback');
 if (fallback) fallback.remove();
@@ -525,11 +538,41 @@ function resizeScene() {
 function moveSceneToActivePanel() {
   const host = panels.get(activeVariant.key)?.querySelector('[data-scene-slot]');
   if (!host) return;
-  host.append(renderer.domElement);
+  host.append(renderer.domElement, mapControls);
+  mapControls.classList.add('is-mounted');
   resizeObserver?.disconnect();
   resizeObserver = new ResizeObserver(resizeScene);
   resizeObserver.observe(host);
   resizeScene();
+}
+
+function updateViewTargets() {
+  const planetPosition = planetMeshes.get(selectedPlanet.name).group.position;
+  targetPosition.set(planetPosition.x, 0, planetPosition.z).add(mapPan);
+  targetCameraPosition.set(...activeVariant.camera).multiplyScalar(mapZoom).add(targetPosition);
+  document.querySelector('#map-zoom-level').textContent = `${Math.round(100 / mapZoom)}%`;
+}
+
+function createStructureIcon(name) {
+  const paths = structureIconPaths[name];
+  if (!paths) throw new Error(`Missing icon paths for structure: ${name}`);
+  const icon = document.createElement('span');
+  icon.className = 'structure-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  for (const pathData of paths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathData);
+    svg.append(path);
+  }
+  icon.append(svg);
+  return icon;
 }
 
 function renderPlanetDetails() {
@@ -560,8 +603,7 @@ function renderPlanetDetails() {
   for (const list of document.querySelectorAll('[data-selected-buildings]')) {
     list.replaceChildren(...selectedPlanet.buildings.map((name, index) => {
       const item = document.createElement('li');
-      const icon = document.createElement('i');
-      icon.className = `structure-icon ${index % 2 ? 'shield-icon' : 'cannon-icon'}`;
+      const icon = createStructureIcon(name);
       const label = document.createElement('span');
       label.append(document.createTextNode(name));
       const site = document.createElement('small');
@@ -572,9 +614,8 @@ function renderPlanetDetails() {
     }));
   }
   for (const list of document.querySelectorAll('[data-atlas-buildings]')) {
-    list.replaceChildren(...selectedPlanet.buildings.map((name, index) => {
-      const icon = document.createElement('i');
-      icon.className = `structure-icon ${index % 2 ? 'shield-icon' : 'cannon-icon'}`;
+    list.replaceChildren(...selectedPlanet.buildings.map((name) => {
+      const icon = createStructureIcon(name);
       const label = document.createElement('span');
       label.textContent = name;
       return [icon, label];
@@ -582,13 +623,7 @@ function renderPlanetDetails() {
   }
 
   for (const [name, ring] of selectionRings) ring.visible = name === selectedPlanet.name;
-  const planetPosition = planetMeshes.get(selectedPlanet.name).group.position;
-  targetPosition.set(planetPosition.x, 0, planetPosition.z);
-  targetCameraPosition.set(
-    planetPosition.x + activeVariant.camera[0],
-    activeVariant.camera[1],
-    planetPosition.z + activeVariant.camera[2],
-  );
+  updateViewTargets();
 }
 
 function selectPlanet(name) {
@@ -596,6 +631,31 @@ function selectPlanet(name) {
   if (!next) return;
   selectedPlanet = next;
   renderPlanetDetails();
+}
+
+function zoomMap(factor) {
+  mapZoom = THREE.MathUtils.clamp(mapZoom * factor, .55, 2.2);
+  updateViewTargets();
+}
+
+function panMap(deltaX, deltaY) {
+  camera.updateMatrixWorld(true);
+  const scale = camera.position.distanceTo(cameraFocus) / Math.max(renderer.domElement.clientHeight, 1);
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const screenUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  right.y = 0;
+  screenUp.y = 0;
+  if (!right.lengthSq() || !screenUp.lengthSq()) return;
+  const translation = right.normalize().multiplyScalar(-deltaX * scale)
+    .add(screenUp.normalize().multiplyScalar(deltaY * scale));
+  mapPan.add(translation);
+  updateViewTargets();
+}
+
+function resetMapView() {
+  mapPan.set(0, 0, 0);
+  mapZoom = 1;
+  updateViewTargets();
 }
 
 function setVariant(index) {
@@ -615,13 +675,8 @@ function setVariant(index) {
 
   camera.up.set(0, 1, 0);
   if (activeVariant.key === 'hologram') camera.up.set(0, 0, -1);
-  targetCameraPosition.set(
-    selectedPlanet.position[0] + activeVariant.camera[0],
-    activeVariant.camera[1],
-    selectedPlanet.position[1] + activeVariant.camera[2],
-  );
-  if (activeVariant.key === 'hologram') targetPosition.set(0, -1, 0);
-  else targetPosition.set(selectedPlanet.position[0], 0, selectedPlanet.position[1]);
+  mapPan.set(0, 0, 0);
+  mapZoom = 1;
   moveSceneToActivePanel();
   renderPlanetDetails();
 }
@@ -667,6 +722,14 @@ motionToggle.addEventListener('click', (event) => {
   }
 });
 
+mapControls.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-map-action]');
+  if (!button) return;
+  if (button.dataset.mapAction === 'zoom-in') zoomMap(.82);
+  if (button.dataset.mapAction === 'zoom-out') zoomMap(1.22);
+  if (button.dataset.mapAction === 'reset') resetMapView();
+});
+
 document.addEventListener('keydown', (event) => {
   const target = event.target;
   if (target instanceof HTMLElement &&
@@ -682,21 +745,58 @@ document.addEventListener('keydown', (event) => {
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-renderer.domElement.addEventListener('pointerup', (event) => {
+renderer.domElement.style.touchAction = 'none';
+renderer.domElement.style.cursor = 'grab';
+let pointerStart;
+let isPanning = false;
+
+function setPointerRay(event) {
   const bounds = renderer.domElement.getBoundingClientRect();
   pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
   pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(pickTargets, false)[0];
-  if (hit) selectPlanet(hit.object.userData.planetName);
+}
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY };
+  isPanning = false;
+  renderer.domElement.setPointerCapture(event.pointerId);
 });
 renderer.domElement.addEventListener('pointermove', (event) => {
-  const bounds = renderer.domElement.getBoundingClientRect();
-  pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
-  pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
+  if (pointerStart?.id === event.pointerId) {
+    if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 4) isPanning = true;
+    if (isPanning) {
+      panMap(event.clientX - pointerStart.lastX, event.clientY - pointerStart.lastY);
+      renderer.domElement.style.cursor = 'grabbing';
+    }
+    pointerStart.lastX = event.clientX;
+    pointerStart.lastY = event.clientY;
+    return;
+  }
+  setPointerRay(event);
   renderer.domElement.style.cursor = raycaster.intersectObjects(pickTargets, false).length ? 'pointer' : 'grab';
 });
+renderer.domElement.addEventListener('pointerup', (event) => {
+  if (pointerStart?.id !== event.pointerId) return;
+  if (!isPanning) {
+    setPointerRay(event);
+    const hit = raycaster.intersectObjects(pickTargets, false)[0];
+    if (hit) selectPlanet(hit.object.userData.planetName);
+  }
+  pointerStart = undefined;
+  isPanning = false;
+  renderer.domElement.style.cursor = 'grab';
+});
+renderer.domElement.addEventListener('pointercancel', () => {
+  pointerStart = undefined;
+  isPanning = false;
+  renderer.domElement.style.cursor = 'grab';
+});
+renderer.domElement.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  zoomMap(Math.exp(event.deltaY * .001));
+}, { passive: false });
 
 setVariant(variantIndex);
 
