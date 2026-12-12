@@ -103,7 +103,8 @@ export class StellarMap {
       const art = text('span', '', 'planet-art');
       art.dataset.planet = planet.toLowerCase();
       orb.append(art, text('span', '', 'world-installations'));
-      node.append(orb, text('strong', planet), text('span', 'Unclaimed', 'world-owner'), text('span', '', 'world-life'));
+      node.append(orb, text('strong', planet), text('span', 'Unclaimed', 'world-owner'),
+        text('span', '', 'world-life'), text('span', '', 'world-turn'));
       node.addEventListener('click', () => {
         this.selected = planet;
         this.render(this.match, this.seats);
@@ -137,7 +138,8 @@ export class StellarMap {
       this.selected = 'Endor';
       this.activeKey = undefined;
     }
-    const activePlayer = match?.players.find((player) => player.id === (match.currentTurn || match.choosing));
+    const activePlayer = match?.stage === 'finished' ? undefined
+      : match?.players.find((player) => player.id === (match.currentTurn || match.choosing));
     const activeKey = activePlayer ? `${activePlayer.id}:${activePlayer.planet || ''}` : undefined;
     if (activeKey !== this.activeKey) {
       if (activePlayer?.planet) this.selected = activePlayer.planet;
@@ -147,9 +149,14 @@ export class StellarMap {
     this.seats = seats;
     const living = match?.players.filter((player) => !player.forfeited && player.planet).length || 0;
     this.find('#stellar-summary').textContent = match ? `${living} active / ${match.players.length} Players` : 'Awaiting Match';
+    const selectionStatus = this.find('#stellar-selection-status');
+    const selectionText = `Inspecting ${this.selected} · public telemetry`;
+    if (selectionStatus.textContent !== selectionText) selectionStatus.textContent = selectionText;
     for (const [planet, node] of this.nodes) {
       const player = this.owner(planet);
-      const active = player && !player.forfeited && (player.id === match.currentTurn || player.id === match.choosing);
+      const active = player && !player.forfeited && match.stage !== 'finished' &&
+        (player.id === match.currentTurn || player.id === match.choosing);
+      const activeLabel = active ? player.id === match.choosing ? 'Choosing a Planet' : 'Current Turn' : '';
       node.classList.toggle('is-current', !!active);
       node.classList.toggle('is-eliminated', !!player?.forfeited);
       node.classList.toggle('is-unclaimed', !player);
@@ -174,8 +181,9 @@ export class StellarMap {
       node.querySelector('.world-owner').textContent = player ? this.playerName(player.id) : 'Unclaimed';
       node.querySelector('.world-life').textContent = player
         ? player.forfeited ? 'Eliminated' : `${player.life} life / ${player.defense} defense` : 'No Player';
+      node.querySelector('.world-turn').textContent = activeLabel;
       const protection = [...new Set(defenses), ...(player?.shielded && !player.forfeited ? ['Shield Power card'] : [])];
-      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}${protection.length ? `. Protected by ${protection.join(', ')}` : ''}. View public telemetry.`);
+      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}${activeLabel ? `. ${activeLabel}` : ''}${protection.length ? `. Protected by ${protection.join(', ')}` : ''}. View public telemetry.`);
     }
     this.renderTelemetry();
     this.renderFlights();

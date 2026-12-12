@@ -14,7 +14,10 @@ The current working tree provides a host-authoritative browser card battle with 
 - Build, trade, and battle with inspectable cards, Planet abilities, and a story-driven public battle chronicle that survives reconnects.
 - Consult the expanded in-game guide for Planet ability timing, effects, and credit-price examples.
 - Enable optional background music and confirmed-event sounds with independent volume controls.
-- Watch the public stellar map with installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
+- Use a live Three.js stellar board on the command table, with planet inspection, Structure/Defense readouts, missile paths and pan/zoom controls; existing game actions stay in the accessible DOM.
+- Share a direct spectator link that leaves saved Seat/Host credentials unused, watch the same Three.js board publicly, and return explicitly to the Lobby.
+- Use a battlefield-first command table with an illustrated hand, adjacent actions/Planet sites, confirmed-event feedback and unnumbered chronicles.
+- Watch the public stellar map with a clear inspected-Planet readout, active-Turn labels, installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
 - Recover host-local Matches from completed-Turn checkpoints and reconnect to existing Seats.
 - Move Host controls and the Host Seat to another device using a private LAN link or QR code.
 - Install the global `space-wars` CLI from the repository, configure Podman hosting, and manage it without manual build/run commands.
@@ -22,7 +25,7 @@ The current working tree provides a host-authoritative browser card battle with 
 
 ## Compatibility and Prerequisites
 
-Direct hosting and the local CLI require Node.js 20+ and npm. Container hosting also requires a running Podman engine; the image supplies Node.js 22. macOS/Windows need a running Podman machine. Players use browsers that can reach the game URL, directly on a trusted LAN, over a connected tailnet, or through the operator's HTTPS reverse proxy.
+Direct hosting and the local CLI require Node.js 20+ and npm. Container hosting also requires a running Podman engine; the image supplies Node.js 22. macOS/Windows need a running Podman machine. Players use browsers that can reach the game URL, directly on a trusted LAN, over a connected tailnet, or through the operator's HTTPS reverse proxy. The game host serves Three.js locally, so the 3D board does not require a runtime CDN connection.
 
 Windows, macOS and Linux are project targets, not a claim that every platform/browser combination has been validated. The current CLI setup is interactive and requires a user-chosen 12-256-character password; private-link-only `npm start` hosting remains available.
 
@@ -43,11 +46,18 @@ The background-music compatibility fix requires the updated server; rebuild an e
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
 - The public chronicle stays in host memory until another Match starts, a save is loaded, or the server stops. Loaded Matches start an incomplete chronicle; private draws and trade details are not included. Past animations are not replayed.
 - Audio is off until enabled by a player. Music is served locally by the game host; browsers without Web Audio support can still play music but not synthesized effects.
+- The 3D board requires browser WebGL. If WebGL cannot initialize, command-table inspection/actions remain available; the public view falls back to its interactive SVG map.
 - One server runs one active Lobby/Match; it is not a multi-room service. Returning to a fresh Lobby preserves existing checkpoints, automatically gives the Host a new Seat, and requires other players to request new Seats.
 - Automatic LAN discovery, persistent accounts, and progression are not included. The CLI is installed from the repository; no npm registry release is asserted.
 - Public HTTPS requires an externally configured reverse proxy with WebSocket support; the CLI does not configure DNS, TLS or routers.
 
 ## Validation
+
+The inspected-Planet readout and active-Player labels were checked with focused stellar-map tests and TypeScript checking. Browser and assistive-technology testing for these changes remains unverified.
+
+The command-table board's Match-to-planet readouts and locally served Three.js modules are covered by focused tests. Firefox browser checks at desktop and 500px viewports covered WebGL rendering, planet selection, live Turn/readout changes, zoom, drag-to-pan and the no-WebGL fallback. Screen-reader and other assistive-technology behavior remain unverified.
+
+The broadcast/command-table refresh adds tests for sanitized spectator links, locally served spectator entry/modules and completed-Match Turn labels. Firefox checks exercised saved-credential bypass, explicit Lobby return, synchronized public inspection, actual Power/draw/Turn actions, public Power-identity concealment, spectator exit/re-entry, SVG fallback, reduced motion, persistent-flight cleanup, winner/waiting states, manual link-copy fallback, unnumbered chronicles and a 500px command-table layout. Full screen-reader testing, narrower physical devices and prolonged animation performance remain unverified.
 
 The tabletop PDFs were checked for A4 page size, card quantities and text bounds, and representative game scenarios were compared with the game model. Physical printing and a tabletop playtest remain unverified.
 

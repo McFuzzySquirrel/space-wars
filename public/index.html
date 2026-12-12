@@ -55,6 +55,10 @@
       <p id="count">Waiting for Lobby state.</p>
       <p id="message" role="status" aria-live="polite"></p>
       <button id="watch-battle" type="button">Watch battle</button>
+      <span class="spectator-note">No Seat needed. Follow the live battle.</span>
+      <button type="button" data-copy-spectator>Copy spectator link</button>
+      <p id="spectator-copy-status" role="status"></p>
+      <a id="spectator-link" hidden></a>
       <button type="button" data-exit-session>Exit session</button>
     </section>
     <section id="host-login" aria-labelledby="host-login-title" hidden>
@@ -100,7 +104,7 @@
     <section id="lobby-history" aria-labelledby="lobby-history-title" hidden>
       <h2 id="lobby-history-title">Previous battle chronicle</h2>
       <p data-history-note></p>
-      <ol id="lobby-log" class="chronicle-log" tabindex="0" aria-label="Previous battle chronicle"></ol>
+      <ol id="lobby-log" class="chronicle-log" role="list" tabindex="0" aria-label="Previous battle chronicle"></ol>
     </section>
     <section id="battle-view" aria-labelledby="battle-title" hidden>
       <div class="battle-topbar">
@@ -121,7 +125,7 @@
         </div>
       </div>
       <div class="stellar-heading">
-        <div><p class="stellar-eyebrow">Live tactical overview</p><h1 id="battle-title" tabindex="-1">The stellar map</h1></div>
+        <div><p class="stellar-eyebrow">Public broadcast · no Seat required</p><h1 id="battle-title" tabindex="-1">The stellar map</h1></div>
         <p id="battle-connection" role="status"></p>
       </div>
       <p id="battle-status" class="turn-banner" role="status"></p>
@@ -129,6 +133,20 @@
       <div class="stellar-layout">
         <div class="stellar-sector">
           <div class="stellar-map-heading"><h2>Planetary system</h2><span id="stellar-summary"></span></div>
+          <p id="stellar-selection-status" role="status" class="stellar-selection-status"></p>
+          <p id="public-board-notice" role="status"></p>
+          <div id="public-stellar-board" class="stellar-board" hidden>
+            <div class="stellar-board-scene" data-board-scene></div>
+            <div class="stellar-board-worlds" data-board-worlds role="group" aria-label="Inspect public Planet telemetry"></div>
+            <div class="stellar-board-controls" role="group" aria-label="Public map navigation">
+              <span class="stellar-board-hint">DRAG TO PAN · SCROLL TO ZOOM</span>
+              <button type="button" data-board-action="zoom-in" aria-label="Zoom in">+</button>
+              <output data-board-zoom-level aria-label="Map zoom level">100%</output>
+              <button type="button" data-board-action="zoom-out" aria-label="Zoom out">-</button>
+              <button type="button" data-board-action="reset" aria-label="Reset map view">RESET</button>
+            </div>
+            <p class="stellar-board-status" data-board-status role="status"></p>
+          </div>
           <div id="stellar-map" class="stellar-map" role="group" aria-label="Stellar map. Select a Planet for public telemetry.">
             <svg id="stellar-space" viewBox="0 0 1000 760" aria-hidden="true">
               <defs>
@@ -167,7 +185,7 @@
       <div class="battle-feed">
         <h2>Battle chronicle</h2>
         <p data-history-note></p>
-        <ol id="battle-log" class="chronicle-log" tabindex="0" aria-label="Battle chronicle" aria-live="polite"></ol>
+        <ol id="battle-log" class="chronicle-log" role="list" tabindex="0" aria-label="Battle chronicle" aria-live="polite"></ol>
       </div>
     </section>
     <section id="fleet" aria-labelledby="fleet-title" hidden>
@@ -195,6 +213,7 @@
           <div class="fleet-panel" id="turn-panel">
             <h2>Turn order</h2>
           <ol id="turn-order"></ol>
+            <div id="hand-summary" class="resource-pile"></div>
           </div>
           <div id="selection" hidden>
             <h3>Choose your planet</h3>
@@ -203,22 +222,27 @@
           </div>
           <div class="fleet-panel" id="battlefield-panel">
             <h2>The battlefield</h2>
+            <div id="stellar-board" class="stellar-board">
+              <div class="stellar-board-scene" data-board-scene></div>
+              <div class="stellar-board-worlds" data-board-worlds role="group" aria-label="Select a planet to inspect"></div>
+              <div class="stellar-board-controls" role="group" aria-label="Stellar board navigation">
+                <span class="stellar-board-hint">DRAG TO PAN · SCROLL TO ZOOM</span>
+                <button type="button" data-board-action="zoom-in" aria-label="Zoom in">+</button>
+                <output data-board-zoom-level aria-label="Map zoom level" aria-live="off">100%</output>
+                <button type="button" data-board-action="zoom-out" aria-label="Zoom out">-</button>
+                <button type="button" data-board-action="reset" aria-label="Reset map view">RESET</button>
+              </div>
+              <p class="stellar-board-status" data-board-status role="status">Loading the stellar board…</p>
+            </div>
             <div class="battle-board">
               <div id="opponents" class="opponent-list"></div>
-              <div class="planet-card">
-                <h3>Your Planet</h3>
-                <p id="planet-summary"></p>
-                <div id="own-ability" class="own-ability" hidden></div>
-                <div id="planet-surface" aria-label="Planet Build locations"></div>
-              </div>
             </div>
           </div>
           <div class="fleet-panel" id="hand-panel">
             <h2>Your hand <span class="section-hint">Select a card to inspect it</span></h2>
-            <div id="hand-summary" class="resource-pile"></div>
             <div id="hand" class="hand"></div>
           </div>
-          <details class="fleet-panel">
+          <details class="fleet-panel" id="supply-panel">
             <summary>Structure supply</summary>
             <div id="supply" class="supply-grid"></div>
           </details>
@@ -228,7 +252,13 @@
           </details>
         </div>
         <aside class="fleet-side">
-          <div class="fleet-panel">
+          <div class="fleet-panel planet-card">
+            <h2>Your Planet</h2>
+            <p id="planet-summary"></p>
+            <div id="own-ability" class="own-ability" hidden></div>
+            <div id="planet-surface" aria-label="Planet Build locations"></div>
+          </div>
+          <div class="fleet-panel" id="action-panel">
           <h2>Choose an action</h2>
           <p id="action-help" class="action-help"></p>
           <form id="defense-choice-form" hidden>
@@ -298,7 +328,7 @@
           <div class="fleet-panel">
             <h2>Battle chronicle</h2>
             <p class="fleet-note" data-history-note></p>
-            <ol id="match-log" class="chronicle-log" tabindex="0" aria-label="Battle chronicle" aria-live="polite"></ol>
+            <ol id="match-log" class="chronicle-log" role="list" tabindex="0" aria-label="Battle chronicle" aria-live="polite"></ol>
           </div>
           <dialog id="card-dialog" aria-labelledby="card-dialog-title">
             <div class="card-dialog-top"><span id="card-dialog-type"></span><button id="card-dialog-close" type="button" aria-label="Close card details">×</button></div>

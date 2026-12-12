@@ -1,6 +1,7 @@
 import { buildPayment } from '/build-payment.js';
 import { StellarMap, battleEventText, shouldWatchAfterTurn } from '/battle-view.js';
 import { GameAudio, soundForEvent } from '/audio.js';
+import { isSpectatorLocation, spectatorUrl } from '/spectator.js';
 
 const $ = (selector) => document.querySelector(selector);
 const status = $('#status');
@@ -32,13 +33,22 @@ let historySeats = [];
 let historyComplete = true;
 let hintsDismissed = false;
 let inspectReturnFocus;
-let watching = false;
+const spectatorEntry = isSpectatorLocation(location.href);
+let watching = spectatorEntry;
 let passwordEnabled = false;
 let playerRetry;
 let controlRetry;
 let resetLobbyId;
 let exitPending = false;
 const projectiles = new Set();
+const pendingBoardEvents = [];
+let commandBoard;
+let commandBoardLoad;
+let commandBoardLoadError;
+let publicBoard;
+let publicBoardLoad;
+let publicBoardLoadError;
+let spectatorInviteUrl = location.href;
 const gameAudio = new GameAudio({
   onError: (error) => {
     const target = document.body.classList.contains('session-exited') ? $('#session-exited-message') : message;
@@ -68,6 +78,27 @@ function structureArtwork(name) {
   return svg;
 }
 
+function cardArtwork(name) {
+  const namespace = $('.structure-symbols').namespaceURI;
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 64 64');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('resource-art');
+  const paths = {
+    Metal: 'M8 22 22 10h20l14 12v24L42 56H22L8 46Zm14 0v22h20V22Z',
+    Energy: 'M36 5 12 35h17l-3 24 26-34H35Z',
+    Crystal: 'M32 5 54 23 32 59 10 23Zm0 0v54M10 23h44',
+    'Supply Cache': 'M12 20h40v34H12Zm6 0V10h28v10M12 30h40M27 20v34M37 20v34',
+    Overcharge: 'M36 5 12 35h17l-3 24 26-34H35ZM6 13l7 5M50 48l8 5',
+    Breach: 'M12 12h16v15H12Zm24 0h16v15H36ZM12 36h16v16H12Zm24 0h16v16H36ZM6 58 58 6',
+    Shield: 'M32 7 53 15v16c0 12-10 20-21 27C21 51 11 43 11 31V15Zm-10 24 7 8 14-17',
+  };
+  const path = document.createElementNS(namespace, 'path');
+  path.setAttribute('d', paths[name] || paths.Metal);
+  svg.append(path);
+  return svg;
+}
+
 function paymentDescription(payment) {
   const missing = [...payment.missing];
   if (payment.creditsMissing) missing.push(`${payment.creditsMissing} credits`);
@@ -94,6 +125,7 @@ function inspectCard({ name, type, effect, cost, index, available }) {
   art.dataset.card = name.toLowerCase().replaceAll(' ', '-');
   art.classList.toggle('structure-illustration', available !== undefined);
   if (available !== undefined) art.append(structureArtwork(name));
+  else art.append(cardArtwork(name));
   $('#card-dialog-cost').textContent = cost || '';
   $('#card-dialog-effect').textContent = effect;
   const actions = $('#card-dialog-actions');
@@ -224,16 +256,24 @@ function recordMatchEvent(event) {
     battleLog.unshift(text);
   }
   if (watching) {
-    stellarMap.enqueue(event);
+    if (publicBoard?.renderer) publicBoard.playEvent(event, state.match);
+    else stellarMap.enqueue(event);
     return;
   }
-  const targetId = event.kind === 'build' ? event.player : event.target;
+  if (commandBoard) commandBoard.playEvent(event, state.match);
+  else if (commandBoardLoad && ['launch', 'redirect'].includes(event.kind)) {
+    pendingBoardEvents.push({ event, match: state.match });
+    if (pendingBoardEvents.length > 16) pendingBoardEvents.shift();
+  }
+  const targetId = ['build', 'power'].includes(event.kind) ? event.player : event.target;
   const target = event.kind === 'draw' ? $('#hand') : event.kind === 'launch' ?
     [...document.querySelectorAll('#fleet [data-player-id]')].find((element) => element.dataset.playerId === event.player) :
     [...document.querySelectorAll('#fleet [data-player-id]')].find((element) => element.dataset.playerId === targetId);
   const highlight = () => {
-    if (!target?.isConnected || !['build', 'strike', 'launch', 'draw'].includes(event.kind)) return;
-    target.classList.remove('event-build', 'event-strike', 'event-launch', 'event-draw');
+    if (!target?.isConnected || !['build', 'strike', 'launch', 'draw', 'power'].includes(event.kind) ||
+        document.hidden || document.documentElement.classList.contains('no-motion') ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    target.classList.remove('event-build', 'event-strike', 'event-launch', 'event-draw', 'event-power');
     void target.offsetWidth;
     target.classList.add(`event-${event.kind}`);
   };
@@ -265,6 +305,8 @@ for (const toggle of motionToggles) {
     }
     document.documentElement.classList.toggle('no-motion', disabled);
     stellarMap.clearEffects();
+    commandBoard?.setMotion(!disabled);
+    publicBoard?.setMotion(!disabled);
     if (disabled) for (const animation of projectiles) animation.cancel();
   });
 }
@@ -317,6 +359,73 @@ const planetStrengths = {
   Gem: 'Lower build costs',
 };
 const stellarMap = new StellarMap($('#battle-view'), planetAbilities);
+function renderCommandBoard(match, seats) {
+  if (commandBoard) {
+    commandBoard.render(match, seats);
+    return;
+  }
+  if (commandBoardLoadError) return;
+  if (commandBoardLoad) return;
+  commandBoardLoad = import('/stellar-board.js').then(({ StellarBoard }) => {
+    if (!state?.match) return;
+    commandBoard = new StellarBoard($('#stellar-board'));
+    commandBoard.setMotion(!document.documentElement.classList.contains('no-motion'));
+    commandBoard.render(state.match, state.seats);
+    for (const { event, match: eventMatch } of pendingBoardEvents.splice(0)) {
+      commandBoard.playEvent(event, eventMatch);
+    }
+  }).catch((error) => {
+    commandBoardLoadError = error;
+    $('#stellar-board').classList.add('is-unavailable');
+    $('#stellar-board [data-board-status]').textContent =
+      `3D board could not load: ${error.message}. Use the Battlefield controls below.`;
+    console.error('Could not load the Three.js battlefield board:', error);
+  }).finally(() => {
+    commandBoardLoad = undefined;
+  });
+}
+
+function renderPublicBoard() {
+  if (!state.match) {
+    $('#public-stellar-board').hidden = true;
+    $('#stellar-map').hidden = false;
+    publicBoard?.clearEffects();
+    return;
+  }
+  if (publicBoard) {
+    publicBoard.render(state.match, state.seats);
+    publicBoard.selectPlanet(stellarMap.selected, false);
+    if (publicBoard.renderer) {
+      $('#public-stellar-board').hidden = false;
+      $('#stellar-map').hidden = true;
+    }
+    return;
+  }
+  if (publicBoardLoad || publicBoardLoadError || !state.match) return;
+  publicBoardLoad = import('/stellar-board.js').then(({ StellarBoard }) => {
+    if (!state?.match) return;
+    publicBoard = new StellarBoard($('#public-stellar-board'), {
+      overview: true,
+      onSelect: (name) => {
+        stellarMap.selected = name;
+        stellarMap.render(state.match, state.seats);
+      },
+    });
+    publicBoard.setMotion(!document.documentElement.classList.contains('no-motion'));
+    if (publicBoard.renderer) {
+      $('#public-stellar-board').hidden = false;
+      $('#stellar-map').hidden = true;
+      stellarMap.clearEffects();
+    } else {
+      $('#public-board-notice').textContent = '3D unavailable. Showing the interactive 2D map.';
+    }
+    renderPublicBoard();
+  }).catch((error) => {
+    publicBoardLoadError = error;
+    $('#public-board-notice').textContent = `3D could not load: ${error.message}. Showing the interactive 2D map.`;
+    console.error('Could not load the public Three.js board:', error);
+  }).finally(() => { publicBoardLoad = undefined; });
+}
 
 function planetArtwork(planet) {
   const art = document.createElement('span');
@@ -340,17 +449,19 @@ for (const [planet, description] of Object.entries(planetAbilities)) {
 }
 
 const fragment = new URLSearchParams(location.hash.slice(1));
-let hostToken = fragment.get('host');
+let hostToken = spectatorEntry ? null : fragment.get('host');
 try {
-  hostToken ||= sessionStorage.getItem('hostToken');
-  if (fragment.has('host')) sessionStorage.setItem('hostToken', hostToken);
+  if (!spectatorEntry) {
+    hostToken ||= sessionStorage.getItem('hostToken');
+    if (fragment.has('host')) sessionStorage.setItem('hostToken', hostToken);
+  }
 } catch (error) {
   message.textContent = `Could not remember Host access in this tab: ${error.message}`;
 }
 if (fragment.has('host')) history.replaceState(null, '', location.pathname + location.search);
 fragment.delete('host');
 try {
-  const saved = JSON.parse(localStorage.getItem('seat') || 'null');
+  const saved = spectatorEntry ? null : JSON.parse(localStorage.getItem('seat') || 'null');
   if (!hostToken && saved && typeof saved.name === 'string' && typeof saved.code === 'string') credentials = saved;
 } catch (error) {
   message.textContent = `Could not read saved Seat identity: ${error.message}`;
@@ -488,6 +599,7 @@ function renderMatch() {
       : match.stage === 'selection' ? `${name(match.choosing)} chooses a Planet.`
         : match.defenseChoice ? `${name(match.defenseChoice.attacker)} chooses a Defense on ${name(match.defenseChoice.target)}.`
         : `${name(match.currentTurn)}'s Turn${match.mainActionTaken ? ' · Main action taken' : ''}.`;
+  if (watching) return;
   const myTurn = match.stage === 'ready' && match.currentTurn === match.viewerId;
   $('#game-hint').hidden = hintsDismissed || !own || match.stage === 'finished';
   $('#game-hint-text').textContent = match.stage === 'selection'
@@ -629,7 +741,6 @@ function renderMatch() {
   const hand = $('#hand');
   $('#hand-panel').hidden = match.stage === 'selection';
   const handSummary = $('#hand-summary');
-  hand.replaceChildren();
   handSummary.replaceChildren();
   if (match.hand) {
     const resources = match.hand.resources.filter((card) => ['Metal', 'Energy', 'Crystal'].includes(card)).length;
@@ -643,10 +754,16 @@ function renderMatch() {
       box.append(caption, amount);
       handSummary.append(box);
     }
-    for (const [index, card] of match.hand.resources.entries()) {
+    const handKey = JSON.stringify(match.hand.resources);
+    const changed = hand.dataset.cards !== handKey;
+    const focusedCard = hand.contains(document.activeElement) ? document.activeElement.dataset.handIndex : undefined;
+    if (changed) hand.replaceChildren();
+    for (const [index, card] of changed ? match.hand.resources.entries() : []) {
       const power = !['Metal', 'Energy', 'Crystal'].includes(card);
       const item = button('', () => inspectCard({ name: card, type: power ? 'Power' : 'Resource', effect: cardEffects[card], index }));
       item.className = `hand-card${power ? ' power' : ''}`;
+      item.dataset.handIndex = String(index);
+      item.setAttribute('aria-label', `${card}, ${power ? 'Power' : 'Resource'}. Inspect card.`);
       const type = document.createElement('span');
       type.textContent = power ? 'Power' : 'Resource';
       const cardName = document.createElement('strong');
@@ -655,11 +772,22 @@ function renderMatch() {
       art.className = 'card-art';
       art.dataset.card = card.toLowerCase().replaceAll(' ', '-');
       art.setAttribute('aria-hidden', 'true');
-      item.append(type, art, cardName);
+      art.append(cardArtwork(card));
+      const effect = document.createElement('small');
+      effect.className = 'hand-card-effect';
+      effect.textContent = cardEffects[card];
+      item.append(type, art, cardName, effect);
       hand.append(item);
     }
     if (!match.hand.resources.length) hand.textContent = 'No Resource or Power cards.';
+    hand.dataset.cards = handKey;
+    if (changed && focusedCard !== undefined) {
+      const card = hand.querySelector(`[data-hand-index="${focusedCard}"]`);
+      if (card) card.focus();
+      else { $('#hand-panel h2').tabIndex = -1; $('#hand-panel h2').focus(); }
+    }
   } else {
+    delete hand.dataset.cards;
     hand.textContent = 'Reclaim a Seat to view your hand.';
   }
   renderEconomy(match, own, name);
@@ -700,6 +828,7 @@ function renderMatch() {
     supply.append(item);
   }
   $('#forfeit').hidden = (match.stage !== 'selection' && match.stage !== 'ready') || !own;
+  renderCommandBoard(match, state.seats);
 }
 
 function renderBattle() {
@@ -708,17 +837,20 @@ function renderBattle() {
   if (!watching) return;
   const match = state.match;
   const myTurn = !!match?.viewerId && match.currentTurn === match.viewerId && match.stage === 'ready';
-  $('#leave-battle').textContent = myTurn ? 'Your Turn - return to game' : match?.viewerId ? 'Back to command table' : 'Back to game';
+  $('#leave-battle').textContent = spectatorEntry ? 'Return to Lobby' : myTurn ? 'Your Turn - return to game' : match?.viewerId ? 'Back to command table' : 'Back to Lobby';
   $('#battle-status').textContent = myTurn
     ? 'Your Turn. Return to the game when you are ready.'
     : match ? $('#match-status').textContent : 'Waiting for the Host to start a Match.';
   stellarMap.render(match, state.seats);
+  renderPublicBoard();
 }
 
 function setWatching(value) {
   watching = value;
   for (const animation of projectiles) animation.cancel();
   stellarMap.clearEffects();
+  commandBoard?.clearEffects();
+  publicBoard?.clearEffects();
   render();
   (value ? $('#battle-title') : state?.match ? $('#fleet-title') : $('#watch-battle')).focus();
 }
@@ -731,7 +863,32 @@ function receiveState(data) {
 for (const control of [$('#watch-battle'), $('#fleet-watch-battle')]) {
   control.addEventListener('click', () => setWatching(true));
 }
-$('#leave-battle').addEventListener('click', () => setWatching(false));
+$('#leave-battle').addEventListener('click', () => {
+  if (spectatorEntry) location.assign('/');
+  else setWatching(false);
+});
+
+async function copySpectatorLink(source) {
+  const link = $('#spectator-link');
+  link.href = spectatorUrl(source);
+  link.textContent = link.href;
+  link.hidden = false;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(link.href);
+    $('#spectator-copy-status').textContent = 'Spectator link copied. No Seat required.';
+  } catch {
+    const selection = getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(link);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    $('#spectator-copy-status').textContent = 'Automatic copying is unavailable. Copy the spectator link below.';
+  }
+}
+for (const control of document.querySelectorAll('[data-copy-spectator]')) {
+  control.addEventListener('click', () => copySpectatorLink(spectatorInviteUrl));
+}
 
 function adjacentLiving(match, id) {
   const index = match.order.indexOf(id);
@@ -918,6 +1075,9 @@ async function showAddresses() {
     const response = await fetch('/join.json');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const entries = await response.json();
+    if (entries.length && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+      spectatorInviteUrl = entries[0].url;
+    }
     addresses.replaceChildren();
     for (const entry of entries) {
       const card = document.createElement('div');
@@ -949,7 +1109,8 @@ async function showAddresses() {
           copyStatus.textContent = 'Automatic copying is unavailable. Select and copy the player link above.';
         }
       });
-      card.append(link, copy, image, copyStatus);
+      const copySpectator = button('Copy spectator link', () => copySpectatorLink(entry.url));
+      card.append(link, copy, copySpectator, image, copyStatus);
       addresses.append(card);
     }
   } catch (error) {
@@ -966,13 +1127,13 @@ function resetForLobby(id) {
   resetLobbyId = id;
   credentials = undefined;
   seatConnected = false;
-  watching = false;
+  watching = spectatorEntry;
   requests = [];
   clearTimeout(playerRetry);
   stellarMap.clearEffects();
   for (const animation of projectiles) animation.cancel();
   message.textContent = 'A new Lobby is open. Previous saves are still available to the Host.';
-  try { localStorage.removeItem('seat'); }
+  try { if (!spectatorEntry) localStorage.removeItem('seat'); }
   catch (error) { message.textContent = `Could not clear the previous Seat: ${error.message}`; }
   $('#identity').textContent = 'A new Lobby is open. Request a Seat to join.';
   $('#private-code').hidden = true;
@@ -1205,11 +1366,13 @@ function finishExit(localOnly = false) {
   battleLog = [];
   stellarMap.clearEffects();
   stellarMap.render(null, []);
+  commandBoard?.clearEffects();
+  publicBoard?.clearEffects();
   for (const animation of projectiles) animation.cancel();
   const failures = [];
-  try { localStorage.removeItem('seat'); }
+  try { if (!spectatorEntry) localStorage.removeItem('seat'); }
   catch { failures.push('Seat identity from local storage'); }
-  try { sessionStorage.removeItem('hostToken'); }
+  try { if (!spectatorEntry) sessionStorage.removeItem('hostToken'); }
   catch { failures.push('Host access from session storage'); }
   for (const selector of ['#private-code', '#reset-code', '#identity', '#host-addresses', '#hand', '#hand-summary',
     '#trades', '#survey', '#build-resources', '#salvage-resources', '#match-log', '#battle-log', '#lobby-log',
@@ -1232,7 +1395,8 @@ function finishExit(localOnly = false) {
   const notice = localOnly ? ' The host could not confirm a Seat release; your Seat may still be reserved.' : '';
   $('#session-exited-message').textContent = (failures.length
     ? `Exited, but could not remove ${failures.join(' or ')}. Clear your browser's site data before sharing this device.`
-    : 'This device is signed out. The server and other players remain online.') + notice;
+    : spectatorEntry ? 'Spectating ended. Your saved player and Host access are unchanged.'
+      : 'This device is signed out. The server and other players remain online.') + notice;
   $('#session-exited').hidden = false;
   document.body.classList.add('session-exited');
   $('#session-exited-title').focus();
@@ -1253,7 +1417,8 @@ for (const trigger of document.querySelectorAll('[data-exit-session]')) {
         ? 'Leaving releases your Lobby Seat. Your saved Seat and Host access on this device will be cleared; the server stays online.'
         : credentials && !connectedSeat
           ? 'You are disconnected, so the Host cannot confirm releasing your Seat. Exiting clears this device only; your Seat may remain reserved.'
-          : 'Exiting clears saved Seat and Host access on this device. The server stays online.') +
+          : spectatorEntry ? 'End this spectator session. Saved Seat and Host access remain unchanged.'
+            : 'Exiting clears saved Seat and Host access on this device. The server stays online.') +
       (isHost || hostToken ? ' This also signs out Host controls in this tab.' : '');
     $('#exit-reconnect').hidden = !active || !credentials;
     $('#exit-reconnect').textContent = active && credentials
@@ -1285,6 +1450,7 @@ $('#exit-forfeit').addEventListener('click', () => {
 $('#return-to-game').addEventListener('click', () => {
   document.body.classList.remove('session-exited');
   $('#session-exited').hidden = true;
+  watching = spectatorEntry;
   $('#identity').textContent = 'You do not have a Seat yet.';
   connectPlayer();
 });
@@ -1366,7 +1532,7 @@ $('#rename-form').addEventListener('submit', (event) => {
 });
 showAddresses();
 connectPlayer();
-connectControl();
+if (!spectatorEntry) connectControl();
 fetch('/hosting.json').then((response) => {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
