@@ -87,6 +87,10 @@ main:has(#fleet:not([hidden])) { max-width: 1440px; display: flex; flex-directio
 #match-log { margin: 0; padding-left: 1.2rem; color: #9aa8c2; font-size: 11px; }
 #match-log li::marker { color: #70b8ff; }
 #actions { margin-top: 12px; }
+#action-panel { border-color: #758477; background: linear-gradient(160deg, #2b3d39, #202f32); }
+#action-help:not(:empty) { margin: 0 0 1rem; padding: .8rem 1rem; border: 1px solid #aa956b; border-radius: .6rem; background: #273b37; color: #fff3d4; font-size: .95rem; font-weight: 650; }
+#attack-cost { color: #4a4638; font-size: .8rem; }
+#planet-surface .covered-structure { display: block; color: #fff0c8; font-size: .65rem; line-height: 1.2; }
 #end-turn button { width: 100%; background: #243650; border: 1px solid #435671; color: #edf2ff; }
 #forfeit { justify-self: end; background: transparent; color: #ff887e; font-size: 11px; }
 .fleet-panel summary { cursor: pointer; }
@@ -596,7 +600,6 @@ body.session-exited main > :not(#session-exited) { display: none; }
 .fleet-side > .planet-card { background: linear-gradient(150deg, #314f45, #192f32); }
 .fleet-side #planet-surface { width: min(100%, 12rem); margin-bottom: 0; }
 .fleet-side .own-ability { font-size: .75rem; }
-#action-panel { border-color: #aa956b; }
 .hand { gap: .85rem; padding-top: .85rem; }
 .hand-card { position: relative; flex-basis: 10.5rem; min-height: 16rem; padding: .75rem; border: 2px solid #c1a977; background: linear-gradient(155deg, #f3e9c9, #d4c395); box-shadow: 0 6px 14px #060d1266, inset 0 0 0 3px #fff3; transition: transform .16s ease, box-shadow .16s ease; }
 .hand-card.power { border-color: #b397cf; background: linear-gradient(155deg, #e2d7ed, #a78fbd); }
@@ -625,6 +628,12 @@ body.session-exited main > :not(#session-exited) { display: none; }
   #turn-panel .resource-pile { flex-wrap: wrap; }
   #turn-panel .resource-box { flex: 1 1 9rem; }
   .hand-card { flex-basis: 9rem; min-height: 15rem; }
+  #action-panel { padding: .85rem; }
+  #action-help:not(:empty) { margin-bottom: .65rem; padding: .7rem; font-size: .9rem; }
+  .action-option { margin: .45rem 0; }
+  .action-option summary { min-height: 3.25rem; padding: .65rem; }
+  .action-option form > button { width: 100%; min-height: 2.8rem; }
+  #actions button, #exchange-actions button { min-height: 2.8rem; }
   .topbar-status { justify-content: flex-start; }
 }
 

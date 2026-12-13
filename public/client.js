@@ -149,6 +149,23 @@ function canTakeMainAction(match) {
   return match?.stage === 'ready' && !match.paused && match.currentTurn === match.viewerId &&
     match.turnStarted && !match.mainActionTaken && !match.defenseChoice && !match.surveyCandidates?.length;
 }
+
+function installedNames(player, location) {
+  return [player?.buildLocations?.[location], player?.coveredBuildLocations?.[location]].filter(Boolean);
+}
+
+function hasInstalled(player, name) {
+  return (player?.buildLocations || []).some((_, location) => installedNames(player, location).includes(name));
+}
+
+function buildableLocations(match, player, design) {
+  return (player?.buildLocations || []).flatMap((installed, location) => {
+    if (!installed) return [location];
+    if (design?.role !== 'Defense' || player.coveredBuildLocations?.[location]) return [];
+    const installedRole = match.supply.find((card) => card.name === installed)?.role;
+    return installedRole === 'Defense' ? [] : [location];
+  });
+}
 try {
   hintsDismissed = localStorage.getItem('space-wars-hide-hints') === 'true';
 } catch (error) {
@@ -194,14 +211,15 @@ function inspectCard({ name, type, effect, cost, index, available }) {
     const own = match?.players.find((player) => player.id === match.viewerId);
     const design = match?.supply.find((card) => card.name === name);
     const payment = design && match.hand ? buildPayment(design, match.hand) : null;
+    const sites = match && own && design ? buildableLocations(match, own, design) : [];
     const canBuild = available > 0 && payment?.affordable && canTakeMainAction(match) &&
-      own?.buildLocations.some((site) => !site);
+      sites.length > 0;
     actions.append(button('Choose for build', () => {
       const current = state?.match;
       const currentDesign = current?.supply.find((card) => card.name === name);
       const currentPlayer = current?.players.find((player) => player.id === current.viewerId);
       if (!currentDesign?.available || !current?.hand || !buildPayment(currentDesign, current.hand).affordable ||
-          !canTakeMainAction(current) || !currentPlayer?.buildLocations.some((site) => !site)) {
+          !canTakeMainAction(current) || !buildableLocations(current, currentPlayer, currentDesign).length) {
         message.textContent = 'This structure is no longer available to build.';
         dialog.close();
         return;
@@ -210,6 +228,7 @@ function inspectCard({ name, type, effect, cost, index, available }) {
       dialog.close();
       $('#build-option').open = true;
       $('#build-structure').value = name;
+      renderBuildLocations(current, currentPlayer, currentDesign);
       updateBuildPayment(true);
       $('#build-structure').focus();
     }, !canBuild));
@@ -217,7 +236,9 @@ function inspectCard({ name, type, effect, cost, index, available }) {
       const reason = document.createElement('p');
       reason.textContent = available < 1 ? 'This structure is out of supply.' :
         payment && !payment.affordable ? paymentDescription(payment) :
-        own && !own.buildLocations.some((site) => !site) ? 'You need an empty build site.' :
+        own && !sites.length ? design?.role === 'Defense'
+          ? 'No open site or eligible non-Defense Structure to cover.'
+          : 'You need an empty build site.' :
           'Build during your turn, before taking a main action and after any required choice.';
       actions.append(reason);
     }
@@ -409,9 +430,9 @@ syncAudioControls();
 
 const planetAbilities = {
   Hermes: 'Draw one additional Resource/Power card on each even-numbered own Turn.',
-  Endor: 'Start with five Build locations and pay printed Structure credit costs.',
-  Arak: 'Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense. Defensive Structures cost 150%.',
-  Gem: 'Structures cost 65%; reduce only the normal Turn-start Space-credit draw by one, minimum zero.',
+  Endor: 'Start with five Build locations; Structures built here cost 130% of printed credits.',
+  Arak: 'Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense. Defensive Structures built here cost 160%.',
+  Gem: 'Structures cost 65%; gain 1 Space credit at normal Turn start instead of 2.',
 };
 const planetStrengths = {
   Hermes: 'More resources',
@@ -673,15 +694,15 @@ function renderMatch() {
     ? 'Choose a planet when your turn arrives. Each has a different ability.'
     : match.defenseChoice ? 'Resolve the defense choice before continuing.'
       : match.surveyCandidates?.length ? 'Choose a card from your survey to start your turn.'
-        : myTurn ? 'Inspect your cards, then choose one main action. Select an empty site to build.'
+        : myTurn ? 'Choose one main action below; a Defense can cover an installed non-Defense Structure.'
           : 'Inspect your cards and planets while you wait. You can propose a trade at any time.';
   $('#action-help').textContent = match.paused ? 'Waiting for a disconnected player.'
     : match.stage !== 'ready' ? 'Actions become available after planet selection.'
       : match.defenseChoice ? 'Resolve the defense choice first.'
         : !myTurn ? 'Actions become available on your turn. Trades can be proposed anytime.'
           : match.surveyCandidates?.length ? 'Choose a survey card first.'
-            : match.mainActionTaken ? 'Main action complete. End your turn when ready.'
-              : 'Choose one main action. You may play one power card first.';
+            : match.mainActionTaken ? 'Your main action is complete. End your turn using the button above.'
+              : 'Choose one action below. You may play one Power card first.';
   const order = $('#turn-order');
   order.replaceChildren();
   const opponents = $('#opponents');
@@ -710,7 +731,7 @@ function renderMatch() {
         $('#attack-form').scrollIntoView({ behavior: 'auto', block: 'nearest' });
       }, match.stage !== 'ready' || match.paused || !myTurn || !match.turnStarted || match.mainActionTaken ||
         !!match.defenseChoice || !!match.surveyCandidates?.length ||
-        !own?.buildLocations.some((card) => card === 'Pulse Cannon' || card === 'Attack Missile') ||
+        !['Pulse Cannon', 'Attack Missile'].some((weapon) => hasInstalled(own, weapon)) ||
         !adjacent.includes(id) || player.forfeited);
       targetButton.className = 'opponent-select';
       const avatar = document.createElement('span');
@@ -727,7 +748,9 @@ function renderMatch() {
       const sites = document.createElement('div');
       sites.className = 'opponent-sites';
       for (const [siteIndex, structure] of player.buildLocations.entries()) {
-        const site = button(`Site ${siteIndex + 1}: ${structure || 'empty'}`, () => {
+        const covered = player.coveredBuildLocations?.[siteIndex];
+        const siteName = structure ? `${structure}${covered ? ` over ${covered}` : ''}` : 'empty';
+        const site = button(`Site ${siteIndex + 1}: ${siteName}`, () => {
           $('#attack-option').open = true;
           $('#attack-target').value = id;
           renderAttackLocations(match, id);
@@ -797,11 +820,20 @@ function renderMatch() {
     number.textContent = String(index + 1).padStart(2, '0');
     const label = document.createElement('span');
     label.textContent = '+';
-    const siteDescription = `Site ${index + 1}: ${structure || 'empty build site'}`;
+    const covered = own?.coveredBuildLocations?.[index];
+    const siteDescription = `Site ${index + 1}: ${structure ? `${structure}${covered ? ` covering ${covered}` : ''}` : 'empty build site'}`;
     site.setAttribute('aria-label', siteDescription);
     site.title = siteDescription;
     site.append(number);
-    if (structure) site.append(structureArtwork(structure));
+    if (structure) {
+      site.append(structureArtwork(structure));
+      if (covered) {
+        const coveredLabel = document.createElement('span');
+        coveredLabel.className = 'covered-structure';
+        coveredLabel.textContent = `over ${covered}`;
+        site.append(coveredLabel);
+      }
+    }
     else site.append(label);
     surface.append(site);
   }
@@ -979,10 +1011,46 @@ function renderAttackLocations(match, targetId) {
   const previous = select.value;
   select.replaceChildren(new Option('Planet', 'planet'));
   const target = match.players.find((player) => player.id === targetId);
-  for (const [index] of (target?.buildLocations || []).entries()) {
-    select.add(new Option(`Build location ${index + 1}`, `site:${index}`));
+  for (const [index, structure] of (target?.buildLocations || []).entries()) {
+    const covered = target.coveredBuildLocations?.[index];
+    const label = structure ? `${structure}${covered ? ` over ${covered}` : ''}` : 'empty';
+    select.add(new Option(`Site ${index + 1}: ${label}`, `site:${index}`));
   }
   if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+}
+
+function renderBuildLocations(match, own, design) {
+  const select = $('#build-location');
+  const previous = select.value;
+  select.replaceChildren();
+  for (const index of buildableLocations(match, own, design)) {
+    const covered = own.coveredBuildLocations?.[index];
+    const label = covered ? `Site ${index + 1}: cover ${covered}`
+      : own.buildLocations[index] ? `Site ${index + 1}: overlay Defense`
+        : `Site ${index + 1}`;
+    select.add(new Option(label, String(index)));
+  }
+  if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+}
+
+function updateAttackPayment(match, own) {
+  const index = Number($('#attack-weapon').value);
+  const weapon = installedNames(own, index).find((name) =>
+    name === 'Pulse Cannon' || name === 'Attack Missile');
+  const repeatedMissile = weapon === 'Attack Missile' && own.missileLaunches > 0;
+  const energy = match.hand?.resources.filter((card) => card === 'Energy').length ?? 0;
+  const crystals = match.hand?.resources.filter((card) => card === 'Crystal').length ?? 0;
+  const affordable = !!weapon && energy >= (repeatedMissile ? 2 : 1) &&
+    (!repeatedMissile || crystals >= 1);
+  const cost = repeatedMissile
+    ? 'Cost: 1 Energy to use the weapon, plus 1 Energy and 1 Crystal for a repeat missile.'
+    : 'Cost: 1 Energy card to use this weapon.';
+  const missing = [];
+  if (energy < (repeatedMissile ? 2 : 1)) missing.push(`${(repeatedMissile ? 2 : 1) - energy} Energy`);
+  if (repeatedMissile && crystals < 1) missing.push('1 Crystal');
+  $('#attack-cost').textContent = `${cost}${missing.length ? ` Need ${missing.join(' and ')}.` : ''}`;
+  $('#attack-form button[type="submit"]').disabled = !canTakeMainAction(match) ||
+    !weapon || !$('#attack-target').options.length || !affordable;
 }
 
 function renderEconomy(match, own, name) {
@@ -1003,6 +1071,16 @@ function renderEconomy(match, own, name) {
   exchangeActions.replaceChildren();
   if (own && match.stage === 'ready') {
     actions.append(button('Draw instead', () => send(playerSocket, { type: 'draw' }), !canAct));
+    for (const [location] of (own.buildLocations || []).entries()) {
+      if (!installedNames(own, location).includes('Greenhouse')) continue;
+      const noCrystal = !match.hand?.resources.includes('Crystal');
+      const atMaximum = own.life >= 4;
+      const label = atMaximum ? `Life at maximum · Site ${location + 1}`
+        : noCrystal ? `Need Crystal · Site ${location + 1}`
+          : `Use Greenhouse · Site ${location + 1}`;
+      actions.append(button(label, () => send(playerSocket, { type: 'use-greenhouse', location }),
+        !canAct || noCrystal || atMaximum));
+    }
     for (const [index, card] of match.hand.resources.entries()) {
       if (['Metal', 'Energy', 'Crystal'].includes(card)) {
         exchangeActions.append(button(`Exchange ${card} for credit`, () => send(playerSocket, { type: 'exchange', index }), !canAct));
@@ -1015,15 +1093,21 @@ function renderEconomy(match, own, name) {
   const target = $('#attack-target');
   const oldWeapon = weapon.value;
   const oldTarget = target.value;
-  const weapons = (own?.buildLocations || []).flatMap((card, index) =>
-    card === 'Pulse Cannon' || card === 'Attack Missile' ? [{ card, index }] : []);
+  const weapons = (own?.buildLocations || []).flatMap((_, index) => {
+    const card = installedNames(own, index).find((name) =>
+      name === 'Pulse Cannon' || name === 'Attack Missile');
+    return card ? [{ card, index }] : [];
+  });
+  const energy = match.hand?.resources.filter((card) => card === 'Energy').length ?? 0;
   $('#attack-reason').textContent = !weapons.length ? 'Build a weapon to attack.'
-    : !adjacentLiving(match, match.viewerId).length ? 'No living targets in range.'
-      : 'Select a weapon and a target in range.';
+    : energy < 1 ? 'Need an Energy card to launch a weapon.'
+      : !adjacentLiving(match, match.viewerId).length ? 'No living targets in range.'
+        : 'Select a weapon and a target in range.';
+  const canBuildSomewhere = own && match.supply.some((design) => buildableLocations(match, own, design).length);
   $('#build-reason').textContent = match.stage !== 'ready' ? 'Choose a planet before building.'
-    : own && !own.buildLocations.some((site) => !site)
-    ? 'No empty build sites. Salvage a structure to make room.'
-    : 'Choose a structure and an empty site. Required resources are paid automatically.';
+    : own && !canBuildSomewhere
+      ? 'No open site or eligible Defense overlay. Salvage a Structure to make room.'
+      : 'Choose a Structure and an open site; a Defense can cover one non-Defense Structure.';
   weapon.replaceChildren();
   for (const entry of weapons) weapon.add(new Option(`Site ${entry.index + 1}: ${entry.card}`, String(entry.index)));
   if ([...weapon.options].some((option) => option.value === oldWeapon)) weapon.value = oldWeapon;
@@ -1031,9 +1115,10 @@ function renderEconomy(match, own, name) {
   for (const id of adjacentLiving(match, match.viewerId)) target.add(new Option(name(id), id));
   if ([...target.options].some((option) => option.value === oldTarget)) target.value = oldTarget;
   renderAttackLocations(match, target.value);
-  for (const input of attack.querySelectorAll('select, button')) {
+  for (const input of attack.querySelectorAll('select')) {
     input.disabled = !canAct || !weapons.length || !target.options.length;
   }
+  updateAttackPayment(match, own);
   const survey = $('#survey');
   survey.replaceChildren();
   for (const [index, card] of (match.surveyCandidates || []).entries()) {
@@ -1054,10 +1139,8 @@ function renderEconomy(match, own, name) {
     option.disabled = !card.available || !payment?.affordable;
     structure.add(option);
   }
-  for (const [index, card] of (own?.buildLocations || []).entries()) {
-    if (!card) location.add(new Option(`Site ${index + 1}`, String(index)));
-  }
   if ([...structure.options].some((option) => option.value === oldStructure && !option.disabled)) structure.value = oldStructure;
+  renderBuildLocations(match, own, match.supply.find((card) => card.name === structure.value));
   if ([...location.options].some((option) => option.value === oldLocation)) location.value = oldLocation;
   updateBuildPayment(structure.value !== oldStructure || !$('#build-credits').value);
   for (const input of build.querySelectorAll('select, button, #build-credits')) input.disabled = !canAct;
@@ -1068,7 +1151,7 @@ function renderEconomy(match, own, name) {
   const oldSalvage = salvageLocation.value;
   salvageLocation.replaceChildren();
   for (const [index, card] of (own?.buildLocations || []).entries()) {
-    if (card) salvageLocation.add(new Option(`Site ${index + 1}: ${card}`, String(index)));
+    if (card) salvageLocation.add(new Option(`Site ${index + 1}: ${card}${own.coveredBuildLocations?.[index] ? ` over ${own.coveredBuildLocations[index]}` : ''}`, String(index)));
   }
   if ([...salvageLocation.options].some((option) => option.value === oldSalvage)) salvageLocation.value = oldSalvage;
   renderSalvageResources(match, own, canAct);
@@ -1111,7 +1194,7 @@ function updateBuildPayment(resetCredits) {
   const match = state.match;
   const own = match.players.find((player) => player.id === match.viewerId);
   $('#build-form button[type="submit"]').disabled = !canTakeMainAction(match) || !payment?.affordable ||
-    !design.available || !own?.buildLocations.some((site) => !site);
+    !design.available || !buildableLocations(match, own, design).length;
 }
 
 function renderSalvageResources(match, own, canAct) {
@@ -1120,7 +1203,8 @@ function renderSalvageResources(match, own, canAct) {
   const name = own?.buildLocations[Number($('#salvage-location').value)];
   const design = match.supply.find((card) => card.name === name);
   const resources = design ? Object.entries(design.cost).flatMap(([card, count]) => Array(count).fill(card)) : [];
-  const recycling = (own?.buildLocations || []).filter((card) => card === 'Recycling Centre').length;
+  const recycling = (own?.buildLocations || []).filter((card) => card === 'Recycling Centre').length +
+    (own?.coveredBuildLocations || []).filter((card) => card === 'Recycling Centre').length;
   const count = Math.min(resources.length, Math.floor(resources.length / 2) + recycling);
   $('#salvage-count').textContent = design ? `Choose ${count} Resource card${count === 1 ? '' : 's'} from the original payment. Refund: ${Math.floor(design.credits / 2)} Space credits.` : 'No installed Structure.';
   for (const card of resources) {
@@ -1528,7 +1612,18 @@ $('#reclaim-form').addEventListener('submit', (event) => {
   send(playerSocket, { type: 'reclaim', name: $('#reclaim-name').value, code: $('#reclaim-code').value });
 });
 $('#start').addEventListener('click', () => send(controlSocket, { type: 'start' }));
-$('#build-structure').addEventListener('change', () => updateBuildPayment(true));
+$('#build-structure').addEventListener('change', () => {
+  const match = state?.match;
+  const own = match?.players.find((player) => player.id === match.viewerId);
+  const design = match?.supply.find((card) => card.name === $('#build-structure').value);
+  if (match) renderBuildLocations(match, own, design);
+  updateBuildPayment(true);
+});
+$('#attack-weapon').addEventListener('change', () => {
+  const match = state?.match;
+  const own = match?.players.find((player) => player.id === match.viewerId);
+  if (match) updateAttackPayment(match, own);
+});
 $('#build-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const match = state?.match;
@@ -1538,7 +1633,7 @@ $('#build-form').addEventListener('submit', (event) => {
   const location = Number($('#build-location').value);
   const credits = Number($('#build-credits').value);
   if (!canTakeMainAction(match) || !design?.available || !payment?.affordable ||
-      !$('#build-location').value || !own || own.buildLocations[location] !== null ||
+      !$('#build-location').value || !own || !buildableLocations(match, own, design).includes(location) ||
       !Number.isSafeInteger(credits) || credits < payment.credits || credits > match.hand.credits) {
     message.textContent = 'The build is no longer available. Check the structure, site and payment.';
     return;

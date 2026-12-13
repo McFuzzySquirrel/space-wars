@@ -15,6 +15,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 - HTTPS advertised origins for operator-managed reverse proxies; direct HTTP requires a trusted or protected network path.
 - Local, host-authoritative LAN play for two to four browser clients, with Host-approved Seats and private reconnect codes.
 - Planet selection and abilities, Resource/Power and credit decks, Structures, trades, combat, and Match resolution.
+- Greenhouse life recovery, defensive Structure overlays, and Energy-paid weapon launches with reduced repeat-missile costs.
 - Host-local saves, completed-Turn checkpoints, explicit loading, and Seat recovery.
 - Private LAN host-control links and QR codes for managing the Match from another device.
 - Public stellar map with installation/defense readouts, missile routes, and automatic viewing after an authoritative Turn advance.
@@ -29,12 +30,14 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 - End Turn moves into a sticky top Turn bar, with explanations for disabled states and no restriction on optional trades.
 - Public broadcast map uses the shared Three.js tabletop board with synchronized inspection, Turn-following telemetry and an SVG fallback.
 - Battlefield-first command table with compact Turn/resource status, adjacent Planet sites/actions and illustrated Resource/Power cards; confirmed build, Power and strike events have brief visual feedback.
+- Action-first command controls that keep the current step prominent and move ahead of the battlefield on narrow screens.
 - Removed visible numbering from all battle chronicles while retaining newest-first history and Turn-order numbering.
 
 - The stellar map clearly identifies the inspected Planet and exposes the active Turn in Planet labels, including to screen readers.
 - The Host can release its Lobby Seat and administer a Match without occupying a player slot.
 - Replaced the short live battle feed with a story-driven public chronicle available throughout the Match and in the Lobby afterward, including after reconnecting.
 - Expanded the in-game How to play guide with Planet ability effects, timing, and pricing examples.
+- Reduced the starting credit balance and ordinary Turn income; updated Endor and Arak Structure credit surcharges.
 - Refreshed the showcase with the 3D command table, immersive spectator map and desktop/mobile readouts.
 - Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
 - Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.

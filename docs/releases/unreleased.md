@@ -12,12 +12,15 @@ The current working tree provides a host-authoritative browser card battle with 
 - Two to four players join through Host-approved Seats and select distinct Planets.
 - Exit a session, release a Lobby Seat, or leave/forfeit a Match; the Host can sign out without stopping the server or occupying a Seat.
 - Build, trade, and battle with inspectable cards, Planet abilities, and a story-driven public battle chronicle that survives reconnects.
+- Start with 5 credits and gain 2 per ordinary Turn (Gem gains 1); a new Greenhouse heals at a Crystal cost, while defensive Structures can cover and protect existing installations.
+- Pay 1 Energy for every weapon launch; repeat Attack Missiles also consume half their printed Resource recipe, rounded up. Endor and Arak Structure surcharges are increased.
 - Consult the expanded in-game guide for Planet ability timing, effects, and credit-price examples.
 - Enable optional background music and confirmed-event sounds with independent volume controls.
 - Recover interrupted music with **Resume music** without resetting volumes; unexpected media ends restart while audio remains enabled.
 - Use a live Three.js stellar board on the command table, with planet inspection, Structure/Defense readouts, missile paths and pan/zoom controls; existing game actions stay in the accessible DOM.
 - Share a direct spectator link that leaves saved Seat/Host credentials unused, watch the same Three.js board publicly, and return explicitly to the Lobby.
 - Use a battlefield-first command table with an illustrated hand, adjacent actions/Planet sites, confirmed-event feedback and unnumbered chronicles.
+- Follow a prominent next-action prompt above the battlefield, with mobile controls surfaced before the large board.
 - Keep End Turn visible in a sticky top Turn bar with legal-state explanations; optional trades do not block ending.
 - Fill the spectator browser viewport with tabletop visuals and one collapsible Planet/Player/flight/chronicle readout at a time; no native fullscreen or orientation lock is requested.
 - Watch the public stellar map with a clear inspected-Planet readout, active-Turn labels, installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
@@ -56,6 +59,8 @@ The background-music compatibility fix requires the updated server; rebuild an e
 - Public HTTPS requires an externally configured reverse proxy with WebSocket support; the CLI does not configure DNS, TLS or routers.
 
 ## Validation
+
+The game-update changes passed all 99 tests and `npm run typecheck`. The regenerated A4 printables contain 18 card pages, 7 component pages and 5 rules pages; physical printing and tabletop playtesting remain unverified. Chrome screenshots checked the Lobby at 1280x800 and 390x844, but did not capture a live Match at mobile width. Static Impeccable detection reported one existing one-sided chronicle border in `public/style.css`; its URL-rendering scan could not run because Puppeteer is not installed.
 
 The refreshed showcase was captured from an isolated seeded Match, with desktop and mobile 3D boards, spectator entry and public readouts. Its GIF is sped up to keep the tour short; the WebM retains the original recording pace.
 

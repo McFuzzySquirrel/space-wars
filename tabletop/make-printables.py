@@ -13,16 +13,16 @@ INK = (0.12, 0.19, 0.25)
 PALE = (0.90, 0.95, 0.96)
 PLANETS = {
     "Hermes": ((0.80, 0.47, 0.32), "Extra Resource/Power draw on your even turns.", 4),
-    "Endor": ((0.38, 0.66, 0.49), "Five build sites; pay printed Structure prices.", 5),
-    "Arak": ((0.69, 0.35, 0.42), "40% chance to ignore a Defense; Defense costs 150%.", 4),
-    "Gem": ((0.54, 0.49, 0.72), "Structures cost 65%; normal credit draw is reduced by 1.", 4),
+    "Endor": ((0.38, 0.66, 0.49), "Five build sites; Structures cost 130% of printed credits.", 5),
+    "Arak": ((0.69, 0.35, 0.42), "40% chance to ignore a Defense; Defense costs 160%.", 4),
+    "Gem": ((0.54, 0.49, 0.72), "Structures cost 65%; gain 1 normal credit instead of 2.", 4),
 }
 
 # Title, type, copies, price, player-facing effect.
 CARDS = [
     ("Metal", "RESOURCE", 20, "", "Pay this Resource when building a Structure."),
-    ("Energy", "RESOURCE", 20, "", "Pay this Resource when building a Structure."),
-    ("Crystal", "RESOURCE", 20, "", "Pay this Resource when building a Structure."),
+    ("Energy", "RESOURCE", 20, "", "Pay this Resource to build or launch a weapon."),
+    ("Crystal", "RESOURCE", 20, "", "Pay to build a Structure or use a Greenhouse."),
     ("Supply Cache", "POWER", 4, "", "Draw one additional Resource/Power card."),
     ("Overcharge", "POWER", 4, "", "Your next attack this turn deals 1 extra damage."),
     ("Breach", "POWER", 4, "", "Your next attack this turn ignores 1 Defense."),
@@ -30,14 +30,15 @@ CARDS = [
     ("1 Credit", "CREDIT DRAW", 12, "", "Add 1 to your credit balance, then discard this card."),
     ("5 Credits", "CREDIT DRAW", 12, "", "Add 5 to your credit balance, then discard this card."),
     ("10 Credits", "CREDIT DRAW", 12, "", "Add 10 to your credit balance, then discard this card."),
-    ("Pulse Cannon", "WEAPON", 2, "Metal 1 + 3 credits", "Attack an adjacent living planet or site for 2 immediate damage."),
-    ("Attack Missile", "WEAPON", 2, "Energy 2, Crystal 1 + 10 credits", "Attack for 3 damage at the start of your next turn slot."),
+    ("Pulse Cannon", "WEAPON", 2, "Metal 1 + 3 credits", "Discard 1 Energy to attack an adjacent planet or site for 2 immediate damage."),
+    ("Attack Missile", "WEAPON", 2, "Energy 2, Crystal 1 + 10 credits", "Discard 1 Energy to launch for 3 delayed damage. First launch is free; later launches also cost half the recipe, rounded up."),
     ("Ablative Plating", "DEFENSE", 2, "Energy 1 + 3 credits", "While installed, gain 1 Defense."),
     ("Deflector Array", "DEFENSE", 2, "Metal 1, Crystal 2 + 10 credits", "Destroy this to redirect an incoming planet strike to a random adjacent living player."),
     ("Credit Foundry", "ECONOMY", 2, "Crystal 1, Energy 1 + 15 credits", "Draw one extra credit card at the start of your turn."),
     ("Mine", "ECONOMY", 2, "Metal 1, Energy 1 + 15 credits", "Draw one extra Resource/Power card at the start of your turn."),
     ("Recycling Centre", "UTILITY", 2, "Metal 2, Crystal 1 + 10 credits", "On salvage, recover one extra original Resource, up to the amount paid."),
     ("Survey Array", "UTILITY", 2, "Crystal 1 + 3 credits", "Choose your normal Resource/Power draw from the top two cards, plus one per extra Survey Array. Return unchosen cards in order."),
+    ("Greenhouse", "UTILITY", 2, "Metal 2 + 5 credits", "As your Main action, discard 1 Crystal to gain 1 life, up to 4."),
 ]
 
 
@@ -168,7 +169,7 @@ def make_mat(doc, name, color, ability, sites):
     doc.circle(35 * MM, 48 * MM, 15 * MM, color)
     doc.circle(30 * MM, 43 * MM, 5 * MM, tuple(min(1, c + 0.19) for c in color), stroke=None)
     doc.wrapped(57 * MM, 36 * MM, ability, 42, size=11, leading=15, bold=True)
-    doc.text(57 * MM, 55 * MM, "Life:    3  /  2  /  1  /  0", 11, True)
+    doc.text(57 * MM, 55 * MM, "Life:  4  /  3  /  2  /  1  /  0", 11, True)
     doc.text(12 * MM, 76 * MM, "BUILD SITES", 12, True)
     doc.text(12 * MM, 83 * MM, "Place Structures beside the mat; tuck paid Resources underneath.", 9)
     for index in range(sites):

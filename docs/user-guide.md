@@ -30,13 +30,13 @@ Select **How to play** in the Lobby or command table for a quick rules and contr
 
 1. The Host starts the Match when two to four seated players are connected. The roster then locks.
 2. Players choose distinct Planets in the randomized order shown. Review the ability cards before choosing; the battlefield and **Planet abilities** reference show abilities during play.
-3. On your Turn, choose a Main action: draw, exchange a Resource card, build, salvage, attack, or complete an eligible Structure trade. Available controls and card details explain the current choices and costs. You may play at most one Power card before your Main action. End the Turn after taking your Main action.
-4. Select a card in your hand or the illustrated Structure supply to inspect it. Structures you cannot afford are grayed out but can still be inspected; their details show what you need. Select your Planet's sites for building or salvage, or use the action controls. When building, choose an affordable Structure and an empty site: the required Resource cards are selected automatically, and the required Space credits are prefilled. You may spend more credits if you wish; overpayment is spent. Attacks offer legal targets and, where applicable, a target site.
+3. On your Turn, follow the highlighted **Your next step** panel. Choose a Main action: draw, exchange a Resource card, build, salvage, attack, use a Greenhouse, or complete an eligible Structure trade. You may play at most one Power card before your Main action. End the Turn after taking your Main action.
+4. Select a card in your hand or the illustrated Structure supply to inspect it. Structures you cannot afford are grayed out but can still be inspected; their details show what you need. Select your Planet's sites for building or salvage, or use the action controls. When building, choose an affordable Structure and an open site; a Defense can instead cover one installed non-Defense Structure. Required Resource cards are selected automatically, and the required Space credits are prefilled. You may spend more credits if you wish; overpayment is spent. Attacks offer legal targets and, where applicable, a target site.
 5. To trade, open **Request trade**, specify cards and/or Space credits and any Structure sites, and submit. Nothing transfers until the recipient accepts. Structure transfers require a valid open destination and the proposer's unused Main action.
 
 The Battlefield also has a live 3D stellar board. Select a labeled Planet to inspect its owner, Life, Defense and installed Structures. Drag the board to pan or scroll to zoom; the zoom buttons and **Reset** control also work with the keyboard. Use the existing Planet sites, opponent cards and action panel to perform game actions—the 3D view never changes Match state by itself. If WebGL is unavailable, the board reports that and the Battlefield controls remain usable.
 
-The command table puts Turn/resource status above the Battlefield, with your Planet sites and actions alongside it on larger screens and your illustrated hand below. Resource and Power cards show distinct artwork and a short effect description; open a card for its full details. Draw, build, Power and impact feedback follows confirmed events. Chronicles have no visible list numbers and keep the newest event first.
+The command table puts Turn/resource status and **Your next step** above the Battlefield. On mobile, the action controls appear before the large board so you can find the next move without scrolling past it. Resource and Power cards show distinct artwork and a short effect description; open a card for its full details. Draw, build, Greenhouse and impact feedback follows confirmed events. Chronicles have no visible list numbers and keep the newest event first.
 
 **End Turn** stays in the top Turn bar as you scroll the command table. It becomes available after your Main action and any required Survey/Defense choice, while the Match is connected, unpaused and on your Turn. Disabled controls explain what is needed. Optional trades remain available; finish them before ending if desired.
 
@@ -47,9 +47,17 @@ The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it 
 Abilities apply automatically throughout the Match; choose a different Planet each game to try another strategy. Price changes affect only Space credits, not required Resource cards.
 
 - **Hermes:** Draw one extra Resource/Power card at the start of every even-numbered own Turn (second, fourth, and so on), in addition to normal and Mine draws.
-- **Endor:** Five Build locations instead of four allow one more installed Structure; printed credit prices apply.
-- **Arak:** Each weapon strike has a 40% chance to let Arak choose one active Defense to ignore. Delayed missiles check at impact; redirected strikes check the new target. Ablative Plating and an active Shield each provide one Defense. A Deflector Array redirects a Planet-targeting strike before this check. Defensive Structures cost 150% of printed credits, rounded up: 3 costs 5 and 10 costs 15.
-- **Gem:** All Structures cost 65% of printed credits, rounded up: 3 costs 2, 10 costs 7 and 15 costs 10. Reduce only the normal Turn-start credit draw by 1, to a minimum of zero; setup, exchange and Credit Foundry draws are unaffected.
+- **Endor:** Five Build locations instead of four allow one more installed Structure. Structures built on Endor cost 130% of printed credits, rounded up (3 costs 4; 10 costs 13).
+- **Arak:** Each weapon strike has a 40% chance to let Arak choose one active Defense to ignore. Delayed missiles check at impact; redirected strikes check the new target. Ablative Plating and an active Shield each provide one Defense. A Deflector Array redirects a Planet-targeting strike before this check. Defensive Structures built on Arak cost 160% of printed credits, rounded up (3 costs 5; 10 costs 16).
+- **Gem:** All Structures cost 65% of printed credits, rounded up: 3 costs 2, 10 costs 7 and 15 costs 10. Gain 1 Space credit at normal Turn start instead of 2. Credit Foundry and Resource-for-credit draws are unaffected.
+
+### Credits, weapons and Greenhouse
+
+Each Player starts with 5 Space credits and gains 2 at the start of each ordinary Turn; Gem gains 1 instead. Credit Foundry still draws an extra credit card at Turn start, and exchanging a Resource for credits still draws a credit card. The normal income is fixed, not a draw from the credit deck.
+
+Every weapon launch consumes one Energy card from your hand. Your first Attack Missile launch per Match has no extra missile-resource cost; each later launch also costs 1 Energy and 1 Crystal (half its printed recipe, rounded up per Resource). That repeat-missile cost is in addition to the Energy required to use the weapon.
+
+Greenhouse costs 2 Metal and 5 credits to build. As your Main action, choose an installed Greenhouse and discard one Crystal to gain 1 life, up to 4 life. A Defense may cover one non-Defense Structure at a site; only one Defense can cover a site. A strike that destroys an overlay removes the Defense and leaves the covered Structure installed. Salvaging the overlay also leaves the covered Structure in place.
 
 ### Continue or start another game
 

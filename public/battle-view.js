@@ -14,6 +14,7 @@ export function battleEventText(event, seats) {
   if (event.kind === 'build') return `${name(event.player)} brings ${event.structure} online at site ${event.location + 1}.`;
   if (event.kind === 'salvage') return `${name(event.player)} dismantles ${event.structure} at site ${event.location + 1} for salvage.`;
   if (event.kind === 'exchange') return `${name(event.player)} exchanges a resource for credits.`;
+  if (event.kind === 'greenhouse') return `${name(event.player)} uses a Greenhouse at site ${event.location + 1} and gains 1 life.`;
   if (event.kind === 'launch') return event.delayed
     ? `${name(event.player)} launches a missile toward ${name(event.target)}. Impact awaits a later turn.`
     : `${name(event.player)} opens fire on ${name(event.target)}.`;
@@ -22,7 +23,7 @@ export function battleEventText(event, seats) {
   if (event.kind === 'forfeit') return `${name(event.player)} forfeits and leaves the battle.`;
   if (event.kind === 'strike') {
     if (event.location !== undefined) return event.destroyed
-      ? `Impact! ${name(event.target)} loses the structure at site ${event.location + 1}.`
+      ? `Impact! ${name(event.target)} loses ${event.structure || 'the structure'} at site ${event.location + 1}${event.covered ? `; ${event.covered} remains intact` : ''}.`
       : `The strike at ${name(event.target)}'s site ${event.location + 1} destroys no structure.`;
     return event.damage
       ? `Impact! ${name(event.target)} loses ${event.damage} life.`
@@ -161,7 +162,9 @@ export class StellarMap {
       node.classList.toggle('is-eliminated', !!player?.forfeited);
       node.classList.toggle('is-unclaimed', !player);
       const defenses = player && !player.forfeited
-        ? player.buildLocations.filter((name) => name === 'Ablative Plating' || name === 'Deflector Array') : [];
+        ? player.buildLocations.flatMap((name, index) =>
+          [name, player.coveredBuildLocations?.[index]].filter((structure) =>
+            structure === 'Ablative Plating' || structure === 'Deflector Array')) : [];
       const protectedPlanet = !!player && !player.forfeited && (player.shielded || defenses.length > 0);
       node.classList.toggle('is-protected', protectedPlanet);
       const installations = node.querySelector('.world-installations');
@@ -171,6 +174,12 @@ export class StellarMap {
           if (!structure) return;
           const angle = -Math.PI / 2 + 2 * Math.PI * index / player.buildLocations.length;
           const icon = svg('svg', { viewBox: '0 0 64 64', class: 'world-installation' });
+          const covered = player.coveredBuildLocations?.[index];
+          if (covered) {
+            const title = svg('title', {});
+            title.textContent = `${structure} protects ${covered}`;
+            icon.append(title);
+          }
           icon.style.left = `${50 + 50 * Math.cos(angle)}%`;
           icon.style.top = `${50 + 50 * Math.sin(angle)}%`;
           icon.append(svg('use', { href: `#structure-${structure.toLowerCase().replaceAll(' ', '-')}` }));
@@ -199,7 +208,8 @@ export class StellarMap {
     if (player) {
       const connected = this.seats.some((seat) => seat.id === player.id && seat.connected);
       detail.append(text('p', `${player.forfeited ? 'Eliminated' : connected ? 'Connected' : 'Disconnected'}${player.shielded ? ' / Shield active' : ''}`, 'telemetry-status'));
-      const structures = player.buildLocations.filter(Boolean);
+      const structures = player.buildLocations.flatMap((name, index) =>
+        [name, player.coveredBuildLocations?.[index]].filter(Boolean));
       const weapons = structures.filter((name) => match.supply.some((card) => card.name === name && card.role === 'Weapon'));
       const stats = document.createElement('dl');
       stats.className = 'telemetry-stats';
@@ -214,7 +224,9 @@ export class StellarMap {
       sites.className = 'telemetry-sites';
       player.buildLocations.forEach((structure, index) => {
         const item = document.createElement('li');
-        item.append(text('span', String(index + 1).padStart(2, '0')), text('span', structure || 'Empty site'));
+        const covered = player.coveredBuildLocations?.[index];
+        item.append(text('span', String(index + 1).padStart(2, '0')),
+          text('span', structure ? `${structure}${covered ? ` over ${covered}` : ''}` : 'Empty site'));
         if (structure) item.className = 'occupied';
         sites.append(item);
       });

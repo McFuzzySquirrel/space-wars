@@ -7,7 +7,7 @@ Bring the 2–4-player game to the table. The kit is designed for ages 10 to adu
 Print these files **single-sided on A4 paper at 100% / actual size**, in color:
 
 1. [Rules and assembly guide](rules.pdf) — read this first.
-2. [Cards](cards.pdf) — pages 1–15 are the complete 128-card deck and Structure supply. Pages 16–17 are optional drawing masters, not additional playing cards.
+2. [Cards](cards.pdf) — pages 1–15 are the complete 130-card deck and Structure supply. Pages 16–18 are optional drawing masters, not additional playing cards.
 3. [Planet mats, tokens, props and flight log](components.pdf) — seven pages. The last page can be copied when the log fills up.
 4. [Stellar map board](stellar-board.pdf) — four labeled tiles. Cut between the crop marks and join them in a two-by-two grid, taping the backs together. The finished board is approximately 372 × 283 mm. Its dark background uses substantial ink.
 

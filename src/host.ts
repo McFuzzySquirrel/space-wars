@@ -526,7 +526,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           if (match.stage === 'selection') checkpoint(null);
           publish();
         }
-      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'choose-survey', 'play-power', 'attack', 'choose-defense', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
+      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'use-greenhouse', 'choose-survey', 'play-power', 'attack', 'choose-defense', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
         const seat = seats.find((entry) => entry.client === client);
         if (!match || !seat) {
           send(client, { type: 'error', message: 'Only seated Players can take a Turn.' });
@@ -541,6 +541,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           : action.type === 'exchange' ? match.exchange(seat.id, action.index)
             : action.type === 'build' ? match.build(seat.id, action.structure, action.location, action.resources, action.credits)
               : action.type === 'salvage' ? match.salvage(seat.id, action.location, action.resources)
+                : action.type === 'use-greenhouse' ? match.useGreenhouse(seat.id, action.location)
               : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
               : action.type === 'play-power' ? match.playPower(seat.id, action.index)
               : action.type === 'attack' ? match.attack(seat.id, action.weaponLocation, action.target,

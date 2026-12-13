@@ -25,14 +25,16 @@ One complete game, from setup through determination of a winner.
 **Match draw**:
 The match result when no **Planet** remains after all effects in the current timing point resolve.
 
-**Build location**:
-A position on a **Planet** that can hold at most one **Structure**.
+A numbered position on a **Planet** that holds one exposed **Structure** and may hold one **Defense overlay**.
 
 **Attack**:
 A **Main action** that uses an installed weapon to target a legal **Planet** or **Build location**.
 
 **Defense**:
 An effect that reduces damage from an **Attack**.
+
+**Defense overlay**:
+A defensive **Structure** placed over one installed non-Defense **Structure**. It is destroyed or salvaged first, leaving the covered **Structure** installed; a site cannot have stacked overlays.
 
 **Damage**:
 The harm dealt by a resolved **Attack** to a **Planet** or **Structure**.
@@ -91,6 +93,9 @@ A card placed on a **Planet**’s **Build location** that provides an ability or
 
 **Structure ability**:
 An effect provided by an installed **Structure**.
+
+**Greenhouse**:
+A **Utility** **Structure** that lets its owner spend a **Main action** and discard a Crystal to gain 1 life, up to 4.
 
 **Structure supply**:
 The shared face-up collection of **Structure** cards available for players to acquire.
