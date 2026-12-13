@@ -2,7 +2,11 @@
 """Rebuild the standalone A4 printables with Python 3 and Ghostscript (ps2pdf)."""
 
 from pathlib import Path
+import ctypes
+import importlib.util
+import re
 import subprocess
+import sys
 import tempfile
 import textwrap
 
@@ -30,16 +34,92 @@ CARDS = [
     ("1 Credit", "CREDIT DRAW", 12, "", "Add 1 to your credit balance, then discard this card."),
     ("5 Credits", "CREDIT DRAW", 12, "", "Add 5 to your credit balance, then discard this card."),
     ("10 Credits", "CREDIT DRAW", 12, "", "Add 10 to your credit balance, then discard this card."),
-    ("Pulse Cannon", "WEAPON", 2, "Metal 1 + 3 credits", "Discard 1 Energy to attack an adjacent planet or site for 2 immediate damage."),
-    ("Attack Missile", "WEAPON", 2, "Energy 2, Crystal 1 + 10 credits", "Discard 1 Energy to launch for 3 delayed damage. First launch is free; later launches also cost half the recipe, rounded up."),
-    ("Ablative Plating", "DEFENSE", 2, "Energy 1 + 3 credits", "While installed, gain 1 Defense."),
-    ("Deflector Array", "DEFENSE", 2, "Metal 1, Crystal 2 + 10 credits", "Destroy this to redirect an incoming planet strike to a random adjacent living player."),
-    ("Credit Foundry", "ECONOMY", 2, "Crystal 1, Energy 1 + 15 credits", "Draw one extra credit card at the start of your turn."),
-    ("Mine", "ECONOMY", 2, "Metal 1, Energy 1 + 15 credits", "Draw one extra Resource/Power card at the start of your turn."),
-    ("Recycling Centre", "UTILITY", 2, "Metal 2, Crystal 1 + 10 credits", "On salvage, recover one extra original Resource, up to the amount paid."),
-    ("Survey Array", "UTILITY", 2, "Crystal 1 + 3 credits", "Choose your normal Resource/Power draw from the top two cards, plus one per extra Survey Array. Return unchosen cards in order."),
-    ("Greenhouse", "UTILITY", 2, "Metal 2 + 5 credits", "As your Main action, discard 1 Crystal to gain 1 life, up to 4."),
+    ("Pulse Cannon", "WEAPON", 4, "Metal 1 + 3 credits", "Discard 1 Energy to attack an adjacent planet or site for 2 immediate damage."),
+    ("Attack Missile", "WEAPON", 4, "Energy 2, Crystal 1 + 10 credits", "Discard 1 Energy to launch for 3 delayed damage. First launch is free; later launches also cost half the recipe, rounded up."),
+    ("Ablative Plating", "DEFENSE", 4, "Energy 1 + 3 credits", "While installed, gain 1 Defense."),
+    ("Deflector Array", "DEFENSE", 4, "Metal 1, Crystal 2 + 10 credits", "Destroy this to redirect an incoming planet strike to a random adjacent living player."),
+    ("Credit Foundry", "ECONOMY", 4, "Crystal 1, Energy 1 + 15 credits", "Draw one extra credit card at the start of your turn."),
+    ("Mine", "ECONOMY", 4, "Metal 1, Energy 1 + 15 credits", "Draw one extra Resource/Power card at the start of your turn."),
+    ("Recycling Centre", "UTILITY", 4, "Metal 2, Crystal 1 + 10 credits", "On salvage, recover one extra original Resource, up to the amount paid."),
+    ("Survey Array", "UTILITY", 4, "Crystal 1 + 3 credits", "Choose your normal Resource/Power draw from the top two cards, plus one per extra Survey Array. Return unchosen cards in order."),
+    ("Greenhouse", "UTILITY", 4, "Metal 2 + 5 credits", "As your Main action, discard 1 Crystal to gain 1 life, up to 4."),
 ]
+
+def load_artwork():
+    """Render the browser's own SVG symbols and card paths onto printable images."""
+    spec = importlib.util.spec_from_file_location("board_renderer", HERE / "make-board.py")
+    board = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(board)
+    cairo, rsvg, gobject, glib = map(board.library, ("cairo", "rsvg-2", "gobject-2.0", "glib-2.0"))
+    bind, ptr, rect = board.bind, board.PTR, board.Rectangle
+    surface_new = bind(cairo, "cairo_image_surface_create", ptr, ctypes.c_int, ctypes.c_int, ctypes.c_int)
+    surface_data = bind(cairo, "cairo_image_surface_get_data", ctypes.POINTER(ctypes.c_ubyte), ptr)
+    stride = bind(cairo, "cairo_image_surface_get_stride", ctypes.c_int, ptr)
+    flush = bind(cairo, "cairo_surface_flush", None, ptr)
+    surface_destroy = bind(cairo, "cairo_surface_destroy", None, ptr)
+    create = bind(cairo, "cairo_create", ptr, ptr)
+    destroy = bind(cairo, "cairo_destroy", None, ptr)
+    rgb = bind(cairo, "cairo_set_source_rgb", None, ptr, ctypes.c_double, ctypes.c_double, ctypes.c_double)
+    paint = bind(cairo, "cairo_paint", None, ptr)
+    new_handle = bind(rsvg, "rsvg_handle_new_from_data", ptr, ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ptr))
+    render = bind(rsvg, "rsvg_handle_render_document", ctypes.c_int, ptr, ptr, ctypes.POINTER(rect), ctypes.POINTER(ptr))
+    unref = bind(gobject, "g_object_unref", None, ptr)
+    error_free = bind(glib, "g_error_free", None, ptr)
+    html = (HERE.parent / "public/index.html").read_text()
+    js = (HERE.parent / "public/client.js").read_text()
+    path_section = js.split("function cardArtwork(name)", 1)[1].split("const path =", 1)[0]
+    paths = {quoted or bare: path for quoted, bare, path in re.findall(
+        r"^\s*(?:'([^']+)'|(\w+)): '([^']+)'", path_section, re.MULTILINE)}
+
+    def checked(error, fallback):
+        if error.value:
+            message = ctypes.cast(error, ctypes.POINTER(board.GError)).contents.message.decode("utf-8", "replace")
+            error_free(error)
+            raise RuntimeError(message)
+        raise RuntimeError(fallback)
+
+    result = {}
+    for title, kind, *_ in CARDS:
+        if kind in ("RESOURCE", "POWER"):
+            body, viewbox = f'<path d="{paths[title]}"/>', "0 0 64 64"
+        else:
+            symbol = "cost-space-credits" if kind == "CREDIT DRAW" else "structure-" + title.lower().replace(" ", "-")
+            found = re.search(r'<symbol id="' + re.escape(symbol) + r'" viewBox="([^"]+)">(.*?)</symbol>', html)
+            if not found:
+                raise RuntimeError(f"Missing game artwork: {symbol}")
+            viewbox, body = found.groups()
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{viewbox}">'
+               '<style>path,circle{fill:#345a52}.structure-detail{fill:#f4dfb4}'
+               '.cost-facet{fill:none;stroke:#f4dfb4;stroke-width:1.5}</style>' + body + '</svg>').encode()
+        error = ptr()
+        handle = new_handle(svg, len(svg), ctypes.byref(error))
+        if not handle:
+            checked(error, f"Could not load artwork for {title}")
+        surface = surface_new(0, 96, 96)
+        context = create(surface)
+        try:
+            rgb(context, 1, 1, 1)
+            paint(context)
+            viewport = rect(0, 0, 96, 96)
+            if not render(handle, context, ctypes.byref(viewport), ctypes.byref(error)):
+                checked(error, f"Could not render artwork for {title}")
+            flush(surface)
+            data = surface_data(surface)
+            row_stride = stride(surface)
+            pixels = bytearray()
+            for y in range(96):
+                for x in range(96):
+                    offset = y * row_stride + x * 4
+                    if sys.byteorder == "little":
+                        pixels.extend((data[offset + 2], data[offset + 1], data[offset]))
+                    else:
+                        pixels.extend((data[offset + 1], data[offset + 2], data[offset + 3]))
+            result[title] = pixels.hex()
+        finally:
+            destroy(context)
+            surface_destroy(surface)
+            unref(handle)
+    return result
 
 
 def escape(value):
@@ -127,8 +207,8 @@ def heading(doc, title, subtitle):
     doc.line(12 * MM, 23 * MM, 198 * MM, 23 * MM)
 
 
-def card(doc, data, x, y, master=False):
-    title, kind, count, price, effect = data
+def card(doc, data, x, y, artwork):
+    title, kind, _, price, effect = data
     width, height = 63 * MM, 88 * MM
     border = (0.24, 0.35, 0.40)
     doc.rect(x, y, width, height, fill=(1, 1, 1), stroke=border, line=0.8)
@@ -140,26 +220,25 @@ def card(doc, data, x, y, master=False):
         doc.text(x + 3 * MM, y + 20 * MM, price, 7.2, True)
     else:
         doc.text(x + 3 * MM, y + 20 * MM, "Draw and play according to the rules", 7.2)
-    doc.rect(x + 3 * MM, y + 23 * MM, 57 * MM, 28 * MM, fill=(1, 1, 1), stroke=(0.60, 0.67, 0.69), line=0.45)
-    doc.text(x + 5 * MM, y + 48.5 * MM, "DRAW YOUR ART HERE", 6.5, color=(0.60, 0.66, 0.68))
+    doc.command(f"gsave {x + 17.5 * MM:.2f} {H - y - 51 * MM:.2f} translate {28 * MM:.2f} {28 * MM:.2f} scale")
+    doc.command(f"96 96 8 [96 0 0 -96 0 96] {{<{artwork[title]}>}} false 3 colorimage grestore")
+    doc.rect(x + 3 * MM, y + 23 * MM, 57 * MM, 28 * MM, stroke=(0.60, 0.67, 0.69), line=0.45)
     doc.wrapped(x + 3 * MM, y + 56 * MM, effect, 39, size=8, leading=10)
-    footer = f"ART MASTER - make {count} copies" if master else "SPACE WARS  /  " + kind
-    doc.text(x + 3 * MM, y + 84.5 * MM, footer, 7, True, color=(0.34, 0.40, 0.43))
+    doc.text(x + 3 * MM, y + 84.5 * MM, "SPACE WARS  /  " + kind, 7, True, color=(0.34, 0.40, 0.43))
 
 
 def make_cards():
     doc = Document()
+    artwork = load_artwork()
     full = [card_data for card_data in CARDS for _ in range(card_data[2])]
-    for collection, master in ((full, False), (CARDS, True)):
-        for index, data in enumerate(collection):
-            slot = index % 9
-            if slot == 0:
-                doc.page()
-                label = "ART MASTERS - extras, not playing cards" if master else "PLAYING CARDS - cut along the outlines"
-                doc.text(10 * MM, 7 * MM, label, 8, True)
-            x = (10.5 + (slot % 3) * 63) * MM
-            y = (10 + (slot // 3) * 88) * MM
-            card(doc, data, x, y, master)
+    for index, data in enumerate(full):
+        slot = index % 9
+        if slot == 0:
+            doc.page()
+            doc.text(10 * MM, 7 * MM, "PLAYING CARDS - cut along the outlines", 8, True)
+        x = (10.5 + (slot % 3) * 63) * MM
+        y = (10 + (slot // 3) * 88) * MM
+        card(doc, data, x, y, artwork)
     doc.save("cards.pdf")
 
 
@@ -246,7 +325,6 @@ def make_components():
     for index in range(4):
         token(doc, (24 + index * 46) * MM, 197 * MM, "IMPACT", (0.98, 0.79, 0.55))
     doc.text(12 * MM, 226 * MM, "The missile's actual target, damage and timing go on the flight log.", 9)
-    doc.text(12 * MM, 234 * MM, "Add your own colors or drawings to make the props yours.", 9)
     doc.line(12 * MM, 277 * MM, 62 * MM, 277 * MM, width=1.2)
     doc.text(12 * MM, 283 * MM, "Test line: 50 mm", 8)
 

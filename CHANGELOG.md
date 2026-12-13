@@ -10,7 +10,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 - Shareable read-only spectator entry that bypasses saved Seat and Host authentication, with explicit return to the Lobby.
 
 - Session exit with Lobby Seat release, temporary Match leave or permanent forfeiture, and local Host sign-out without stopping the server.
-- Standalone A4 print-and-play game with a stellar-map board, drawable cards, planet mats, paper props and tabletop rules.
+- Standalone A4 print-and-play game with a stellar-map board, illustrated cards, planet mats, paper props and tabletop rules.
 - Repository-installed global `space-wars` CLI for Podman setup, configurable addresses/ports, detached operation, named saves, and lifecycle commands.
 - Password-based Host controls at the ordinary player URL, clean invite-link copying, and confirmed return to a fresh Lobby without restarting the server or deleting saves.
 - HTTPS advertised origins for operator-managed reverse proxies; direct HTTP requires a trusted or protected network path.
@@ -27,6 +27,8 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Changed
 
+- Shared Structure supply increases to four of each design, including in resumed Matches; printable cards use the browser game's artwork.
+- Trade offers use selections for cards, players and Structure sites instead of typed names and site numbers.
 - The hand appears beneath player stats; covered Structures display a shield, and existing public Battle Chronicle events have more narrative descriptions.
 - Public map fills the browser viewport with collapsible Planet, Player, flight and chronicle readouts while retaining tabletop visuals and the SVG fallback.
 - End Turn moves into a sticky top Turn bar, with explanations for disabled states and no restriction on optional trades.

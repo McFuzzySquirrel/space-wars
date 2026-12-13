@@ -643,7 +643,7 @@ test('Surface damage respects Defense, Shield duration, and Main-action validati
     state.match?.currentTurn === firstId && state.match.mainActionTaken);
   assert.equal(shieldedSurface.match?.players.find((player) => player.id === secondId)?.life, 3);
   assert.equal(shieldedSurface.match?.players.find((player) => player.id === secondId)?.buildLocations[0], 'Ablative Plating');
-  assert.equal(shieldedSurface.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 1);
+  assert.equal(shieldedSurface.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 3);
   first.send({ type: 'end-turn' });
   const secondTurnAgain = await second.next('state', (state) =>
     state.match?.currentTurn === secondId && !state.match.mainActionTaken);
@@ -660,7 +660,7 @@ test('Surface damage respects Defense, Shield duration, and Main-action validati
     state.match?.currentTurn === firstId && state.match.mainActionTaken &&
     state.match.players.find((player) => player.id === secondId)?.buildLocations[0] === null);
   assert.equal(destroyed.match?.players.find((player) => player.id === secondId)?.life, 3);
-  assert.equal(destroyed.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 2);
+  assert.equal(destroyed.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 4);
   first.send({ type: 'end-turn' });
   await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
   second.send({ type: 'draw' });
@@ -740,7 +740,7 @@ test('Attack Missile waits for the next attacker Turn and applies Breach at reso
   const impact = await attacker.next('match-event', (message) => message.event?.kind === 'strike');
   assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: defenderId, damage: 3, flightId: 0 });
   assert.deepEqual(resolved.match?.flights, []);
-  assert.equal(resolved.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 2);
+  assert.equal(resolved.match?.supply.find((structure) => structure.name === 'Ablative Plating')?.available, 4);
 });
 
 test('a successful Arak strike from an eliminated attacker does not bypass Defense', { timeout: 5000 }, async () => {
@@ -930,7 +930,7 @@ test('Deflector Array redirects a Planet attack to an adjacent living Player', {
   const impact = await attacker.next('match-event', (message) => message.event?.kind === 'strike');
   assert.deepEqual(impact.event, { kind: 'strike', player: attackerId, target: thirdId, damage: 2, flightId: 0 });
   assert.equal(redirected.match?.players.find((player) => player.id === defenderId)?.buildLocations[0], null);
-  assert.equal(redirected.match?.supply.find((structure) => structure.name === 'Deflector Array')?.available, 2);
+  assert.equal(redirected.match?.supply.find((structure) => structure.name === 'Deflector Array')?.available, 4);
 });
 
 test('a delayed strike fizzles when its locked target is eliminated before impact', { timeout: 5000 }, async () => {
@@ -1153,7 +1153,7 @@ test('a discounted Structure carries its Resource escrow through trade, restart,
   assert.equal(salvaged.match?.hand?.credits, creditsBeforeSalvage + 5);
   assert.equal(salvaged.match?.hand?.resources.length, resourcesBeforeSalvage + 1);
   assert.ok(salvaged.match?.hand?.resources.includes('Crystal'));
-  assert.equal(salvaged.match?.supply.find((structure) => structure.name === 'Deflector Array')?.available, 2);
+  assert.equal(salvaged.match?.supply.find((structure) => structure.name === 'Deflector Array')?.available, 4);
 });
 
 test('Hermes gets no setup or optional-draw bonus and adds one draw on its even Turns', { timeout: 5000 }, async () => {

@@ -344,15 +344,20 @@
           <p>Cards and Space credits trade by mutual consent. Nothing moves until both players agree.</p>
           <details><summary>Request trade</summary>
           <form id="trade-form">
-            <label for="trade-player">Other Player</label><select id="trade-player"></select>
-            <label for="trade-offer-cards">Offer Resource/Power cards</label><input id="trade-offer-cards" placeholder="Metal, Supply Cache">
+            <h3>1. What you can give</h3>
+            <div id="trade-offer-cards" class="trade-cards"></div>
             <label for="trade-offer-credits">Offer Space credits</label><input id="trade-offer-credits" type="number" min="0" step="1" value="0">
-            <label for="trade-request-cards">Request Resource/Power cards</label><input id="trade-request-cards" placeholder="Crystal">
+            <label for="trade-offer-site">Offer an installed Structure (optional)</label><select id="trade-offer-site"></select>
+            <h3>2. Who to trade with</h3>
+            <label for="trade-player">Other Player</label><select id="trade-player" required></select>
+            <label for="trade-offer-destination">Recipient's open site for your Structure</label><select id="trade-offer-destination"></select>
+            <h3>3. What you want in return</h3>
+            <p class="fleet-note">Their cards and credits are private; they can accept only if they have what you request.</p>
+            <div id="trade-request-cards" class="trade-cards"></div>
             <label for="trade-request-credits">Request Space credits</label><input id="trade-request-credits" type="number" min="0" step="1" value="0">
-            <label for="trade-offer-site">Offer Structure from site (optional)</label><input id="trade-offer-site" type="number" min="1">
-            <label for="trade-offer-destination">Recipient's open site</label><input id="trade-offer-destination" type="number" min="1">
-            <label for="trade-request-site">Request Structure from site (optional)</label><input id="trade-request-site" type="number" min="1">
-            <label for="trade-request-destination">Your open site</label><input id="trade-request-destination" type="number" min="1">
+            <label for="trade-request-site">Request an installed Structure (optional)</label><select id="trade-request-site"></select>
+            <label for="trade-request-destination">Your open site for their Structure</label><select id="trade-request-destination"></select>
+            <p id="trade-help" class="fleet-note" role="status"></p>
             <button type="submit">Request trade</button>
           </form>
           </details>

@@ -32,7 +32,7 @@ Select **How to play** in the Lobby or command table for a quick rules and contr
 2. Players choose distinct Planets in the randomized order shown. Review the ability cards before choosing; the battlefield and **Planet abilities** reference show abilities during play.
 3. On your Turn, follow the highlighted **Your next step** panel. Choose a Main action: draw, exchange a Resource card, build, salvage, attack, use a Greenhouse, or complete an eligible Structure trade. You may play at most one Power card before your Main action. End the Turn after taking your Main action.
 4. Select a card in your hand or the illustrated Structure supply to inspect it. Structures you cannot afford are grayed out but can still be inspected; their details show what you need. Select your Planet's sites for building or salvage, or use the action controls. When building, choose an affordable Structure and an open site; a Defense can instead cover one installed non-Defense Structure. Required Resource cards are selected automatically, and the required Space credits are prefilled. You may spend more credits if you wish; overpayment is spent. Attacks offer legal targets and, where applicable, a target site.
-5. To trade, open **Request trade**, specify cards and/or Space credits and any Structure sites, and submit. Nothing transfers until the recipient accepts. Structure transfers require a valid open destination and the proposer's unused Main action.
+5. To trade, open **Request trade**, select what you can give, choose a player, and select what you want in return. Choose card quantities, credits and optional installed Structures and open destination sites. The other player's cards and credits remain private. Nothing transfers until the recipient accepts; Structure transfers require the proposer's unused Main action.
 
 Computer players use a basic strategy to build, attack, play Power cards and make required choices. They decline Trade requests rather than negotiating.
 
@@ -87,7 +87,7 @@ The host retains the public chronicle in memory for reconnecting players and spe
 
 Ending your Turn automatically opens the stellar map after the Host confirms the Turn has advanced. You can return to the command table at any time, including to trade. When your next Turn arrives, the map announces it and the return button invites you to continue; it does not switch views until you choose to return.
 
-Structure supply cards show the title, illustration and compact icon-and-number costs for Metal, Energy, Crystal and Space credits. Select a Structure for full rules and payment details; its tooltip also shows remaining supply and affordability.
+The shared supply starts with four of each Structure design. Supply cards show the title, illustration and compact icon-and-number costs for Metal, Energy, Crystal and Space credits. Select a Structure for full rules and payment details; its tooltip also shows remaining supply and affordability.
 
 ## Offline and Reconnect Behavior
 

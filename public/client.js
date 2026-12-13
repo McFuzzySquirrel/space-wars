@@ -1224,16 +1224,7 @@ function renderEconomy(match, own, name) {
   if ([...salvageLocation.options].some((option) => option.value === oldSalvage)) salvageLocation.value = oldSalvage;
   renderSalvageResources(match, own, canAct);
   for (const input of salvage.querySelectorAll('select, button')) input.disabled = !canAct || !salvageLocation.options.length;
-  const tradeForm = $('#trade-form');
-  tradeForm.hidden = !own || match.stage !== 'ready';
-  const tradePlayer = $('#trade-player');
-  const oldPlayer = tradePlayer.value;
-  tradePlayer.replaceChildren();
-  for (const player of match.players.filter((entry) => entry.id !== match.viewerId && !entry.forfeited)) {
-    tradePlayer.add(new Option(name(player.id), player.id));
-  }
-  if ([...tradePlayer.options].some((option) => option.value === oldPlayer)) tradePlayer.value = oldPlayer;
-  for (const input of tradeForm.querySelectorAll('input, select, button')) input.disabled = !!match.defenseChoice;
+  renderTradeForm(match, own, name);
   const trades = $('#trades');
   trades.replaceChildren();
   for (const trade of match.trades || []) {
@@ -1246,6 +1237,89 @@ function renderEconomy(match, own, name) {
     item.append(button(trade.to === match.viewerId ? 'Decline' : 'Cancel', () => send(playerSocket, { type: 'decline-trade', tradeId: trade.id }), !!match.defenseChoice));
     trades.append(item);
   }
+}
+
+const tradeCardTypes = ['Metal', 'Energy', 'Crystal', 'Supply Cache', 'Overcharge', 'Breach', 'Shield'];
+
+function tradeOptions(select, options, placeholder) {
+  const previous = select.value;
+  const previousLabel = select.selectedOptions[0]?.textContent;
+  const key = JSON.stringify(options);
+  if (select.dataset.options !== key) {
+    select.replaceChildren(new Option(placeholder, ''), ...options.map(([value, label]) => new Option(label, value)));
+    select.dataset.options = key;
+    if (options.some(([value, label]) => value === previous && label === previousLabel)) select.value = previous;
+    else if (previous) return true;
+  }
+  return false;
+}
+
+function renderTradeForm(match, own, name) {
+  const form = $('#trade-form');
+  form.hidden = !own || match.stage !== 'ready';
+  if (!own || match.stage !== 'ready') return;
+  const playerSelect = $('#trade-player');
+  let changed = tradeOptions(playerSelect, match.players.filter((player) => player.id !== match.viewerId && !player.forfeited)
+    .map((player) => [player.id, name(player.id)]), 'Choose a player');
+  const partner = match.players.find((player) => player.id === playerSelect.value && !player.forfeited);
+
+  for (const prefix of ['offer', 'request']) {
+    const container = $(`#trade-${prefix}-cards`);
+    const counts = Object.fromEntries(tradeCardTypes.map((card) =>
+      [card, match.hand.resources.filter((held) => held === card).length]));
+    const types = prefix === 'offer' ? tradeCardTypes.filter((card) => counts[card] > 0) : tradeCardTypes;
+    const key = JSON.stringify(types);
+    if (container.dataset.types !== key) {
+      const previous = Object.fromEntries([...container.querySelectorAll('input')].map((input) => [input.dataset.card, input.value]));
+      if (Object.entries(previous).some(([card, quantity]) => Number(quantity) > 0 && !types.includes(card))) changed = true;
+      container.replaceChildren();
+      for (const card of types) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.step = '1';
+        if (prefix === 'request') input.max = card === 'Metal' || card === 'Energy' || card === 'Crystal' ? '20' : '4';
+        input.value = previous[card] || '0';
+        input.dataset.card = card;
+        label.append(document.createTextNode(card), input);
+        container.append(label);
+      }
+      if (!types.length) container.textContent = 'No cards available to offer.';
+      container.dataset.types = key;
+    }
+    if (prefix === 'offer') {
+      for (const input of container.querySelectorAll('input')) {
+        input.max = String(counts[input.dataset.card]);
+        if (Number(input.value) > Number(input.max)) { input.value = input.max; changed = true; }
+      }
+    }
+  }
+  const offeredCredits = $('#trade-offer-credits');
+  offeredCredits.max = String(match.hand.credits);
+  if (Number(offeredCredits.value) > match.hand.credits) { offeredCredits.value = String(match.hand.credits); changed = true; }
+
+  const installed = (player) => (player?.buildLocations || []).flatMap((card, index) =>
+    card ? [[String(index), `Site ${index + 1}: ${card}${player.coveredBuildLocations?.[index] ? ` over ${player.coveredBuildLocations[index]}` : ''}`]] : []);
+  const open = (player) => (player?.buildLocations || []).flatMap((card, index) =>
+    card === null ? [[String(index), `Site ${index + 1}`]] : []);
+  changed = tradeOptions($('#trade-offer-site'), installed(own), 'No Structure') || changed;
+  changed = tradeOptions($('#trade-request-site'), installed(partner), 'No Structure') || changed;
+  changed = tradeOptions($('#trade-offer-destination'), open(partner), 'Choose an open site') || changed;
+  changed = tradeOptions($('#trade-request-destination'), open(own), 'Choose an open site') || changed;
+  const offerStructure = $('#trade-offer-site').value !== '';
+  const requestStructure = $('#trade-request-site').value !== '';
+  const structureAllowed = match.currentTurn === match.viewerId && match.turnStarted &&
+    !match.mainActionTaken && !(match.surveyCandidates?.length);
+  $('#trade-offer-destination').required = offerStructure;
+  $('#trade-request-destination').required = requestStructure;
+  $('#trade-help').textContent = (offerStructure || requestStructure) && !structureAllowed
+    ? 'Structure trades require your Turn, an unused Main action and no pending Survey choice.'
+    : changed ? 'Available items or sites changed. Review your trade before submitting.' : '';
+  for (const input of form.querySelectorAll('input, select, button')) input.disabled = !!match.defenseChoice;
+  $('#trade-offer-destination').disabled ||= !offerStructure;
+  $('#trade-request-destination').disabled ||= !requestStructure;
+  form.querySelector('button[type="submit"]').disabled ||= !partner || ((offerStructure || requestStructure) && !structureAllowed);
 }
 
 function updateBuildPayment(resetCredits) {
@@ -1603,8 +1677,15 @@ function finishExit(localOnly = false) {
   }
   $('#trade-form').reset();
   for (const selector of ['#reclaim-name', '#reclaim-code', '#request-name', '#host-password',
-    '#trade-offer-cards', '#trade-request-cards', '#trade-offer-credits', '#trade-request-credits']) {
+    '#trade-offer-credits', '#trade-request-credits']) {
     $(selector).value = '';
+  }
+  for (const selector of ['#trade-offer-cards', '#trade-request-cards']) {
+    $(selector).replaceChildren();
+    delete $(selector).dataset.types;
+  }
+  for (const selector of ['#trade-player', '#trade-offer-site', '#trade-offer-destination', '#trade-request-site', '#trade-request-destination']) {
+    delete $(selector).dataset.options;
   }
   $('#card-dialog').close();
   $('#guide-dialog').close();
@@ -1745,14 +1826,26 @@ $('#defense-choice-form').addEventListener('submit', (event) => {
   const defense = $('#defense-choice').value;
   send(playerSocket, { type: 'choose-defense', defense: defense === 'shield' ? defense : Number(defense) });
 });
+for (const selector of ['#trade-player', '#trade-offer-site', '#trade-request-site']) {
+  $(selector).addEventListener('change', () => {
+    if (!state?.match) return;
+    if (selector === '#trade-player') {
+      for (const dependent of ['#trade-offer-destination', '#trade-request-site', '#trade-request-destination']) $(dependent).value = '';
+    }
+    const match = state.match;
+    const own = match.players.find((player) => player.id === match.viewerId);
+    renderTradeForm(match, own, (id) => state.seats.find((seat) => seat.id === id)?.name || 'Player');
+  });
+}
 $('#trade-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const values = (selector) => $(selector).value.split(',').map((value) => value.trim()).filter(Boolean);
   const side = (prefix) => {
-    const result = { resources: values(`#trade-${prefix}-cards`), credits: Number($(`#trade-${prefix}-credits`).value) };
+    const resources = [...$(`#trade-${prefix}-cards`).querySelectorAll('input')].flatMap((input) =>
+      Array(Number(input.value) || 0).fill(input.dataset.card));
+    const result = { resources, credits: Number($(`#trade-${prefix}-credits`).value) };
     const site = $(`#trade-${prefix}-site`).value;
     const destination = $(`#trade-${prefix}-destination`).value;
-    if (site || destination) result.structure = { location: Number(site) - 1, destination: Number(destination) - 1 };
+    if (site !== '') result.structure = { location: Number(site), destination: Number(destination) };
     return result;
   };
   send(playerSocket, { type: 'offer-trade', to: $('#trade-player').value, offer: side('offer'), request: side('request') });

@@ -380,7 +380,7 @@ test('credit ledger pays an exact build cost and returns exact Salvage value', {
     state.match.players.find((player) => player.id === firstId)?.buildLocations[0] === null);
   assert.equal(salvaged.match?.hand?.credits, 6);
   assert.deepEqual(salvaged.match?.hand?.resources, next.match?.hand?.resources);
-  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Pulse Cannon')?.available, 2);
+  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Pulse Cannon')?.available, 4);
 });
 
 test('Structure trades carry Resource escrow and transfer exact credit amounts', { timeout: 5000 }, async () => {
@@ -467,7 +467,7 @@ test('Structure trades carry Resource escrow and transfer exact credit amounts',
     state.match.players.find((p) => p.id === secondId)?.buildLocations[0] === null);
   assert.equal(salvaged.match?.hand?.credits, recipientTurn.match.hand.credits + 5);
   assert.deepEqual(salvaged.match?.hand?.resources, [...recipientTurn.match.hand.resources, 'Crystal']);
-  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Attack Missile')?.available, 2);
+  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Attack Missile')?.available, 4);
 });
 
 test('Recycling Centres stack on Salvage without exceeding the original Resource payment', { timeout: 5000 }, async () => {
@@ -930,7 +930,7 @@ test('Players choose distinct Planets in the shared randomized order and see onl
   assert.equal(firstView.match?.currentTurn, started.match.order[0]);
   assert.equal(publicView.match?.hand, undefined);
   assert.equal(finished.match?.supply.length, 9);
-  assert.ok(finished.match?.supply.every((entry) => entry.available === 2));
+  assert.ok(finished.match?.supply.every((entry) => entry.available === 4));
   assert.ok(finished.match?.players.every((entry) => !('hand' in entry)));
 });
 
@@ -1195,7 +1195,7 @@ test('only the current Player can take one Main action before ending a Turn', { 
   const built = await first.next('state', (state) => state.match?.players.find((p) => p.id === firstId)?.buildLocations[0] === choice?.structure);
   assert.equal(built.match?.mainActionTaken, true);
   assert.equal(built.match?.hand?.credits, 0);
-  assert.equal(built.match?.supply.find((item) => item.name === choice?.structure)?.available, 1);
+  assert.equal(built.match?.supply.find((item) => item.name === choice?.structure)?.available, 3);
   const offered = built.match?.hand?.resources[0];
   assert.ok(offered);
   control.clearStates();

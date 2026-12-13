@@ -65,9 +65,67 @@ test('Greenhouse spends a Crystal for life, respects the cap, and restores in ol
   saved.supply = saved.supply.filter((item) => item.name !== 'Greenhouse');
   const restored = Match.restore(serialize(saved).toString('base64'), (upper) => upper - 1);
   assert.equal(restored.players.find((entry) => entry.id === 'one')?.missileLaunches, 0);
-  assert.equal(restored.supply.find((item) => item.name === 'Greenhouse')?.available, 2);
+  assert.equal(restored.supply.find((item) => item.name === 'Greenhouse')?.available, 4);
   const restoredGreenhouse = Match.restore(match.save(), (upper) => upper - 1);
   assert.equal(restoredGreenhouse.players.find((entry) => entry.id === 'one')?.locations[0]?.name, 'Greenhouse');
+});
+
+test('Structure supply upgrades legacy saves once without changing installed Structures', () => {
+  const match = readyMatch('Hermes');
+  assert.ok(match.supply.every((design) => design.available === 4));
+  const player = match.players.find((entry) => entry.id === 'one');
+  assert.ok(player);
+  player.resources = ['Metal', 'Energy'];
+  player.credits = 20;
+  assert.equal(match.build('one', 'Pulse Cannon', 0, [0], 3), null);
+  match.mainActionTaken = false;
+  assert.equal(match.build('one', 'Ablative Plating', 0, [0], 3), null);
+  const state = deserialize(Buffer.from(match.save(), 'base64')) as {
+    supplyVersion?: number; supply: { name: string; available: number }[];
+  };
+  delete state.supplyVersion;
+  for (const design of state.supply) design.available -= 2;
+  state.supply = state.supply.filter((design) => design.name !== 'Greenhouse');
+  const restored = Match.restore(serialize(state).toString('base64'));
+  assert.equal(restored.supply.find((design) => design.name === 'Pulse Cannon')?.available, 3);
+  assert.equal(restored.supply.find((design) => design.name === 'Ablative Plating')?.available, 3);
+  assert.equal(restored.supply.find((design) => design.name === 'Greenhouse')?.available, 4);
+  assert.equal(restored.players[0].locations[0]?.covered?.name, 'Pulse Cannon');
+  const twice = Match.restore(restored.save());
+  assert.deepEqual(twice.supply, restored.supply);
+  twice.mainActionTaken = false;
+  assert.equal(twice.salvage('one', 0, []), null);
+  assert.equal(twice.supply.find((design) => design.name === 'Ablative Plating')?.available, 4);
+});
+
+test('mixed trades transfer duplicate cards, credits and Structures privately and reject stale offers', () => {
+  const match = readyMatch('Hermes', 'Endor');
+  const [from, to] = match.players;
+  from.resources = ['Metal', 'Shield', 'Shield'];
+  from.credits = 20;
+  assert.equal(match.build(from.id, 'Pulse Cannon', 0, [0], 3), null);
+  match.mainActionTaken = false;
+  to.locations[0] = { name: 'Mine', resources: ['Metal', 'Energy'], creditCost: 15 };
+  to.resources = ['Crystal', 'Crystal'];
+  to.credits = 8;
+  const offer = { resources: ['Shield', 'Shield'], credits: 2, structure: { location: 0, destination: 1 } };
+  const request = { resources: ['Crystal', 'Crystal'], credits: 3, structure: { location: 0, destination: 1 } };
+  assert.equal(match.offerTrade(from.id, to.id, offer, request), null);
+  const trade = match.snapshot(to.id, false).trades?.[0];
+  assert.ok(trade);
+  assert.equal('trades' in match.snapshot(undefined, false), false);
+  to.resources.pop();
+  assert.match(match.respondTrade(to.id, trade.id, true, () => true) ?? '', /no longer/);
+  assert.equal(from.locations[0]?.name, 'Pulse Cannon');
+  to.resources.push('Crystal');
+  assert.equal(match.respondTrade(to.id, trade.id, true, () => true), null);
+  assert.deepEqual(from.resources, ['Crystal', 'Crystal']);
+  assert.deepEqual(to.resources, ['Shield', 'Shield']);
+  assert.equal(from.credits, 18);
+  assert.equal(to.credits, 7);
+  assert.equal(from.locations[1]?.name, 'Mine');
+  assert.equal(to.locations[1]?.name, 'Pulse Cannon');
+  assert.equal(match.mainActionTaken, true);
 });
 
 test('weapon launches consume Energy and repeat Missiles also consume the rounded-up recipe', () => {

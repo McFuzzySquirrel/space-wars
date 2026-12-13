@@ -155,7 +155,7 @@ export class Match {
   readonly players: Player[];
   readonly resourceDeck: Deck<ResourcePower>;
   readonly creditDeck: Deck<Credit>;
-  readonly supply = structures.map((design) => ({ ...design, available: 2 }));
+  readonly supply = structures.map((design) => ({ ...design, available: 4 }));
   private readonly randomIndex: (upper: number) => number;
   stage: 'selection' | 'ready' | 'finished' = 'selection';
   winner: string | null = null;
@@ -184,7 +184,7 @@ export class Match {
   save(): string {
     return serialize({
       order: this.order, players: this.players, resourceDeck: this.resourceDeck.state(),
-      creditDeck: this.creditDeck.state(), supply: this.supply, stage: this.stage,
+      creditDeck: this.creditDeck.state(), supply: this.supply, supplyVersion: 2, stage: this.stage,
       winner: this.winner, currentTurn: this.currentTurn, turnStarted: this.turnStarted,
       mainActionTaken: this.mainActionTaken, trades: this.trades, surveyCandidates: this.surveyCandidates,
       powerPlayed: this.powerPlayed, turnsTaken: this.turnsTaken, strikes: this.strikes,
@@ -195,7 +195,7 @@ export class Match {
   static restore(data: string, randomIndex: (upper: number) => number = randomInt): Match {
     const state = deserialize(Buffer.from(data, 'base64')) as {
       order: string[]; players: Player[]; resourceDeck: ReturnType<Deck<ResourcePower>['state']>;
-      creditDeck: ReturnType<Deck<Credit>['state']>; supply: Match['supply']; stage: Match['stage'];
+      creditDeck: ReturnType<Deck<Credit>['state']>; supply: Match['supply']; supplyVersion?: number; stage: Match['stage'];
       winner: string | null; currentTurn: string | null; turnStarted: boolean; mainActionTaken: boolean;
       trades: Trade[]; surveyCandidates: ResourcePower[]; powerPlayed: boolean;
       turnsTaken: Map<string, number>; strikes: Strike[]; nextStrikeOrder: number; pendingDefense?: PendingDefense | null;
@@ -208,10 +208,12 @@ export class Match {
     match.players.splice(0, match.players.length, ...state.players);
     match.resourceDeck.restore(state.resourceDeck);
     match.creditDeck.restore(state.creditDeck);
+    if (state.supplyVersion !== undefined && state.supplyVersion !== 2) throw new Error('Unsupported saved Structure supply version.');
     const savedSupply = new Map(state.supply.map((design) => [design.name, design]));
-    match.supply.splice(0, match.supply.length, ...match.supply.map((design) => ({
-      ...design, ...savedSupply.get(design.name),
-    })));
+    match.supply.splice(0, match.supply.length, ...match.supply.map((design) => {
+      const saved = savedSupply.get(design.name);
+      return saved ? { ...design, ...saved, available: saved.available + (state.supplyVersion === undefined ? 2 : 0) } : design;
+    }));
     for (const player of match.players) player.missileLaunches ??= 0;
     match.stage = state.stage;
     match.winner = state.winner;

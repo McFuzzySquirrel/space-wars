@@ -8,7 +8,8 @@ The current working tree provides a host-authoritative browser card battle with 
 
 ## Highlights
 
-- A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, cards to illustrate, planet mats, paper props and tabletop rules.
+- A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, illustrated cards, planet mats, paper props and tabletop rules.
+- The shared supply has four of each Structure design; select cards, players and sites to compose trades.
 - Two to four players occupy Seats and select distinct Planets; the Host approves human join requests.
 - The Host can add basic computer opponents to open Seats; players see a personal loss on elimination and a final win, loss or draw presentation.
 - Exit a session, release a Lobby Seat, or leave/forfeit a Match; the Host can sign out without stopping the server or occupying a Seat.
@@ -45,6 +46,8 @@ Before upgrading, back up the [correct save directory or named volume](../admin-
 
 Older versions may reject saved Matches started without a Host player or with computer Seats, including while listing saves. They may also be unable to resume computer play. Keep a compatible pre-upgrade backup for rollback.
 
+Resuming a pre-upgrade Match adds two available copies of each existing Structure design; a design absent from an older save starts with four. New checkpoints retain the expanded supply. Rolling back may preserve that larger supply, so restore a pre-upgrade backup if the old rules are required.
+
 The background-music compatibility fix requires the updated server; rebuild an existing container image and reload browser pages after upgrading.
 
 ## Known Limitations
@@ -63,9 +66,11 @@ The background-music compatibility fix requires the updated server; rebuild an e
 
 ## Validation
 
+The expanded supply and trade changes passed the project test suite and TypeScript checking. A live Chromium Match exercised duplicate-card and credit selection and trade submission; simulated Match state exercised changing Structure sites. A 390px embedded layout showed no horizontal overflow. The regenerated kit contains 17 card pages, 7 component pages and 5 rules pages. Physical printing, tabletop playtesting and screen-reader testing remain unverified.
+
 The gameplay-presentation and computer-opponent changes passed 120 tests and TypeScript checking. Browser checks exercised the Host's computer-Seat control, an automated opponent's turns, hand placement, elimination and final-result screens, and the 3D overlay's creation and removal. Physical mobile devices, assistive technologies, and audible result playback remain unverified.
 
-The game-update changes passed all 99 tests and `npm run typecheck`. The regenerated A4 printables contain 18 card pages, 7 component pages and 5 rules pages; physical printing and tabletop playtesting remain unverified. Chrome screenshots checked the Lobby at 1280x800 and 390x844, but did not capture a live Match at mobile width. Static Impeccable detection reported one existing one-sided chronicle border in `public/style.css`; its URL-rendering scan could not run because Puppeteer is not installed.
+The earlier game-update changes passed all 99 tests and `npm run typecheck`. Chrome screenshots checked the Lobby at 1280x800 and 390x844, but did not capture a live Match at mobile width. Static Impeccable detection reported one existing one-sided chronicle border in `public/style.css`; its URL-rendering scan could not run because Puppeteer is not installed.
 
 The refreshed showcase was captured from an isolated seeded Match, with desktop and mobile 3D boards, spectator entry and public readouts. Its GIF is sped up to keep the tour short; the WebM retains the original recording pace.
 
