@@ -16,7 +16,7 @@ Prefer playing at the table? Download the [print-and-play board game](tabletop/R
 
 ![Space Wars showcase](docs/showcase/space-wars.gif)
 
-[View the screenshot gallery](docs/showcase/README.md) for invitations, the Lobby, planet selection, command table, stellar map, and mobile layouts.
+[View the screenshot gallery](docs/showcase/README.md) for invitations, the Lobby, planet selection, the 3D command table, spectator readouts, and mobile layouts.
 
 ## Table of Contents
 
@@ -47,8 +47,8 @@ The package version is `0.1.0`. These docs describe the working tree, not a publ
 | Feature | What it provides |
 |---|---|
 | Planet battles | Four Planet abilities, Structures, Resource/Power cards, trading and turn-based combat. |
-| Browser play | Desktop/mobile layouts, inspectable cards, automatic Build payments, reduced-motion controls, opt-in music and gameplay sound effects. |
-| Stellar map | A public spectator view with missile routes, Planet/Player readouts and a Match-long battle chronicle, without taking a Seat. |
+| Browser play | Desktop/mobile layouts, a sticky Turn bar with legal End Turn controls, inspectable cards, automatic Build payments, reduced-motion controls, and opt-in music with explicit interruption recovery. |
+| Stellar board | Shared Three.js command-table and viewport-filling public views with detailed Planets, Structures, missile routes and pan/zoom; collapsible readouts and a spectator link without taking a Seat. The public map falls back to SVG when 3D is unavailable. |
 | Host controls | Approved Seats, private reconnect codes, optional Host participation, session exit, and password-based access. |
 | Reusable hosting | A globally installed, repository-sourced CLI for detached Podman operation and fresh Lobbies between games. |
 | Invitations | Player URLs, QR codes and **Copy invite link** for your own messaging app. |
@@ -60,7 +60,7 @@ The package version is `0.1.0`. These docs describe the working tree, not a publ
 |---|---|
 | Runtime | Node.js 20+; the container uses Node.js 22 on Debian Bookworm slim. |
 | Server and CLI | TypeScript, `tsx`, Node.js HTTP APIs, `ws` WebSockets and `qrcode`. |
-| Browser | HTML, CSS and JavaScript modules; no separate frontend build. |
+| Browser | HTML, CSS, JavaScript modules and locally served Three.js; no separate frontend build or runtime CDN dependency. |
 | Persistence | Local JSON files; a named save volume for CLI-managed Podman containers. |
 | Development | TypeScript typechecking and Node.js's built-in test runner. |
 
@@ -111,6 +111,8 @@ npm start
 ```
 
 Open the private host-only URL printed in the terminal. Share the separate player URL or QR code, approve Seats, then start with two to four connected players. Keep the terminal running; Ctrl+C stops the server. The [player guide](docs/user-guide.md) covers gameplay and reconnecting.
+
+Use **Copy spectator link** for viewers who only want to watch. The `/?view=spectator` entry opens the public map without restoring saved Seat or Host access; **Return to Lobby** explicitly returns to the normal player flow.
 
 > [!WARNING]
 > Play on a trusted network. Connections are unencrypted. Keep the host-only link and reconnect codes private.

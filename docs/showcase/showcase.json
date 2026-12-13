@@ -1,6 +1,6 @@
 {
   "name": "Space Wars",
-  "generatedAt": "2026-12-10T20:18:23.198Z",
+  "generatedAt": "2026-12-12T23:42:06.958Z",
   "scenes": [
     {
       "name": "walkthrough",
@@ -46,8 +46,24 @@
           "path": "screens/09-battle-view.png"
         },
         {
+          "name": "09b-planet-inspector",
+          "path": "screens/09b-planet-inspector.png"
+        },
+        {
+          "name": "09c-battle-chronicle",
+          "path": "screens/09c-battle-chronicle.png"
+        },
+        {
           "name": "10-mobile-battle-view",
           "path": "screens/10-mobile-battle-view.png"
+        },
+        {
+          "name": "10b-mobile-player-readout",
+          "path": "screens/10b-mobile-player-readout.png"
+        },
+        {
+          "name": "11-spectator-entry",
+          "path": "screens/11-spectator-entry.png"
         }
       ]
     }

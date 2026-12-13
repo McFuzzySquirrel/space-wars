@@ -13,6 +13,7 @@
     "src",
     "public",
     "scripts/space-wars.js",
+    "scripts/serve-three-board-prototype.js",
     "tsconfig.json"
   ],
   "engines": {
@@ -20,11 +21,13 @@
   },
   "scripts": {
     "start": "tsx src/server.ts",
+    "prototype:stellar": "node scripts/serve-three-board-prototype.js",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "qrcode": "^1.5.4",
+    "three": "^0.180.0",
     "tsx": "^4.20.0",
     "ws": "^8.18.0"
   },

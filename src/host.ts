@@ -38,8 +38,10 @@ export async function startHost(options: { port: number; host: string; randomInd
   }
   const store = new SaveStore(options.saveDir ?? join(homedir(), '.space-wars', 'saves'));
   const files = await Promise.all(['index.html', 'client.js', 'style.css', 'build-payment.js', 'battle-view.js',
-    'audio.js', 'audio/ambient-loop.wav'].map((name) =>
+    'audio.js', 'audio/ambient-loop.wav', 'stellar-board.js', 'stellar-board-state.js', 'spectator.js', 'turn-controls.js'].map((name) =>
     readFile(new URL(`../public/${name}`, import.meta.url))));
+  const threeFiles = await Promise.all(['three.module.js', 'three.core.js'].map((name) =>
+    readFile(new URL(`../node_modules/three/build/${name}`, import.meta.url))));
   const assets = new Map([
     ['/', { content: files[0], type: 'text/html; charset=utf-8' }],
     ['/client.js', { content: files[1], type: 'text/javascript; charset=utf-8' }],
@@ -48,6 +50,12 @@ export async function startHost(options: { port: number; host: string; randomInd
     ['/battle-view.js', { content: files[4], type: 'text/javascript; charset=utf-8' }],
     ['/audio.js', { content: files[5], type: 'text/javascript; charset=utf-8' }],
     ['/audio/ambient-loop.wav', { content: files[6], type: 'audio/wav' }],
+    ['/stellar-board.js', { content: files[7], type: 'text/javascript; charset=utf-8' }],
+    ['/stellar-board-state.js', { content: files[8], type: 'text/javascript; charset=utf-8' }],
+    ['/spectator.js', { content: files[9], type: 'text/javascript; charset=utf-8' }],
+    ['/turn-controls.js', { content: files[10], type: 'text/javascript; charset=utf-8' }],
+    ['/vendor/three.module.js', { content: threeFiles[0], type: 'text/javascript; charset=utf-8' }],
+    ['/vendor/three.core.js', { content: threeFiles[1], type: 'text/javascript; charset=utf-8' }],
   ]);
   let joinEntries: { url: string; qr: string }[] = [];
   let hostEntries: { url: string; qr: string }[] = [];
@@ -66,7 +74,7 @@ export async function startHost(options: { port: number; host: string; randomInd
       response.end(JSON.stringify({ passwordEnabled: !!passwordVerifier }));
       return;
     }
-    const asset = assets.get(request.url ?? '');
+    const asset = assets.get(request.url === '/?view=spectator' ? '/' : request.url ?? '');
     if (!asset) {
       response.writeHead(404).end('Not found');
       return;

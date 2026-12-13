@@ -6,6 +6,8 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Added
 
+- Shareable read-only spectator entry that bypasses saved Seat and Host authentication, with explicit return to the Lobby.
+
 - Session exit with Lobby Seat release, temporary Match leave or permanent forfeiture, and local Host sign-out without stopping the server.
 - Standalone A4 print-and-play game with a stellar-map board, drawable cards, planet mats, paper props and tabletop rules.
 - Repository-installed global `space-wars` CLI for Podman setup, configurable addresses/ports, detached operation, named saves, and lifecycle commands.
@@ -16,22 +18,31 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 - Host-local saves, completed-Turn checkpoints, explicit loading, and Seat recovery.
 - Private LAN host-control links and QR codes for managing the Match from another device.
 - Public stellar map with installation/defense readouts, missile routes, and automatic viewing after an authoritative Turn advance.
+- Live Three.js command-table board with planet inspection, installed Structures and defenses, missile routes, and pan/zoom controls; existing DOM action controls remain authoritative.
 - A visual Lobby and battlefield, inspectable cards, contextual actions, live battle events, tips, and animation controls.
 - Opt-in background music, confirmed-event sound effects, and local music/effects volume controls.
 - User and administrator guides and architecture decision records.
 
 ### Changed
 
+- Public map fills the browser viewport with collapsible Planet, Player, flight and chronicle readouts while retaining tabletop visuals and the SVG fallback.
+- End Turn moves into a sticky top Turn bar, with explanations for disabled states and no restriction on optional trades.
+- Public broadcast map uses the shared Three.js tabletop board with synchronized inspection, Turn-following telemetry and an SVG fallback.
+- Battlefield-first command table with compact Turn/resource status, adjacent Planet sites/actions and illustrated Resource/Power cards; confirmed build, Power and strike events have brief visual feedback.
+- Removed visible numbering from all battle chronicles while retaining newest-first history and Turn-order numbering.
+
+- The stellar map clearly identifies the inspected Planet and exposes the active Turn in Planet labels, including to screen readers.
 - The Host can release its Lobby Seat and administer a Match without occupying a player slot.
 - Replaced the short live battle feed with a story-driven public chronicle available throughout the Match and in the Lobby afterward, including after reconnecting.
 - Expanded the in-game How to play guide with Planet ability effects, timing, and pricing examples.
-- Refreshed the showcase with player invitations and a slower tour of the stellar map.
+- Refreshed the showcase with the 3D command table, immersive spectator map and desktop/mobile readouts.
 - Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
 - Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.
 - Interactive setup and hosting documentation include a Tailscale tailnet example and explain interface exposure.
 
 ### Fixed
 
+- Report interrupted/buffering music and offer explicit Resume music; restart unexpected media ends and prevent delayed playback from reviving disabled audio.
 - Serve byte ranges for background music so browsers that require partial media requests can play it.
 - Startup host links respect the configured HTTP/HTTPS origin and public port instead of assuming a localhost HTTP endpoint.
 

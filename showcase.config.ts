@@ -34,6 +34,7 @@ async function openHost(browser: AnyBrowser, url: string, tokenFile: string, nam
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   await page.goto(`${url}#host=${token(tokenFile)}`, { waitUntil: 'load' });
+  await page.addStyleTag({ content: '#stellar-board [data-board-scene], #public-stellar-board [data-board-scene] { display: none !important; }' });
   await page.waitForFunction(
     () => document.querySelector('#host-status')?.textContent?.includes('Host controls connected'),
     null,
@@ -49,6 +50,7 @@ async function openPlayer(browser: AnyBrowser, url: string, name: string) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   await page.goto(url, { waitUntil: 'load' });
+  await page.addStyleTag({ content: '#stellar-board [data-board-scene], #public-stellar-board [data-board-scene] { display: none !important; }' });
   await requestSeat(page, name);
   return { context, page };
 }
@@ -181,6 +183,7 @@ async function tryBuild(page: AnyPage) {
     if (details) (details as HTMLDetailsElement).open = true;
   });
   await page.waitForTimeout(150);
+  if (!(await page.locator('#build-structure').isEnabled())) return false;
   const choices: string[] = await page.$$eval('#build-structure option', (options: any[]) =>
     options.filter((option) => !option.disabled && option.value).map((option) => option.value),
   );
@@ -242,33 +245,6 @@ async function playTurns(pages: AnyPage[], count: number) {
     completed++;
   }
   return completed;
-}
-
-async function driveUntilActive(pages: AnyPage[], target: AnyPage, limit = 20) {
-  for (let attempt = 0; attempt < limit; attempt++) {
-    const active = await findActivePage(pages);
-    if (!active) {
-      await target.waitForTimeout(300);
-      continue;
-    }
-    if (active === target) return true;
-    await takeTurn(active);
-  }
-  return false;
-}
-
-async function prepareMainBuild(pages: AnyPage[], main: AnyPage) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    await resolveSurvey(main);
-    const options: string[] = await main.$$eval('#build-structure option', (items: any[]) =>
-      items.filter((item) => !item.disabled && item.value).map((item) => item.value),
-    );
-    if (options.length) return true;
-    await drawInstead(main);
-    await endTurn(main);
-    if (!(await driveUntilActive(pages, main))) return false;
-  }
-  return false;
 }
 
 const sceneWishes = new Map<AnyPage, string>();
@@ -372,13 +348,34 @@ const sceneSteps = [
   { viewport: 'desktop' },
   { click: '#fleet-watch-battle' },
   { run: async ({ page }: any) => { await page.evaluate(() => window.scrollTo(0, 0)); } },
-  { wait: 400 },
+  { waitFor: '#public-stellar-board canvas' },
+  { wait: 1000 },
   { screenshot: '09-battle-view' },
+  { click: '#public-stellar-board [data-board-worlds] button' },
+  { waitFor: '#public-planet-panel:not([hidden])' },
+  { screenshot: '09b-planet-inspector' },
+  { click: '[data-close-public="planet"]' },
+  { click: '[data-public-panel="log"]' },
+  { screenshot: '09c-battle-chronicle' },
+  { click: '[data-close-public="log"]' },
   { viewport: 'mobile' },
-  { run: async ({ page }: any) => { await page.evaluate(() => window.scrollTo(0, 0)); } },
-  { wait: 400 },
+  { wait: 1000 },
   { screenshot: '10-mobile-battle-view' },
+  { click: '[data-public-panel="roster"]' },
+  { screenshot: '10b-mobile-player-readout' },
+  { click: '[data-close-public="roster"]' },
   { viewport: 'desktop' },
+  {
+    run: async ({ page }: any) => {
+      const keeper = await page.context().newPage();
+      await keeper.goto(SCENE_URL, { waitUntil: 'load' });
+      await waitSeated(keeper, 'Mira');
+      await page.goto(`${SCENE_URL}?view=spectator`, { waitUntil: 'load' });
+      await page.waitForSelector('#public-stellar-board canvas', { state: 'visible', timeout: 15000 });
+      await page.waitForTimeout(1000);
+    },
+  },
+  { screenshot: '11-spectator-entry' },
   {
     run: async () => {
       const scene = (globalThis as any).__showcaseScene;
@@ -400,8 +397,9 @@ const config = {
   context: {
     locale: 'en-US',
     timezoneId: 'UTC',
-    reducedMotion: 'reduce',
+    reducedMotion: 'no-preference',
   },
+  reset: { localStorage: ['seat', 'space-wars-hide-hints'], cookies: true },
   viewports: {
     desktop: { width: 1440, height: 900 },
     mobile: { width: 390, height: 844 },
@@ -409,7 +407,7 @@ const config = {
   mask: ['#private-code', '#reset-code', '.private-code', '#host-addresses'],
   readme: {
     title: 'Space Wars showcase',
-    intro: 'Explore player invitations, the Lobby, planet selection, command table and live stellar map at desktop and mobile sizes.',
+    intro: 'Explore the Lobby, planet selection, 3D command table, and viewport-filling spectator map with interactive readouts on desktop and mobile.',
   },
   scenes: [
     {
@@ -476,6 +474,7 @@ const config = {
           await gif.host.page.click('#start');
           await page.waitForFunction(() => !document.querySelector('#selection')?.hidden, null, { timeout: 15000 });
           await driveSelectionUntil(page, gif.pages, gifWishes);
+          await page.locator('#selection').scrollIntoViewIfNeeded();
         },
       },
       { caption: [3, 'Claim a planet', 'Every planet has its own advantage'] },
@@ -484,66 +483,31 @@ const config = {
         run: async ({ page }: any) => {
           const gif = (globalThis as any).__showcaseGif;
           await finishSelection(gif.pages, page, gifWishes);
+          await page.evaluate(() => window.scrollTo(0, 0));
           await page.waitForTimeout(500);
         },
       },
       { caption: [4, 'Command your table', 'Build, trade and battle until one planet remains'] },
       { wait: 1500 },
-      {
-        run: async ({ page }: any) => {
-          const gif = (globalThis as any).__showcaseGif;
-          await driveUntilActive(gif.pages, page);
-          await prepareMainBuild(gif.pages, page);
-          await page.evaluate(() => window.scrollTo(0, 0));
-          await page.waitForTimeout(500);
-        },
-      },
       { click: '.hand-card' },
       { caption: [5, 'Inspect your cards', 'Explore abilities and costs before deciding'] },
       { wait: 1800 },
       { click: '#card-dialog-close' },
-      { click: '#build-option summary' },
       {
         run: async ({ page }: any) => {
-          await page.evaluate(() => {
-            const details = document.querySelector('#build-option');
-            if (details) (details as HTMLDetailsElement).open = true;
-          });
-          const options: string[] = await page.$$eval('#build-structure option', (items: any[]) =>
-            items.filter((item) => !item.disabled && item.value).map((item) => item.value),
-          );
-          if (options.length) {
-            const structure = options.includes('Pulse Cannon') ? 'Pulse Cannon' : options[0];
-            await page.selectOption('#build-structure', structure);
-          }
-          await page.waitForTimeout(400);
-          const locations: string[] = await page.$$eval('#build-location option', (options: any[]) =>
-            options.map((option) => option.value),
-          );
-          if (locations.length) await page.selectOption('#build-location', locations[0]);
-          await page.waitForTimeout(400);
-        },
-      },
-      { caption: [6, 'Build, trade and strike', 'Install structures and defend your planet'] },
-      { wait: 800 },
-      { click: '#build-form button[type="submit"]' },
-      { wait: 1200 },
-      {
-        run: async ({ page }: any) => {
-          await page.evaluate(() => {
-            const details = document.querySelector('#build-option');
-            if (details) (details as HTMLDetailsElement).open = false;
-          });
           await page.locator('#battlefield-panel').scrollIntoViewIfNeeded();
-          await page.waitForTimeout(500);
+          await page.waitForSelector('#stellar-board canvas', { state: 'visible', timeout: 15000 });
         },
       },
-      { wait: 1000 },
+      { caption: [6, 'Plan your next move', 'Inspect planets and keep End Turn within reach'] },
+      { wait: 1800 },
       { click: '#fleet-watch-battle' },
-      { caption: [7, 'Explore the stellar map', 'Watch planets, defenses and battle activity'] },
-      { wait: 2200 },
-      { click: '#stellar-worlds .stellar-world' },
-      { wait: 1000 },
+      { waitFor: '#public-stellar-board canvas' },
+      { caption: [7, 'Watch the stellar map', 'Explore spinning worlds and public battle activity'] },
+      { wait: 3000 },
+      { click: '#public-stellar-board [data-board-worlds] button' },
+      { caption: [8, 'Inspect a planet', 'Explore live public readouts and battle activity'] },
+      { wait: 2000 },
       {
         run: async () => {
           const gif = (globalThis as any).__showcaseGif;
@@ -568,5 +532,5 @@ const config = {
 
 // The showcase loader reads the module namespace, so expose the keys directly
 // as well as through the conventional default export.
-export const { name, outDir, server, context, viewports, mask, readme, scenes, gif, video, overlay } = config;
+export const { name, outDir, server, context, reset, viewports, mask, readme, scenes, gif, video, overlay } = config;
 export default config;

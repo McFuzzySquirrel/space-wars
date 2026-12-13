@@ -36,7 +36,10 @@ class Element {
   children: Element[] = [];
   attributes = new Map<string, string>();
   style: Record<string, string> = {};
-  textContent = '';
+  private content = '';
+  textWrites = 0;
+  get textContent() { return this.content; }
+  set textContent(value: string) { this.content = value; this.textWrites++; }
   selectors = new Map<string, Element>();
   classes = new Set<string>();
   classList = {
@@ -54,15 +57,16 @@ function setup() {
   const nodes = new Map<string, Element>();
   for (const planet of ['Endor', 'Hermes', 'Arak', 'Gem']) {
     const node = new Element();
-    for (const selector of ['.world-installations', '.world-owner', '.world-life']) {
+    for (const selector of ['.world-installations', '.world-owner', '.world-life', '.world-turn']) {
       node.selectors.set(selector, new Element());
     }
     nodes.set(planet, node);
   }
   const summary = new Element();
+  const selectionStatus = new Element();
   Object.assign(map, {
     nodes, selected: 'Endor', clearEffects() {}, renderTelemetry() {}, renderFlights() {},
-    find: () => summary,
+    find: (selector: string) => selector === '#stellar-selection-status' ? selectionStatus : summary,
   });
   const players = [
     { id: 'one', planet: 'Endor', life: 3, defense: 0, shielded: false, forfeited: false,
@@ -72,22 +76,28 @@ function setup() {
   ];
   const match = { order: ['one', 'two'], players, currentTurn: 'one', choosing: null as string | null };
   const seats = [{ id: 'one', name: 'Ada' }, { id: 'two', name: 'Mira' }];
-  return { map, nodes, players, match, seats };
+  return { map, nodes, players, match, seats, selectionStatus };
 }
 
 test('stellar map follows Turn changes while allowing inspection during a Turn', () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElementNS: (_ns: string, tag: string) => new Element(tag) } });
   try {
-    const { map, match, seats, players } = setup();
+    const { map, match, seats, players, selectionStatus } = setup();
     map.render(match, seats);
     assert.equal(map.selected, 'Endor');
+    assert.equal(selectionStatus.textContent, 'Inspecting Endor · public telemetry');
+    const initialWrites = selectionStatus.textWrites;
+    map.render(match, seats);
+    assert.equal(selectionStatus.textWrites, initialWrites);
     map.selected = 'Gem';
     map.render(match, seats);
     assert.equal(map.selected, 'Gem');
+    assert.equal(selectionStatus.textContent, 'Inspecting Gem · public telemetry');
     match.currentTurn = 'two';
     map.render(match, seats);
     assert.equal(map.selected, 'Hermes');
+    assert.equal(selectionStatus.textContent, 'Inspecting Hermes · public telemetry');
     map.selected = 'Arak';
     match.currentTurn = '';
     match.choosing = 'one';
@@ -97,6 +107,36 @@ test('stellar map follows Turn changes while allowing inspection during a Turn',
     players[0].planet = 'Endor';
     map.render(match, seats);
     assert.equal(map.selected, 'Endor');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+});
+
+test('stellar map identifies the active player in visible and accessible text', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElementNS: (_ns: string, tag: string) => new Element(tag) } });
+  try {
+    const { map, nodes, match, seats, players } = setup();
+    map.render(match, seats);
+    const endor = nodes.get('Endor')!;
+    const hermes = nodes.get('Hermes')!;
+    assert.equal(endor.querySelector('.world-turn')!.textContent, 'Current Turn');
+    assert.match(endor.attributes.get('aria-label')!, /Current Turn/);
+    assert.doesNotMatch(hermes.attributes.get('aria-label')!, /Current Turn/);
+    match.currentTurn = '';
+    match.choosing = 'two';
+    map.render(match, seats);
+    assert.equal(endor.querySelector('.world-turn')!.textContent, '');
+    assert.equal(hermes.querySelector('.world-turn')!.textContent, 'Choosing a Planet');
+    assert.match(hermes.attributes.get('aria-label')!, /Choosing a Planet/);
+    players[1].forfeited = true;
+    map.render(match, seats);
+    assert.equal(hermes.querySelector('.world-turn')!.textContent, '');
+    assert.doesNotMatch(hermes.attributes.get('aria-label')!, /Choosing a Planet/);
+    map.render({ ...match, stage: 'finished', currentTurn: 'one', choosing: null }, seats);
+    assert.equal(endor.querySelector('.world-turn')!.textContent, '');
+    assert.doesNotMatch(endor.attributes.get('aria-label')!, /Current Turn/);
   } finally {
     if (original) Object.defineProperty(globalThis, 'document', original);
     else Reflect.deleteProperty(globalThis, 'document');
