@@ -519,7 +519,7 @@ const config = {
   mask: ['#private-code', '#reset-code', '.private-code', '#host-addresses'],
   readme: {
     title: 'Space Wars showcase',
-    intro: 'Explore a four-player battle, the Turn guide and worked example, planet-personality chronicle, desktop/mobile stellar maps, and the full-art papercraft print-and-play kit. Printable previews show the actual generated PDFs, not assembled models.',
+    intro: 'Explore a four-player battle, the Turn guide and worked example, planet-personality chronicle, desktop/mobile stellar maps, and the full-art papercraft print-and-play kit. Printable previews show the actual generated PDFs, not assembled models. Capture and playback notes are in docs/showcase/NOTES.md in the repository.',
   },
   scenes: [
     {

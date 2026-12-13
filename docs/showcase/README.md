@@ -1,6 +1,6 @@
 # Space Wars showcase
 
-Explore a four-player battle, the Turn guide and worked example, planet-personality chronicle, desktop/mobile stellar maps, and the full-art papercraft print-and-play kit. Printable previews show the actual generated PDFs, not assembled models.
+Explore a four-player battle, the Turn guide and worked example, planet-personality chronicle, desktop/mobile stellar maps, and the full-art papercraft print-and-play kit. Printable previews show the actual generated PDFs, not assembled models. Capture and playback notes are in [docs/showcase/NOTES.md](NOTES.md) in the repository.
 
 ![Space Wars showcase](space-wars.gif)
 
@@ -59,16 +59,3 @@ These previews use the actual generated board artwork and PDF pages. They show p
 ![print-and-play 13-tabletop-cards-and-mats](screens/13-tabletop-cards-and-mats.png)
 
 ![print-and-play 14-papercraft-and-missiles](screens/14-papercraft-and-missiles.png)
-
-## Capture notes
-
-The [capture scenario](../../showcase.config.ts) uses isolated, seeded local Hosts and fictional players. It prepares the recorded Match before the camera starts, then captures a real Main action, Turn advance, public readouts and papercraft preview. The screenshot flow also covers joining and Planet selection.
-
-After installing the included showcase skill and Poppler's `pdftoppm`, run from the repository root:
-
-```sh
-node .agents/skills/showcase-capture/dist/cli.js check --config showcase.config.ts
-node .agents/skills/showcase-capture/dist/cli.js capture --config showcase.config.ts
-```
-
-These commands regenerate real-time motion; the preview files above were subsequently accelerated to 1.7x. Capture output is local and is not uploaded automatically.
