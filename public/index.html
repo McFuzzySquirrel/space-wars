@@ -22,6 +22,7 @@
     <symbol id="structure-mine" viewBox="0 0 64 64"><path d="M6 54l8-22 8 8 10-28 11 28 7-8 8 22z"/><path d="M25 54V43l7-7 7 7v11z" class="structure-detail"/><path d="M15 22l8-8 4 4-8 8zM21 13l4-4 12 12-4 4z"/></symbol>
     <symbol id="structure-recycling-centre" viewBox="0 0 64 64"><path d="M27 6h12l8 14-6 3-6-10h-6l4 4-5 5-11-11 11-7zM53 25l6 10-8 14-6-4 6-10-3-5-2 6-7-2 4-15 15 4zM43 54H20l-7-12 6-4 5 9h12l-4-4 5-5 11 11z"/></symbol>
     <symbol id="structure-survey-array" viewBox="0 0 64 64"><path d="M29 31h6v19h13v6H16v-6h13zM10 15l4-4 25 25-4 4C24 39 11 26 10 15zM40 11l4 4-11 11-4-4zM43 5c8 1 15 8 16 16l-5 1C53 16 48 11 42 10z"/></symbol>
+    <symbol id="structure-greenhouse" viewBox="0 0 64 64"><path d="M7 56V25L32 7l25 18v31h-6V28L32 14 13 28v28zM18 56V34h28v22h-6V40H24v16zM29 18h6v14h-6zM17 45h30v5H17z"/></symbol>
   </svg>
   <main>
     <section id="session-exited" aria-labelledby="session-exited-title" hidden>
@@ -98,6 +99,17 @@
       <p id="roster-summary" role="status"></p>
       <ul id="seats"></ul>
       <div id="launch-controls" hidden>
+        <form id="computer-form">
+          <label for="computer-count">Computer players</label>
+          <select id="computer-count">
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+          <button type="submit">Set computer players</button>
+        </form>
+        <p>Computer players fill open Seats and decline Trades.</p>
         <p id="start-help"></p>
         <button id="start" type="button">Start Match</button>
       </div>
@@ -235,6 +247,59 @@
           <ol id="turn-order"></ol>
             <div id="hand-summary" class="resource-pile"></div>
           </div>
+          <div class="fleet-panel" id="hand-panel">
+            <h2>Your hand <span class="section-hint">Select a card to inspect it</span></h2>
+            <div id="hand" class="hand"></div>
+          </div>
+          <div class="fleet-panel" id="action-panel">
+            <h2>Your next step</h2>
+            <p id="action-help" class="action-help" role="status" aria-live="polite"></p>
+            <form id="defense-choice-form" hidden>
+              <label for="defense-choice">Choose a Defense to ignore for this strike</label>
+              <select id="defense-choice"></select>
+              <button type="submit">Ignore Defense</button>
+            </form>
+            <div id="survey" class="choices"></div>
+            <details class="action-option" id="build-option"><summary><span class="action-icon">B</span><span><strong>Build a Structure</strong><small id="build-reason">Pay its listed resources and credits.</small></span></summary>
+            <form id="build-form">
+              <label for="build-structure">Structure</label>
+              <select id="build-structure"></select>
+              <label for="build-location">Open site or eligible Defense overlay</label>
+              <select id="build-location"></select>
+              <p id="build-resources" aria-live="polite"></p>
+              <label for="build-credits">Space credits to spend (overpayment is spent)</label>
+              <input id="build-credits" type="number" min="0" step="1" required>
+              <button type="submit">Build Structure</button>
+            </form>
+            </details>
+            <details class="action-option" id="attack-option"><summary><span class="action-icon">A</span><span><strong>Attack</strong><small id="attack-reason">Installed weapon · select one legal target.</small></span></summary>
+            <form id="attack-form" hidden>
+              <label for="attack-weapon">Installed Weapon</label>
+              <select id="attack-weapon"></select>
+              <label for="attack-target">Adjacent living Player</label>
+              <select id="attack-target"></select>
+              <label for="attack-target-location">Attack target</label>
+              <select id="attack-target-location"></select>
+              <p id="attack-cost" aria-live="polite"></p>
+              <button type="submit">Attack</button>
+            </form>
+            </details>
+            <details class="action-option" id="salvage-option"><summary><span class="action-icon">S</span><span><strong>Salvage</strong><small>Remove one of your Structures.</small></span></summary>
+            <form id="salvage-form">
+              <label for="salvage-location">Structure to Salvage</label>
+              <select id="salvage-location"></select>
+              <fieldset><legend>Choose Resource refund</legend>
+                <p id="salvage-count"></p><div id="salvage-resources"></div>
+              </fieldset>
+              <button type="submit">Salvage Structure</button>
+            </form>
+            </details>
+            <details class="action-option"><summary><span class="action-icon">↔</span><span><strong>Exchange resources</strong><small>Trade Resource cards for credits.</small></span></summary>
+              <div id="exchange-actions" class="choices"></div>
+            </details>
+            <div id="actions" class="choices"></div>
+            <p class="fleet-note">Power cards: at most one per turn. Player trades are by mutual consent; Structure trades use the main action.</p>
+          </div>
           <div id="selection" hidden>
             <h3>Choose your planet</h3>
             <p>Every planet has its own advantage. Each can be claimed once, in turn order.</p>
@@ -258,10 +323,6 @@
               <div id="opponents" class="opponent-list"></div>
             </div>
           </div>
-          <div class="fleet-panel" id="hand-panel">
-            <h2>Your hand <span class="section-hint">Select a card to inspect it</span></h2>
-            <div id="hand" class="hand"></div>
-          </div>
           <details class="fleet-panel" id="supply-panel">
             <summary>Structure supply</summary>
             <div id="supply" class="supply-grid"></div>
@@ -278,68 +339,25 @@
             <div id="own-ability" class="own-ability" hidden></div>
             <div id="planet-surface" aria-label="Planet Build locations"></div>
           </div>
-          <div class="fleet-panel" id="action-panel">
-          <h2>Choose an action</h2>
-          <p id="action-help" class="action-help"></p>
-          <form id="defense-choice-form" hidden>
-            <label for="defense-choice">Choose a Defense to ignore for this strike</label>
-            <select id="defense-choice"></select>
-            <button type="submit">Ignore Defense</button>
-          </form>
-          <div id="survey" class="choices"></div>
-          <details class="action-option" id="build-option"><summary><span class="action-icon">B</span><span><strong>Build a Structure</strong><small id="build-reason">Pay its listed resources and credits.</small></span></summary>
-          <form id="build-form">
-            <label for="build-structure">Structure</label>
-            <select id="build-structure"></select>
-            <label for="build-location">Open Build location</label>
-            <select id="build-location"></select>
-            <p id="build-resources" aria-live="polite"></p>
-            <label for="build-credits">Space credits to spend (overpayment is spent)</label>
-            <input id="build-credits" type="number" min="0" step="1" required>
-            <button type="submit">Build Structure</button>
-          </form>
-          </details>
-          <details class="action-option" id="attack-option"><summary><span class="action-icon">A</span><span><strong>Attack</strong><small id="attack-reason">Installed weapon · select one legal target.</small></span></summary>
-          <form id="attack-form" hidden>
-            <label for="attack-weapon">Installed Weapon</label>
-            <select id="attack-weapon"></select>
-            <label for="attack-target">Adjacent living Player</label>
-            <select id="attack-target"></select>
-            <label for="attack-target-location">Attack target</label>
-            <select id="attack-target-location"></select>
-            <button type="submit">Attack</button>
-          </form>
-          </details>
-          <details class="action-option" id="salvage-option"><summary><span class="action-icon">S</span><span><strong>Salvage</strong><small>Remove one of your Structures.</small></span></summary>
-          <form id="salvage-form">
-            <label for="salvage-location">Structure to Salvage</label>
-            <select id="salvage-location"></select>
-            <fieldset><legend>Choose Resource refund</legend>
-              <p id="salvage-count"></p><div id="salvage-resources"></div>
-            </fieldset>
-            <button type="submit">Salvage Structure</button>
-          </form>
-          </details>
-          <details class="action-option"><summary><span class="action-icon">↔</span><span><strong>Exchange resources</strong><small>Trade Resource cards for credits.</small></span></summary>
-            <div id="exchange-actions" class="choices"></div>
-          </details>
-          <div id="actions" class="choices"></div>
-          <p class="fleet-note">Power cards: at most one per turn. Player trades are by mutual consent; Structure trades use the main action.</p>
-          </div>
           <div class="fleet-panel">
           <h2>Trade with a player</h2>
           <p>Cards and Space credits trade by mutual consent. Nothing moves until both players agree.</p>
           <details><summary>Request trade</summary>
           <form id="trade-form">
-            <label for="trade-player">Other Player</label><select id="trade-player"></select>
-            <label for="trade-offer-cards">Offer Resource/Power cards</label><input id="trade-offer-cards" placeholder="Metal, Supply Cache">
+            <h3>1. What you can give</h3>
+            <div id="trade-offer-cards" class="trade-cards"></div>
             <label for="trade-offer-credits">Offer Space credits</label><input id="trade-offer-credits" type="number" min="0" step="1" value="0">
-            <label for="trade-request-cards">Request Resource/Power cards</label><input id="trade-request-cards" placeholder="Crystal">
+            <label for="trade-offer-site">Offer an installed Structure (optional)</label><select id="trade-offer-site"></select>
+            <h3>2. Who to trade with</h3>
+            <label for="trade-player">Other Player</label><select id="trade-player" required></select>
+            <label for="trade-offer-destination">Recipient's open site for your Structure</label><select id="trade-offer-destination"></select>
+            <h3>3. What you want in return</h3>
+            <p class="fleet-note">Their cards and credits are private; they can accept only if they have what you request.</p>
+            <div id="trade-request-cards" class="trade-cards"></div>
             <label for="trade-request-credits">Request Space credits</label><input id="trade-request-credits" type="number" min="0" step="1" value="0">
-            <label for="trade-offer-site">Offer Structure from site (optional)</label><input id="trade-offer-site" type="number" min="1">
-            <label for="trade-offer-destination">Recipient's open site</label><input id="trade-offer-destination" type="number" min="1">
-            <label for="trade-request-site">Request Structure from site (optional)</label><input id="trade-request-site" type="number" min="1">
-            <label for="trade-request-destination">Your open site</label><input id="trade-request-destination" type="number" min="1">
+            <label for="trade-request-site">Request an installed Structure (optional)</label><select id="trade-request-site"></select>
+            <label for="trade-request-destination">Your open site for their Structure</label><select id="trade-request-destination"></select>
+            <p id="trade-help" class="fleet-note" role="status"></p>
             <button type="submit">Request trade</button>
           </form>
           </details>
@@ -394,6 +412,13 @@
       <div id="addresses"><p>Loading addresses...</p></div>
     </section>
   </main>
+  <dialog id="outcome-dialog" aria-labelledby="outcome-title" aria-describedby="outcome-description">
+    <div class="outcome-emblem" aria-hidden="true">✦</div>
+    <p class="outcome-eyebrow" id="outcome-phase"></p>
+    <h2 id="outcome-title"></h2>
+    <p id="outcome-description"></p>
+    <button id="outcome-dismiss" type="button" autofocus>Continue</button>
+  </dialog>
   <dialog id="exit-dialog" aria-labelledby="exit-title">
     <h2 id="exit-title">Exit session</h2>
     <p id="exit-description"></p>
@@ -414,22 +439,35 @@
       <li>When 2–4 connected players are seated, the host starts the match. Each player chooses a different planet in the displayed order.</li>
     </ol>
     <h3>Your turn</h3>
-    <p>You draw a resource or power card and space credits automatically at the start of your turn. Planet and structure abilities can change these draws. Resolve any prompted choices first.</p>
-    <p>You may play one power card before taking one main action, then select <strong>End Turn</strong>.</p>
+    <ol>
+      <li><strong>Resolve the start:</strong> Your due missiles strike before normal draws. Follow any Defense or Survey choice. The game removes your old Shield and handles your draw, income and bonuses automatically.</li>
+      <li><strong>Optional Power:</strong> Play at most one Power card, before your Main action. It is fine to play none.</li>
+      <li><strong>One Main action:</strong> Build, attack, salvage, use a Greenhouse, exchange, draw, or complete an eligible Structure trade. Cannot afford anything? Drawing an extra card is a complete Main action.</li>
+      <li><strong>Finish:</strong> Complete any required choice, then select <strong>End Turn</strong> in the top Turn bar. Its explanation tells you what is missing if disabled. Optional trades do not block it.</li>
+    </ol>
+    <p>You normally draw one Resource/Power card and gain 2 Space credits; Gem gains 1 instead. Credit Foundry still draws a credit card. After a confirmed Turn advance, the stellar map opens. Return to the command table when ready.</p>
+    <details>
+      <summary>A worked turn: Ada builds on Hermes</summary>
+      <p>This is a scripted example, not a guaranteed deal. Ada starts with Metal, Energy, Breach and 5 credits. Her first turn draws Crystal and adds 2 credits: she now has 7.</p>
+      <p>She skips the optional Power, selects Pulse Cannon in the supply and site 1, and builds for 1 Metal and 3 credits. The required payment is selected automatically. Her hand is now Energy, Breach and Crystal; she has 4 credits.</p>
+      <p>That build is her Main action: she cannot also attack this turn. She selects <strong>End Turn</strong>. On her next turn she can play Breach before using the installed cannon; firing also needs an Energy card.</p>
+    </details>
     <ul>
-      <li><strong>Build:</strong> Choose an affordable structure and an empty site. Required resource cards are selected automatically and credits are prefilled; any overpayment is spent.</li>
-      <li><strong>Attack:</strong> Use an installed weapon against a neighboring living planet or one of its sites. Defenses can reduce damage; some weapons strike later.</li>
-      <li><strong>Salvage:</strong> Remove one of your structures to recover part of its cost.</li>
+      <li><strong>Build:</strong> Choose an affordable structure and an empty site. A Defense may instead overlay a non-Defense Structure; only one Defense can cover a site. Required resource cards are selected automatically and credits are prefilled; any overpayment is spent.</li>
+      <li><strong>Attack:</strong> Use an installed weapon against a neighboring living planet or one of its sites. Each launch consumes one Energy card. A player's first Attack Missile launch is free of its extra resource cost; later launches also cost 1 Energy and 1 Crystal. Defenses can reduce damage; some weapons strike later.</li>
+      <li><strong>Salvage:</strong> Remove the top Structure at a site to recover part of its cost. Salvaging an overlay leaves the covered Structure in place.</li>
+      <li><strong>Greenhouse:</strong> As your Main action, discard one Crystal at an installed Greenhouse to gain 1 life, up to 4. Each Greenhouse can be used once per turn.</li>
       <li><strong>Exchange or draw:</strong> Exchange a resource card for credits, or draw an extra resource/power card instead.</li>
     </ul>
     <h3>Planet abilities</h3>
     <p>Each planet has a permanent ability that applies automatically. Check the planet cards when choosing, or open <strong>Planet abilities</strong> on the battlefield for a reminder. Credit price changes do not change resource costs.</p>
     <ul>
       <li><strong>Hermes:</strong> Draw one extra resource/power card at the start of every even-numbered turn you take (your second, fourth, and so on). This is in addition to your normal draw and any Mine draws.</li>
-      <li><strong>Endor:</strong> Has five build sites instead of four, so it can hold one more structure. It pays the printed credit cost.</li>
-      <li><strong>Arak:</strong> Each weapon strike has a 40% chance to let you choose one active defense to ignore for that strike. A delayed missile checks when it strikes, and a redirected strike checks its new target. Ablative Plating and an active Shield each count as one defense; a Deflector Array redirects a planet strike before this check. Defensive structures cost 150% of their printed credits, rounded up (3 costs 5; 10 costs 15).</li>
-      <li><strong>Gem:</strong> All structures cost 65% of their printed credits, rounded up (3 costs 2; 10 costs 7; 15 costs 10). Your normal turn-start credit draw is reduced by 1 credit, to a minimum of zero; setup, exchange and Credit Foundry draws are not reduced.</li>
+      <li><strong>Endor:</strong> Has five build sites instead of four, so it can hold one more structure. Structures built on Endor cost 130% of their printed credits, rounded up.</li>
+      <li><strong>Arak:</strong> Each weapon strike has a 40% chance to let you choose one active defense to ignore for that strike. A delayed missile checks when it strikes, and a redirected strike checks its new target. Ablative Plating and an active Shield each count as one defense; a Deflector Array redirects a planet strike before this check. Defensive structures built on Arak cost 160% of their printed credits, rounded up (3 costs 5; 10 costs 16).</li>
+      <li><strong>Gem:</strong> All structures cost 65% of their printed credits, rounded up (3 costs 2; 10 costs 7; 15 costs 10). Gain 1 Space credit at normal turn start instead of 2; Credit Foundry and Resource-for-credit draws are unchanged.</li>
     </ul>
+    <p>Every player starts with 3 life and 5 Space credits. A Greenhouse can raise life to 4.</p>
     <h3>Trade and inspect</h3>
     <p>Select cards or structures to inspect their costs and effects. Grayed-out structures can still be inspected. Trades require both players to agree; a structure trade also uses the proposer's main action.</p>
     <h3>Need a break?</h3>

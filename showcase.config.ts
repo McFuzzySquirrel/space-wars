@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-const SCENE_URL = 'http://127.0.0.1:4317/';
-const GIF_URL = 'http://127.0.0.1:4318/';
-const STATE_DIR = join(process.cwd(), '.showcase');
+const SCENE_PORT = Number(process.env.SHOWCASE_PORT ?? 4317);
+const GIF_PORT = Number(process.env.SHOWCASE_GIF_PORT ?? 4318);
+const SCENE_URL = `http://127.0.0.1:${SCENE_PORT}/`;
+const GIF_URL = `http://127.0.0.1:${GIF_PORT}/`;
+const STATE_DIR = join(process.cwd(), '.showcase', `capture-${randomUUID()}`);
 
 type AnyPage = any;
 type AnyBrowser = any;
@@ -70,28 +74,30 @@ async function setupLobby(options: {
   });
   const host = await openHost(browser, url, tokenFile, hostName);
   const second = await openPlayer(browser, url, secondName);
+  const third = await openPlayer(browser, url, 'Quill');
   await requestSeat(main, mainName);
 
   await host.page.waitForFunction(
     () => [...document.querySelectorAll('#requests button')]
-      .filter((button) => button.textContent === 'Approve').length >= 2,
+      .filter((button) => button.textContent === 'Approve').length >= 3,
     null,
     { timeout: 15000 },
   );
-  for (let index = 0; index < 2; index++) {
+  for (let index = 0; index < 3; index++) {
     await host.page.getByRole('button', { name: 'Approve', exact: true }).first().click();
     await host.page.waitForTimeout(350);
   }
 
   await waitSeated(main, mainName);
   await waitSeated(second.page, secondName);
+  await waitSeated(third.page, 'Quill');
   await host.page.waitForFunction(
-    () => document.querySelectorAll('#seats .lobby-seat-name').length >= 3,
+    () => document.querySelectorAll('#seats .lobby-seat-name').length >= 4,
     null,
     { timeout: 15000 },
   );
 
-  return { host, second, contexts: [host.context, second.context] };
+  return { host, second, third, contexts: [host.context, second.context, third.context] };
 }
 
 function enabledPlanets(page: AnyPage): Promise<string[]> {
@@ -247,13 +253,110 @@ async function playTurns(pages: AnyPage[], count: number) {
   return completed;
 }
 
+async function prepareGif(browser: AnyBrowser) {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 640 } });
+  const main = await context.newPage();
+  await main.goto(GIF_URL, { waitUntil: 'load' });
+  await main.addStyleTag({ content: '[data-board-scene] { display: none !important; }' });
+  const { host, second, third, contexts } = await setupLobby({
+    browser, main, url: GIF_URL, tokenFile: 'gif-host-token',
+    hostName: 'Ada', mainName: 'Mira', secondName: 'Nova',
+  });
+  const pages = [main, host.page, second.page, third.page];
+  const wishes = new Map<AnyPage, string>([
+    [main, 'Hermes'], [host.page, 'Endor'], [second.page, 'Gem'], [third.page, 'Arak'],
+  ]);
+  await host.page.click('#start');
+  await main.waitForFunction(() => !document.querySelector('#selection')?.hidden);
+  await finishSelection(pages, main, wishes);
+  for (let attempt = 0; attempt < 8 && !(await isActiveTurn(main)); attempt++) {
+    const active = await findActivePage(pages);
+    if (!active || !(await takeTurn(active))) throw new Error('Could not prepare the recorded player Turn.');
+  }
+  if (!(await isActiveTurn(main))) throw new Error('The recorded player did not receive their Turn.');
+  const identity = await main.evaluate(() => JSON.parse(localStorage.getItem('seat') ?? 'null'));
+  if (!identity?.name || !identity?.code) throw new Error('Missing fictional showcase Seat identity.');
+  (globalThis as any).__showcaseGif = { host, second, third, contexts, pages, context, identity };
+}
+
+async function openGuide(page: AnyPage) {
+  await page.locator('[data-open-guide]:visible').first().click();
+  await page.waitForSelector('#guide-dialog[open]');
+}
+
+async function showWorkedTurn(page: AnyPage) {
+  const example = page.locator('#guide-dialog details');
+  await example.locator('summary').click();
+  await example.scrollIntoViewIfNeeded();
+}
+
+function printableImage(file: string, number: number) {
+  const output = join(STATE_DIR, `${file}-${number}`);
+  execFileSync('pdftoppm', ['-f', String(number), '-l', String(number), '-scale-to', '1000',
+    '-png', '-singlefile', join(process.cwd(), 'tabletop', `${file}.pdf`), output]);
+  return `data:image/png;base64,${readFileSync(`${output}.png`).toString('base64')}`;
+}
+
+async function showPrintPreview(page: AnyPage, kind: 'board' | 'cards' | 'props', motion = false) {
+  const titles = {
+    board: ['Bring the stars to your table', 'Full-art stellar map · four A4 tiles · print at actual size'],
+    cards: ['Your planet. Your next move.', '148 illustrated cards, planet mats and a four-round teaching battle'],
+    props: ['Build a world from paper', 'Rocket nets, tagged missiles, buildings and storage · flat play is supported'],
+  };
+  const pictures = kind === 'board'
+    ? `<figure class="board">${readFileSync(join(process.cwd(), 'tabletop/stellar-board.svg'), 'utf8')}</figure>`
+    : (kind === 'cards'
+      ? [['cards', 1, 'Resource cards'], ['cards', 14, 'Weapons and defenses'], ['components', 1, 'Hermes planet mat']]
+      : [['props', 3, 'Rockets and arrows'], ['props', 7, 'Missile target tags'],
+        ['props', 9, 'Building standees'], ['props', 16, 'Deck storage']])
+      .map(([file, number, label]) => `<figure><img src="${printableImage(String(file), Number(number))}" alt="${label}"><figcaption>${label}</figcaption></figure>`).join('');
+  const [title, subtitle] = titles[kind];
+  const content = `<style>
+    #showcase-print-preview{background:#0b1424;color:#edf0e8;font:16px system-ui,sans-serif;box-sizing:border-box;
+      padding:${motion ? '20px 28px 100px' : '28px 32px'};min-height:100vh}
+    #showcase-print-preview h1{font-size:${motion ? 28 : 40}px;margin:0 0 8px;color:#f4b942}
+    #showcase-print-preview p{margin:0 0 18px;color:#bccdd8}
+    #showcase-print-preview .pieces{display:flex;justify-content:center;gap:18px}
+    #showcase-print-preview figure{margin:0;text-align:center;flex:1;min-width:0}
+    #showcase-print-preview img{max-width:100%;height:${motion ? 300 : 560}px;object-fit:contain}
+    #showcase-print-preview figcaption{margin-top:8px}
+    #showcase-print-preview svg{max-width:100%;height:${motion ? 340 : 660}px;width:auto}
+    #showcase-print-preview footer{margin-top:16px;color:#aebfca;font-size:14px}
+    </style><h1>${title}</h1><p>${subtitle}</p><div class="pieces">${pictures}</div>
+    <footer>Actual generated printables. Papercraft nets shown, not photographs of assembled models.
+    Gameplay does not require scenery or a written missile log.</footer>`;
+  if (motion) {
+    await page.evaluate((html: string) => {
+      const preview = document.createElement('section');
+      preview.id = 'showcase-print-preview';
+      preview.style.cssText = 'position:fixed;inset:0;z-index:10000;overflow:hidden';
+      preview.innerHTML = html;
+      document.body.append(preview);
+    }, content);
+  } else {
+    await page.goto('about:blank');
+    await page.setContent(`<!doctype html><html><head><title>${title}</title></head><body style="margin:0"><main id="showcase-print-preview">${content}</main></body></html>`);
+  }
+  await page.locator('#showcase-print-preview img').evaluateAll((images: HTMLImageElement[]) =>
+    Promise.all(images.map((image) => image.decode())));
+  if (!motion) {
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const footer = document.querySelector('#showcase-print-preview footer');
+      if (!footer || footer.getBoundingClientRect().bottom > innerHeight) {
+        throw new Error('Printable preview is cropped below the viewport.');
+      }
+    });
+  }
+}
+
 const sceneWishes = new Map<AnyPage, string>();
 
 const sceneSteps = [
   {
     run: async ({ page }: any) => {
       const browser = page.context().browser();
-      const { host, second, contexts } = await setupLobby({
+      const { host, second, third, contexts } = await setupLobby({
         browser,
         main: page,
         url: SCENE_URL,
@@ -264,8 +367,9 @@ const sceneSteps = [
       });
       sceneWishes.set(page, 'Hermes');
       sceneWishes.set(host.page, 'Endor');
-      sceneWishes.set(second.page, 'Arak');
-      (globalThis as any).__showcaseScene = { context: page.context(), host, second, contexts, pages: [page, host.page, second.page] };
+      sceneWishes.set(second.page, 'Gem');
+      sceneWishes.set(third.page, 'Arak');
+      (globalThis as any).__showcaseScene = { context: page.context(), host, second, third, contexts, pages: [page, host.page, second.page, third.page] };
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(500);
     },
@@ -321,6 +425,15 @@ const sceneSteps = [
   { run: async ({ page }: any) => { await page.evaluate(() => window.scrollTo(0, 0)); } },
   { wait: 400 },
   { screenshot: '05-command-table' },
+  { run: async ({ page }: any) => { await openGuide(page); } },
+  { screenshot: '05b-turn-guide' },
+  { run: async ({ page }: any) => { await showWorkedTurn(page); } },
+  { screenshot: '05c-worked-turn' },
+  { viewport: 'mobile' },
+  { run: async ({ page }: any) => { await page.locator('#guide-dialog details').scrollIntoViewIfNeeded(); } },
+  { screenshot: '05d-mobile-worked-turn' },
+  { click: '#guide-close' },
+  { viewport: 'desktop' },
   {
     run: async ({ page }: any) => {
       await page.locator('.hand-card').first().click();
@@ -377,21 +490,20 @@ const sceneSteps = [
   },
   { screenshot: '11-spectator-entry' },
   {
-    run: async () => {
+    run: async ({ page }: any) => {
       const scene = (globalThis as any).__showcaseScene;
       await Promise.all(scene.contexts.map((context: AnyContext) => context.close()));
+      await prepareGif(page.context().browser());
     },
   },
 ];
-
-const gifWishes = new Map<AnyPage, string>();
 
 const config = {
   name: 'Space Wars',
   outDir: 'docs/showcase',
   server: {
     mode: 'command',
-    command: 'exec node --import tsx scripts/showcase-server.ts',
+    command: `SHOWCASE_PORT=${SCENE_PORT} SHOWCASE_GIF_PORT=${GIF_PORT} SHOWCASE_STATE_DIR="${STATE_DIR}" exec node --import tsx scripts/showcase-server.ts`,
     url: SCENE_URL,
   },
   context: {
@@ -407,13 +519,25 @@ const config = {
   mask: ['#private-code', '#reset-code', '.private-code', '#host-addresses'],
   readme: {
     title: 'Space Wars showcase',
-    intro: 'Explore the Lobby, planet selection, 3D command table, and viewport-filling spectator map with interactive readouts on desktop and mobile.',
+    intro: 'Explore a four-player battle, the Turn guide and worked example, planet-personality chronicle, desktop/mobile stellar maps, and the full-art papercraft print-and-play kit. Printable previews show the actual generated PDFs, not assembled models. Capture and playback notes are in docs/showcase/NOTES.md in the repository.',
   },
   scenes: [
     {
       name: 'walkthrough',
       viewport: 'desktop',
       steps: sceneSteps,
+    },
+    {
+      name: 'print-and-play',
+      viewport: 'desktop',
+      steps: [
+        { run: async ({ page }: any) => { await showPrintPreview(page, 'board'); } },
+        { screenshot: '12-tabletop-board' },
+        { run: async ({ page }: any) => { await showPrintPreview(page, 'cards'); } },
+        { screenshot: '13-tabletop-cards-and-mats' },
+        { run: async ({ page }: any) => { await showPrintPreview(page, 'props'); } },
+        { screenshot: '14-papercraft-and-missiles' },
+      ],
     },
   ],
   gif: {
@@ -422,76 +546,48 @@ const config = {
     size: { width: 960, height: 600 },
     fps: 8,
     steps: [
+      {
+        run: async ({ page }: any) => {
+          if (!(globalThis as any).__showcaseGif) await prepareGif(page.context().browser());
+          const tour = (globalThis as any).__showcaseGif;
+          await page.addInitScript(({ identity, origin }: any) => {
+            if (location.origin !== origin) return;
+            localStorage.setItem('seat', JSON.stringify(identity));
+            document.addEventListener('DOMContentLoaded', () => {
+              const style = document.createElement('style');
+              style.textContent = '#private-code, #reset-code, .private-code { display:none !important; }';
+              document.head.append(style);
+            }, { once: true });
+          }, { identity: tour.identity, origin: new URL(GIF_URL).origin });
+        },
+      },
       { goto: GIF_URL },
       {
         run: async ({ page }: any) => {
+          const tour = (globalThis as any).__showcaseGif;
+          await waitSeated(page, 'Mira');
+          await page.waitForSelector('#hand-panel:not([hidden])');
+          await tour.context.close();
+          tour.pages[0] = page;
+          await page.evaluate(() => window.scrollTo(0, 0));
           await page.evaluate(() => {
-            // Keep static holds visible to Chromium's screencast timestamps.
             const marker = document.createElement('span');
             marker.style.cssText = 'position:fixed;right:0;top:0;width:1px;height:1px;z-index:2147482999;pointer-events:none;background:#fff';
             document.body.append(marker);
             let light = false;
-            setInterval(() => {
-              light = !light;
-              marker.style.background = light ? '#fff' : '#eee';
-            }, 500);
+            setInterval(() => { light = !light; marker.style.background = light ? '#fff' : '#eee'; }, 500);
           });
         },
       },
-      { waitFor: '#request-name' },
-      { caption: [1, 'Gather your crew', 'Two to four players join a shared Lobby'] },
-      { wait: 1200 },
-      {
-        run: async ({ page }: any) => {
-          const browser = page.context().browser();
-          const { host, second, contexts } = await setupLobby({
-            browser,
-            main: page,
-            url: GIF_URL,
-            tokenFile: 'gif-host-token',
-            hostName: 'Ada',
-            mainName: 'Mira',
-            secondName: 'Nova',
-          });
-          gifWishes.set(page, 'Hermes');
-          gifWishes.set(host.page, 'Endor');
-          gifWishes.set(second.page, 'Arak');
-          (globalThis as any).__showcaseGif = { host, second, contexts, pages: [page, host.page, second.page] };
-          await page.evaluate(() => window.scrollTo(0, 0));
-        },
-      },
-      { scroll: { selector: '#roster-panel' } },
-      { caption: [2, 'Invite your crew', 'Share a player link or scan a QR code'] },
-      { scroll: { selector: '#join-panel' } },
-      { wait: 2000 },
-      {
-        run: async ({ page }: any) => {
-          const gif = (globalThis as any).__showcaseGif;
-          await gif.host.page.waitForFunction(() => {
-            const start = document.querySelector('#start') as HTMLButtonElement | null;
-            return Boolean(start && !start.disabled);
-          }, null, { timeout: 15000 });
-          await gif.host.page.click('#start');
-          await page.waitForFunction(() => !document.querySelector('#selection')?.hidden, null, { timeout: 15000 });
-          await driveSelectionUntil(page, gif.pages, gifWishes);
-          await page.locator('#selection').scrollIntoViewIfNeeded();
-        },
-      },
-      { caption: [3, 'Claim a planet', 'Every planet has its own advantage'] },
-      { wait: 2000 },
-      {
-        run: async ({ page }: any) => {
-          const gif = (globalThis as any).__showcaseGif;
-          await finishSelection(gif.pages, page, gifWishes);
-          await page.evaluate(() => window.scrollTo(0, 0));
-          await page.waitForTimeout(500);
-        },
-      },
-      { caption: [4, 'Command your table', 'Build, trade and battle until one planet remains'] },
-      { wait: 1500 },
+      { caption: [1, 'Command your planet', 'Four players, four abilities and one main action each turn'] },
+      { wait: 1700 },
+      { run: async ({ page }: any) => { await openGuide(page); await showWorkedTurn(page); } },
+      { caption: [2, 'Learn a complete turn', 'Follow the checklist and a worked build example'] },
+      { wait: 2600 },
+      { click: '#guide-close' },
       { click: '.hand-card' },
-      { caption: [5, 'Inspect your cards', 'Explore abilities and costs before deciding'] },
-      { wait: 1800 },
+      { caption: [3, 'Inspect your cards', 'Explore abilities and costs before deciding'] },
+      { wait: 1700 },
       { click: '#card-dialog-close' },
       {
         run: async ({ page }: any) => {
@@ -499,15 +595,28 @@ const config = {
           await page.waitForSelector('#stellar-board canvas', { state: 'visible', timeout: 15000 });
         },
       },
-      { caption: [6, 'Plan your next move', 'Inspect planets and keep End Turn within reach'] },
-      { wait: 1800 },
-      { click: '#fleet-watch-battle' },
+      { caption: [4, 'Complete a main action', 'Build or draw, then end the turn to pass play'] },
+      { run: async ({ page }: any) => {
+        if (!(await isActiveTurn(page))) throw new Error('The showcase player is not on Turn.');
+        if (!(await tryBuild(page))) {
+          if (!(await drawInstead(page))) throw new Error('No showcase Main action was available.');
+        }
+        await page.waitForTimeout(900);
+        if (!(await endTurn(page))) throw new Error('The showcase Turn could not end.');
+      } },
       { waitFor: '#public-stellar-board canvas' },
-      { caption: [7, 'Watch the stellar map', 'Explore spinning worlds and public battle activity'] },
-      { wait: 3000 },
-      { click: '#public-stellar-board [data-board-worlds] button' },
-      { caption: [8, 'Inspect a planet', 'Explore live public readouts and battle activity'] },
+      { caption: [5, 'Watch the stellar map', 'The confirmed turn advance opens the public view'] },
       { wait: 2000 },
+      { click: '#public-stellar-board [data-board-worlds] button' },
+      { caption: [6, 'Inspect a planet', 'Explore live public readouts and battle activity'] },
+      { wait: 2000 },
+      { click: '[data-close-public="planet"]' },
+      { click: '[data-public-panel="log"]' },
+      { caption: [7, 'Hear the planets speak', 'Four personalities, confirmed events and no private card details'] },
+      { wait: 3000 },
+      { run: async ({ page }: any) => { await showPrintPreview(page, 'props', true); } },
+      { caption: [8, 'Play away from a screen', 'Print papercraft and tagged missiles—no flight log required'] },
+      { wait: 3000 },
       {
         run: async () => {
           const gif = (globalThis as any).__showcaseGif;

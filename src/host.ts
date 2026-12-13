@@ -13,6 +13,8 @@ import { parseVerifier, validPassword, verifyPassword } from './credentials.js';
 
 class PersistenceError extends Error {}
 
+const COMPUTER_ACTION_DELAY_MS = 250;
+
 function persistence<T>(operation: () => T): T {
   try {
     return operation();
@@ -112,7 +114,7 @@ export async function startHost(options: { port: number; host: string; randomInd
     },
   });
   const controlToken = randomBytes(32).toString('hex');
-  type Seat = { id: string; name: string; code: string; client?: WebSocket };
+  type Seat = { id: string; name: string; code?: string; client?: WebSocket; computer?: boolean };
   type Pending = { id: string; name: string; client: WebSocket };
   const id = () => randomBytes(16).toString('hex');
   let hostSeat: Seat = { id: id(), name: 'Host', code: id() };
@@ -137,6 +139,7 @@ export async function startHost(options: { port: number; host: string; randomInd
     return true;
   };
   let phase: 'lobby' | 'match' = 'lobby';
+  let shuttingDown = false;
   let match: Match | undefined;
   let saved: SavedMatch | undefined;
   let storageFailed = false;
@@ -170,8 +173,11 @@ export async function startHost(options: { port: number; host: string; randomInd
     issuedCodes.add(value);
     return value;
   };
+  const isConnected = (seatId: string) => seats.some((seat) => seat.id === seatId &&
+    (seat.computer || seat.client?.readyState === WebSocket.OPEN));
   const savedRoster = () => seats.map((seat) => ({
     id: seat.id, name: seat.name, code: seat.code, host: seat === hostSeat,
+    computer: seat.computer === true,
     forfeited: saved?.roster.find((entry) => entry.id === seat.id)?.forfeited ?? false,
   }));
   const saveList = (client: WebSocket) => {
@@ -210,6 +216,7 @@ export async function startHost(options: { port: number; host: string; randomInd
       }
     }
   };
+  let computerTimer: ReturnType<typeof setTimeout> | undefined;
   const publish = () => {
     if (storageFailed) return;
     const events: (MatchEvent | PublicEvent)[] = match?.takeEvents() ?? [];
@@ -221,12 +228,13 @@ export async function startHost(options: { port: number; host: string; randomInd
     const forfeited = new Set(match?.players.filter((player) => player.forfeited).map((player) => player.id));
     const roster = seats.map((seat) => ({
       id: seat.id, name: seat.name, host: seat === hostSeat,
+      computer: seat.computer === true,
       connected: seat.client?.readyState === WebSocket.OPEN && !forfeited.has(seat.id),
     }));
     const paused = (match?.stage === 'selection' && match.order.some((id) =>
-      !seats.some((seat) => seat.id === id && seat.client?.readyState === WebSocket.OPEN))) ||
+      !isConnected(id))) ||
       (match?.stage === 'ready' && !seats.some((seat) =>
-        seat.id === match?.currentTurn && seat.client?.readyState === WebSocket.OPEN));
+        seat.id === match?.currentTurn && isConnected(seat.id)));
     for (const client of sockets.clients) {
       const viewer = seats.find((seat) => seat.client === client);
       send(client, { type: 'state', phase, seats: roster, ...(match ? { match: match.snapshot(viewer?.id, !!paused) } : {}) });
@@ -240,7 +248,44 @@ export async function startHost(options: { port: number; host: string; randomInd
       }
     }
     disconnectEliminatedSeats();
+    scheduleComputerAction();
   };
+
+  function scheduleComputerAction() {
+    if (computerTimer || shuttingDown || storageFailed || !match || phase !== 'match') return;
+    computerTimer = setTimeout(() => {
+      computerTimer = undefined;
+      if (shuttingDown || !match || phase !== 'match' || storageFailed) return;
+      let actingSeat: Seat | undefined;
+      try {
+        for (const seat of seats) {
+          if (!seat.computer) continue;
+          actingSeat = seat;
+          if (match.computerStep(seat.id, isConnected)) {
+            if (match.stage === 'selection') checkpoint(null);
+            publish();
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('Computer Seat action failed:', error);
+        if (error instanceof PersistenceError) {
+          storageFailed = true;
+          for (const connection of sockets.clients) {
+            send(connection, { type: 'error', message: 'Saving failed. Restart the host and load the last recoverable Match.' });
+          }
+        } else {
+          const detail = error instanceof Error ? error.message : 'Unexpected failure.';
+          for (const connection of sockets.clients) {
+            send(connection, {
+              type: 'error',
+              message: `${actingSeat?.name ?? 'Computer Player'} could not complete its action: ${detail}`,
+            });
+          }
+        }
+      }
+    }, COMPUTER_ACTION_DELAY_MS);
+  }
 
   function broadcast() {
     const snapshot = JSON.stringify({ type: 'lobby', connectedClients: sockets.clients.size });
@@ -353,10 +398,12 @@ export async function startHost(options: { port: number; host: string; randomInd
           throw new PersistenceError('Saved Match roster does not match its checkpoint.');
         }
         for (const seat of seats) seat.client?.close(4001, 'Loading saved Match.');
-        seats.splice(0, seats.length, ...entry.roster.map(({ id, name, code }) => ({ id, name, code })));
+        seats.splice(0, seats.length, ...entry.roster.map(({ id, name, code, computer }) => ({
+          id, name, ...(code ? { code } : {}), ...(computer ? { computer: true } : {}),
+        })));
         const loadedHost = seats.find((seat) => entry.roster.some((rosterSeat) => rosterSeat.id === seat.id && rosterSeat.host));
         hostSeat = loadedHost ?? { id: id(), name: hostSeat.name, code: code() };
-        for (const seat of seats) issuedCodes.add(seat.code);
+        for (const seat of seats) if (seat.code) issuedCodes.add(seat.code);
         eliminatedSeats.clear();
         for (const seat of entry.roster.filter((seat) => seat.forfeited)) eliminatedSeats.add(seat.id);
         pending.splice(0).forEach((entry) => send(entry.client, { type: 'rejected', message: 'A saved Match was loaded.' }));
@@ -371,7 +418,7 @@ export async function startHost(options: { port: number; host: string; randomInd
             if (error) throw new PersistenceError(`Could not restore forfeited Seat: ${error}`);
           }
         }
-        restored.resumeEliminatedSlot();
+        restored.resumeEliminatedSlot(isConnected);
         for (const control of controls) sendHost(control);
         publish();
       } else if (action.type === 'leave-seat') {
@@ -400,10 +447,41 @@ export async function startHost(options: { port: number; host: string; randomInd
         seats.unshift(hostSeat);
         for (const control of controls) sendHost(control, control === client);
         publish();
+      } else if (action.type === 'set-computers') {
+        if (!controls.has(client)) {
+          send(client, { type: 'error', message: 'Only the Host can configure computer Seats.' });
+          return;
+        }
+        if (phase !== 'lobby' || typeof action.count !== 'number' || !Number.isInteger(action.count) ||
+            action.count < 0 || action.count > 3) {
+          send(client, { type: 'error', message: 'Choose 0–3 computer Players in the Lobby.' });
+          return;
+        }
+        const humanCount = seats.filter((seat) => !seat.computer).length;
+        if (humanCount + action.count > 4) {
+          send(client, { type: 'error', message: 'Computer Players can only fill open Seats.' });
+          return;
+        }
+        const computers = seats.filter((seat) => seat.computer);
+        while (computers.length > action.count) {
+          const removed = computers.pop();
+          if (removed) seats.splice(seats.indexOf(removed), 1);
+        }
+        while (computers.length < action.count) {
+          let number = 1;
+          let name: string;
+          do { name = `Computer ${number++}`; } while (seats.some((seat) => nameKey(seat.name) === nameKey(name)));
+          const computer = { id: id(), name, computer: true };
+          seats.push(computer);
+          computers.push(computer);
+        }
+        send(client, { type: 'computers-updated', count: action.count });
+        publish();
       } else if (action.type === 'reclaim' && typeof action.name === 'string' &&
           typeof action.code === 'string') {
         const key = nameKey(action.name);
         const seat = seats.find((entry) => nameKey(entry.name) === key && entry.code === action.code &&
+          !entry.computer &&
           !match?.players.some((player) => player.id === entry.id && player.forfeited));
         if (!seat || controls.has(client) || seats.some((entry) => entry.client === client && entry !== seat)) {
           send(client, { type: 'error', message: 'Invalid name or reconnect code.' });
@@ -413,8 +491,7 @@ export async function startHost(options: { port: number; host: string; randomInd
         if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
         if (seat.client !== client) seat.client?.close(4001, 'Seat reclaimed by another connection.');
         seat.client = client;
-        match?.resumeTurn(seat.id, (id) =>
-          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
+        match?.resumeTurn(seat.id, isConnected);
         send(client, { type: 'identity', name: seat.name, code: seat.code });
         publish();
       } else if (action.type === 'request') {
@@ -479,14 +556,16 @@ export async function startHost(options: { port: number; host: string; randomInd
         publish();
       } else if (action.type === 'remove' && controls.has(client)) {
         const index = seats.findIndex((seat) => seat.id === action.id);
-        if (phase !== 'lobby' || index < 0 || seats[index] === hostSeat || seats[index].client?.readyState === WebSocket.OPEN) {
+        if (phase !== 'lobby' || index < 0 || seats[index] === hostSeat || seats[index].computer ||
+            seats[index].client?.readyState === WebSocket.OPEN) {
           send(client, { type: 'error', message: 'Only disconnected Lobby Players can be removed.' });
           return;
         }
         seats.splice(index, 1);
         publish();
       } else if (action.type === 'start' && controls.has(client)) {
-        if (phase !== 'lobby' || seats.length < 2 || seats.some((seat) => seat.client?.readyState !== WebSocket.OPEN)) {
+        if (phase !== 'lobby' || seats.length < 2 || seats.some((seat) =>
+          !seat.computer && seat.client?.readyState !== WebSocket.OPEN)) {
           send(client, { type: 'error', message: 'Starting requires 2–4 connected Players in the Lobby.' });
           return;
         }
@@ -516,7 +595,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           send(client, { type: 'error', message: 'Only seated Players can choose a Planet.' });
           return;
         }
-        if (match.order.some((id) => !seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))) {
+        if (match.order.some((id) => !isConnected(id))) {
           send(client, { type: 'error', message: 'Planet selection is paused while a Player is disconnected.' });
           return;
         }
@@ -526,14 +605,13 @@ export async function startHost(options: { port: number; host: string; randomInd
           if (match.stage === 'selection') checkpoint(null);
           publish();
         }
-      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'choose-survey', 'play-power', 'attack', 'choose-defense', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
+      } else if (['draw', 'end-turn', 'exchange', 'build', 'salvage', 'use-greenhouse', 'choose-survey', 'play-power', 'attack', 'choose-defense', 'offer-trade', 'accept-trade', 'decline-trade'].includes(String(action.type))) {
         const seat = seats.find((entry) => entry.client === client);
         if (!match || !seat) {
           send(client, { type: 'error', message: 'Only seated Players can take a Turn.' });
           return;
         }
-        const connected = (id: string) =>
-          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN);
+        const connected = isConnected;
         const error = match.awaitingDefense && action.type !== 'choose-defense' ? 'Resolve the pending Defense choice first.'
           : action.type === 'attack' && action.targetDefense !== undefined ? 'Choose a Defense only when the strike resolves.'
           : action.type === 'choose-defense' ? match.chooseDefense(seat.id, action.defense, connected)
@@ -541,13 +619,14 @@ export async function startHost(options: { port: number; host: string; randomInd
           : action.type === 'exchange' ? match.exchange(seat.id, action.index)
             : action.type === 'build' ? match.build(seat.id, action.structure, action.location, action.resources, action.credits)
               : action.type === 'salvage' ? match.salvage(seat.id, action.location, action.resources)
+                : action.type === 'use-greenhouse' ? match.useGreenhouse(seat.id, action.location)
               : action.type === 'choose-survey' ? match.chooseSurvey(seat.id, action.index)
               : action.type === 'play-power' ? match.playPower(seat.id, action.index)
               : action.type === 'attack' ? match.attack(seat.id, action.weaponLocation, action.target,
                 action.targetLocation, connected)
               : action.type === 'offer-trade' ? match.offerTrade(seat.id, action.to, action.offer, action.request)
                 : action.type === 'accept-trade' || action.type === 'decline-trade' ? match.respondTrade(seat.id, action.tradeId,
-                  action.type === 'accept-trade', (id) => seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN))
+                action.type === 'accept-trade', isConnected)
                 : match.endTurn(seat.id, connected);
         if (error) send(client, { type: 'error', message: error });
         else publish();
@@ -567,7 +646,7 @@ export async function startHost(options: { port: number; host: string; randomInd
           saved = updated;
         }
         const error = match.forfeit(seat.id, (id) =>
-          seats.some((entry) => entry.id === id && entry.client?.readyState === WebSocket.OPEN));
+          isConnected(id));
         if (error) {
           if (saved) {
             const updated = { ...saved, roster: saved.roster.map((entry) => entry.id === seat.id ? { ...entry, forfeited: false } : entry) };
@@ -581,8 +660,12 @@ export async function startHost(options: { port: number; host: string; randomInd
         }
       } else if (action.type === 'reset' && controls.has(client)) {
         const seat = seats.find((entry) => entry.id === action.id);
-        if (!seat || match?.players.some((player) => player.id === seat.id && player.forfeited)) {
+        if (!seat || seat.computer || match?.players.some((player) => player.id === seat.id && player.forfeited)) {
           send(client, { type: 'error', message: 'Seat not found.' });
+          return;
+        }
+        if (!seat.code) {
+          send(client, { type: 'error', message: 'That Seat has no reconnect code.' });
           return;
         }
         const oldCode = seat.code;
@@ -650,6 +733,9 @@ export async function startHost(options: { port: number; host: string; randomInd
     urls,
     controlToken,
     close: async () => {
+      shuttingDown = true;
+      if (computerTimer) clearTimeout(computerTimer);
+      computerTimer = undefined;
       for (const client of sockets.clients) {
         if (client.readyState === WebSocket.OPEN) {
           send(client, { type: 'host-stopping', message: 'The host is stopping. The Match is paused.' });

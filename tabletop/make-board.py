@@ -118,7 +118,7 @@ def main():
                 label(LEFT, 192 * MM, "Arrange the four tiles:", 9, True)
                 label(LEFT, 199 * MM, "TOP LEFT  |  TOP RIGHT", 9)
                 label(LEFT, 205 * MM, "BOTTOM LEFT  |  BOTTOM RIGHT", 9)
-                label(LEFT, 216 * MM, "Use planet mats and the flight log alongside the board.", 9)
+                label(LEFT, 216 * MM, "Place tagged missile arrows between launcher and target.", 9)
                 label(LEFT, 223 * MM, "Attack range follows player turn order, not map positions.", 9, True)
                 move(ctx, LEFT, 277 * MM)
                 line(ctx, LEFT + 50 * MM, 277 * MM)

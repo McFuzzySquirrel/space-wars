@@ -142,6 +142,8 @@ Each Match has one latest recoverable JSON save. The host creates the directory 
 
 Matches started without a Host player save a roster with no Host Seat. Older versions that require a Host Seat may reject these saves, including when listing saves; use a compatible backup when rolling back.
 
+Computer Seats are saved with their identity and without a reconnect code. Older versions may reject these saves, including while listing them, or fail to resume computer play. Keep a compatible pre-upgrade backup for rollback.
+
 Initial Match setup and Planet-selection progress are also checkpointed. Once Turns begin, the recovery boundary is the last completed Turn or resolved eliminated-Seat slot, with independent forfeits/code changes retained. Stopping the server or returning to the Lobby does not save unfinished-Turn gameplay.
 
 ### Direct Node hosting
@@ -178,7 +180,7 @@ Startup prints private host access only for token-only hosting; password-enabled
 
 ## Upgrades and Rollback
 
-Stop the server and [back up its actual save location](#storage-and-backups) before changing versions. No cross-version save migration or compatibility guarantee is documented; retain the old revision and backup for rollback.
+Stop the server and [back up its actual save location](#storage-and-backups) before changing versions. There is no general cross-version compatibility guarantee; retain the old revision and backup for rollback. Resuming a Match saved before the four-copy Structure supply adds two available copies of each existing design; new checkpoints retain the expanded supply. Restore the pre-upgrade backup if rolling back to the old supply rules.
 
 For direct Node hosting, update the checkout deliberately, run `npm ci`, and restart with `npm start`.
 

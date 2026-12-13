@@ -6,31 +6,94 @@ const worlds = {
 };
 const namespace = 'http://www.w3.org/2000/svg';
 
-export function battleEventText(event, seats) {
+// Fictional comms add character after the factual report, never hidden card details.
+const planetComms = {
+  Hermes: {
+    turn: ['New turn, new horizon. Let us see what is out there.', 'Charts open. I have a few ideas.'],
+    build: ['Another piece of the expedition ready.', 'Good. That gives us somewhere to start.'],
+    launch: ['Course set. Here goes.', 'Let us try a different route.'],
+    hit: ['Rough landing. We still have a map.', 'Not the discovery I was hoping for.'],
+    hold: ['Still here. Still curious.', 'We can work with that.'],
+    result: ['There is a whole sky left to explore.'],
+    elimination: ['Keep the charts. Someone will need them.'],
+    other: ['One more possibility. Worth a look.', 'Let us see where this takes us.'],
+  },
+  Endor: {
+    turn: ['Steady hands. One decision at a time.', 'Check the foundations before the next move.'],
+    build: ['A little more shelter for the long night.', 'Built to look after what matters.'],
+    launch: ['We would rather build. We are ready to answer.', 'No hurry. Commit when the order is given.'],
+    hit: ['Take stock. Look after what remains.', 'A hard blow. We will count the cost.'],
+    hold: ['Stand firm. That is enough for now.', 'The watch continues.'],
+    result: ['We kept a home among the stars.'],
+    elimination: ['The watch ends here. Take care out there.'],
+    other: ['Think past this turn.', 'Make the next choice a careful one.'],
+  },
+  Arak: {
+    turn: ['Enough waiting. Pick a move.', 'Eyes forward. Make it count.'],
+    build: ['Ready. No ceremony needed.', 'That belongs on the front line.'],
+    launch: ['Order given. No taking it back.', 'Your move after this.'],
+    hit: ['That hurt. No pretending otherwise.', 'Count the damage. Keep your nerve.'],
+    hold: ['Still standing. Next question.', 'Not today.'],
+    result: ['Last one standing. That settles it.'],
+    elimination: ['Out of the fight. Well played.'],
+    other: ['A choice is better than a speech.', 'Keep it simple. Keep moving.'],
+  },
+  Gem: {
+    turn: ['Let us see what this turn is worth.', 'A small budget. Plenty of ambition.'],
+    build: ['I do like a useful investment.', 'Something tangible for the balance sheet.'],
+    launch: ['An expensive message. I hope it is read.', 'Delivery arranged. Returns uncertain.'],
+    hit: ['That was not in the forecast.', 'Write off the loss. Not the whole plan.'],
+    hold: ['No life lost. I like those numbers.', 'A pleasantly uneventful invoice.'],
+    result: ['The best return? Still having a planet.'],
+    elimination: ['Closing the books. Good game.'],
+    other: ['There may be a better deal yet.', 'Every choice has a price.'],
+  },
+};
+
+export function battleEventText(event, seats, players = [], sequence = 0) {
+  const report = eventReport(event, seats);
+  if (!report) return null;
+  const speaker = event.kind === 'result' ? event.winner
+    : event.kind === 'strike' ? event.target : event.player;
+  const planet = event.kind === 'planet' ? event.planet
+    : players.find((player) => player.id === speaker)?.planet;
+  const voice = planetComms[planet];
+  if (!voice) return report;
+  const mood = event.kind === 'strike'
+    ? event.location !== undefined ? event.destroyed ? 'hit' : 'other' : event.damage ? 'hit' : 'hold'
+    : event.kind;
+  const lines = voice[mood] || voice.other;
+  // The event ordinal is stable across live delivery and history replay.
+  const quote = lines[sequence % lines.length];
+  return `${report} ${planet} comms: "${quote}"`;
+}
+
+function eventReport(event, seats) {
   const name = (id) => seats.find((seat) => seat.id === id)?.name || 'A player';
-  if (event.kind === 'planet') return `${name(event.player)} claims ${event.planet} and joins the fight.`;
-  if (event.kind === 'turn') return `Command passes to ${name(event.player)}.`;
-  if (event.kind === 'power') return `${name(event.player)} plays a Power card.`;
-  if (event.kind === 'build') return `${name(event.player)} brings ${event.structure} online at site ${event.location + 1}.`;
-  if (event.kind === 'salvage') return `${name(event.player)} dismantles ${event.structure} at site ${event.location + 1} for salvage.`;
-  if (event.kind === 'exchange') return `${name(event.player)} exchanges a resource for credits.`;
+  if (event.kind === 'planet') return `${name(event.player)} claims ${event.planet}; a new contender enters the stars.`;
+  if (event.kind === 'turn') return `The command console lights up for ${name(event.player)}.`;
+  if (event.kind === 'power') return `${name(event.player)} plays a Power card. The balance of battle shifts.`;
+  if (event.kind === 'build') return `${name(event.player)} brings ${event.structure} online at site ${event.location + 1}; the surface takes shape.`;
+  if (event.kind === 'salvage') return `${name(event.player)} dismantles ${event.structure} at site ${event.location + 1} for salvage, making way for a new plan.`;
+  if (event.kind === 'exchange') return `${name(event.player)} exchanges a resource for credits, readying the next move.`;
+  if (event.kind === 'greenhouse') return `${name(event.player)} uses a Greenhouse at site ${event.location + 1} and gains 1 life. Life returns to the planet.`;
   if (event.kind === 'launch') return event.delayed
     ? `${name(event.player)} launches a missile toward ${name(event.target)}. Impact awaits a later turn.`
-    : `${name(event.player)} opens fire on ${name(event.target)}.`;
-  if (event.kind === 'redirect') return `A deflector sends the strike away from ${name(event.from)} and toward ${name(event.target)}.`;
-  if (event.kind === 'elimination') return `${name(event.player)} is eliminated from the battle.`;
-  if (event.kind === 'forfeit') return `${name(event.player)} forfeits and leaves the battle.`;
+    : `${name(event.player)} opens fire on ${name(event.target)}; the battlefield erupts.`;
+  if (event.kind === 'redirect') return `A deflector turns the strike away from ${name(event.from)} and toward ${name(event.target)}!`;
+  if (event.kind === 'elimination') return `${name(event.player)} is eliminated. Their planet falls silent.`;
+  if (event.kind === 'forfeit') return `${name(event.player)} forfeits and leaves the battle. Their command ends here.`;
   if (event.kind === 'strike') {
     if (event.location !== undefined) return event.destroyed
-      ? `Impact! ${name(event.target)} loses the structure at site ${event.location + 1}.`
-      : `The strike at ${name(event.target)}'s site ${event.location + 1} destroys no structure.`;
+      ? `Impact! ${name(event.target)} loses ${event.structure || 'the structure'} at site ${event.location + 1}${event.covered ? `; ${event.covered} remains intact` : ''}.`
+      : `The strike at ${name(event.target)}'s site ${event.location + 1} destroys no structure. The dust settles.`;
     return event.damage
       ? `Impact! ${name(event.target)} loses ${event.damage} life.`
-      : `${name(event.target)} withstands the strike without losing life.`;
+      : `${name(event.target)} withstands the strike without losing life. The planet holds.`;
   }
   if (event.kind === 'result') return event.winner
-    ? `${name(event.winner)} wins the Match!`
-    : 'The battle ends in a draw.';
+    ? `${name(event.winner)} wins the Match and stands alone among the stars!`
+    : 'The battle ends in a draw; no planet remains.';
   return null;
 }
 
@@ -161,7 +224,9 @@ export class StellarMap {
       node.classList.toggle('is-eliminated', !!player?.forfeited);
       node.classList.toggle('is-unclaimed', !player);
       const defenses = player && !player.forfeited
-        ? player.buildLocations.filter((name) => name === 'Ablative Plating' || name === 'Deflector Array') : [];
+        ? player.buildLocations.flatMap((name, index) =>
+          [name, player.coveredBuildLocations?.[index]].filter((structure) =>
+            structure === 'Ablative Plating' || structure === 'Deflector Array')) : [];
       const protectedPlanet = !!player && !player.forfeited && (player.shielded || defenses.length > 0);
       node.classList.toggle('is-protected', protectedPlanet);
       const installations = node.querySelector('.world-installations');
@@ -171,9 +236,18 @@ export class StellarMap {
           if (!structure) return;
           const angle = -Math.PI / 2 + 2 * Math.PI * index / player.buildLocations.length;
           const icon = svg('svg', { viewBox: '0 0 64 64', class: 'world-installation' });
+          const covered = player.coveredBuildLocations?.[index];
+          if (covered) {
+            const title = svg('title', {});
+            title.textContent = `${structure} protects ${covered}`;
+            icon.append(title);
+          }
           icon.style.left = `${50 + 50 * Math.cos(angle)}%`;
           icon.style.top = `${50 + 50 * Math.sin(angle)}%`;
-          icon.append(svg('use', { href: `#structure-${structure.toLowerCase().replaceAll(' ', '-')}` }));
+          icon.append(svg('use', { href: `#structure-${(covered || structure).toLowerCase().replaceAll(' ', '-')}` }));
+          if (covered) icon.append(svg('circle', {
+            cx: 32, cy: 32, r: 29, fill: 'none', stroke: '#86dfff', 'stroke-width': 5,
+          }));
           installations.append(icon);
         });
       }
@@ -183,7 +257,11 @@ export class StellarMap {
         ? player.forfeited ? 'Eliminated' : `${player.life} life / ${player.defense} defense` : 'No Player';
       node.querySelector('.world-turn').textContent = activeLabel;
       const protection = [...new Set(defenses), ...(player?.shielded && !player.forfeited ? ['Shield Power card'] : [])];
-      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}${activeLabel ? `. ${activeLabel}` : ''}${protection.length ? `. Protected by ${protection.join(', ')}` : ''}. View public telemetry.`);
+      const overlays = player && !player.forfeited ? player.buildLocations.flatMap((structure, index) => {
+        const covered = player.coveredBuildLocations?.[index];
+        return structure && covered ? [`site ${index + 1}: ${structure} protects ${covered}`] : [];
+      }) : [];
+      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}${activeLabel ? `. ${activeLabel}` : ''}${protection.length ? `. Protected by ${protection.join(', ')}` : ''}${overlays.length ? `. ${overlays.join(', ')}` : ''}. View public telemetry.`);
     }
     this.renderTelemetry();
     this.renderFlights();
@@ -197,9 +275,10 @@ export class StellarMap {
     detail.style.setProperty('--world-color', worlds[this.selected].color);
     detail.append(text('p', player ? this.playerName(player.id) : 'Unclaimed world', 'telemetry-owner'));
     if (player) {
-      const connected = this.seats.some((seat) => seat.id === player.id && seat.connected);
-      detail.append(text('p', `${player.forfeited ? 'Eliminated' : connected ? 'Connected' : 'Disconnected'}${player.shielded ? ' / Shield active' : ''}`, 'telemetry-status'));
-      const structures = player.buildLocations.filter(Boolean);
+      const seat = this.seats.find((entry) => entry.id === player.id);
+      detail.append(text('p', `${player.forfeited ? 'Eliminated' : seat?.computer ? 'Computer player' : seat?.connected ? 'Connected' : 'Disconnected'}${player.shielded ? ' / Shield active' : ''}`, 'telemetry-status'));
+      const structures = player.buildLocations.flatMap((name, index) =>
+        [name, player.coveredBuildLocations?.[index]].filter(Boolean));
       const weapons = structures.filter((name) => match.supply.some((card) => card.name === name && card.role === 'Weapon'));
       const stats = document.createElement('dl');
       stats.className = 'telemetry-stats';
@@ -214,7 +293,9 @@ export class StellarMap {
       sites.className = 'telemetry-sites';
       player.buildLocations.forEach((structure, index) => {
         const item = document.createElement('li');
-        item.append(text('span', String(index + 1).padStart(2, '0')), text('span', structure || 'Empty site'));
+        const covered = player.coveredBuildLocations?.[index];
+        item.append(text('span', String(index + 1).padStart(2, '0')),
+          text('span', structure ? `${structure}${covered ? ` over ${covered}` : ''}` : 'Empty site'));
         if (structure) item.className = 'occupied';
         sites.append(item);
       });

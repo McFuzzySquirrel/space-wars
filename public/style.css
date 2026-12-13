@@ -87,6 +87,10 @@ main:has(#fleet:not([hidden])) { max-width: 1440px; display: flex; flex-directio
 #match-log { margin: 0; padding-left: 1.2rem; color: #9aa8c2; font-size: 11px; }
 #match-log li::marker { color: #70b8ff; }
 #actions { margin-top: 12px; }
+#action-panel { border-color: #758477; background: linear-gradient(160deg, #2b3d39, #202f32); }
+#action-help:not(:empty) { margin: 0 0 1rem; padding: .8rem 1rem; border: 1px solid #aa956b; border-radius: .6rem; background: #273b37; color: #fff3d4; font-size: .95rem; font-weight: 650; }
+#attack-cost { color: #4a4638; font-size: .8rem; }
+#planet-surface .covered-structure { display: block; color: #fff0c8; font-size: .65rem; line-height: 1.2; }
 #end-turn button { width: 100%; background: #243650; border: 1px solid #435671; color: #edf2ff; }
 #forfeit { justify-self: end; background: transparent; color: #ff887e; font-size: 11px; }
 .fleet-panel summary { cursor: pointer; }
@@ -243,6 +247,9 @@ main:has(#fleet:not([hidden])) {
 .resource-box { border-color: #617876; background: #17272b; }
 .resource-box span { color: #cad7d1; font-size: .78rem; }
 .resource-box strong { font-size: 1.2rem; }
+.trade-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .4rem; }
+.trade-cards label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.trade-cards input { width: 4.5rem; }
 .hand { padding: .5rem .1rem 1rem; scroll-snap-type: x proximity; }
 .hand-card { display: flex; flex-direction: column; flex: 0 0 9.5rem; min-height: 13rem; padding: .8rem; border: 1px solid #e6ca8e; border-radius: .6rem; background: #e3d5ad; color: #1d3836; text-align: left; scroll-snap-align: start; box-shadow: 0 5px 10px #09120e55; }
 .hand-card.power { border-color: #d9bce3; background: #b5a2c2; color: #2b253d; }
@@ -586,17 +593,17 @@ body.session-exited main > :not(#session-exited) { display: none; }
 #turn-panel h2 { font-size: .8rem; margin-bottom: .4rem; color: #b8ccc5; text-transform: uppercase; letter-spacing: .08em; }
 #turn-panel .resource-pile { margin-top: .35rem; }
 #turn-panel .resource-box { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem; }
-#selection { order: 1; }
-#battlefield-panel { order: 2; }
-#hand-panel { order: 3; }
-.fleet-main > details { order: 4; }
+#hand-panel { order: 1; }
+#action-panel { order: 2; }
+#selection { order: 3; }
+#battlefield-panel { order: 4; }
+.fleet-main > details { order: 5; }
 #battlefield-panel > .stellar-board { height: clamp(23rem, 37vw, 36rem); }
 #battlefield-panel .battle-board { display: block; }
 #battlefield-panel .opponent-list { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
 .fleet-side > .planet-card { background: linear-gradient(150deg, #314f45, #192f32); }
 .fleet-side #planet-surface { width: min(100%, 12rem); margin-bottom: 0; }
 .fleet-side .own-ability { font-size: .75rem; }
-#action-panel { border-color: #aa956b; }
 .hand { gap: .85rem; padding-top: .85rem; }
 .hand-card { position: relative; flex-basis: 10.5rem; min-height: 16rem; padding: .75rem; border: 2px solid #c1a977; background: linear-gradient(155deg, #f3e9c9, #d4c395); box-shadow: 0 6px 14px #060d1266, inset 0 0 0 3px #fff3; transition: transform .16s ease, box-shadow .16s ease; }
 .hand-card.power { border-color: #b397cf; background: linear-gradient(155deg, #e2d7ed, #a78fbd); }
@@ -625,6 +632,12 @@ body.session-exited main > :not(#session-exited) { display: none; }
   #turn-panel .resource-pile { flex-wrap: wrap; }
   #turn-panel .resource-box { flex: 1 1 9rem; }
   .hand-card { flex-basis: 9rem; min-height: 15rem; }
+  #action-panel { padding: .85rem; }
+  #action-help:not(:empty) { margin-bottom: .65rem; padding: .7rem; font-size: .9rem; }
+  .action-option { margin: .45rem 0; }
+  .action-option summary { min-height: 3.25rem; padding: .65rem; }
+  .action-option form > button { width: 100%; min-height: 2.8rem; }
+  #actions button, #exchange-actions button { min-height: 2.8rem; }
   .topbar-status { justify-content: flex-start; }
 }
 
@@ -746,3 +759,21 @@ main:has(#battle-view:not([hidden])) > #battle-view {
 #guide-dialog h3 { margin: 1.2rem 0 .4rem; }
 #guide-dialog p, #guide-dialog li { line-height: 1.5; }
 #guide-dialog button:focus-visible { outline: 3px solid #294d45; outline-offset: 3px; }
+
+#outcome-dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 2rem; border: 2px solid #d5bd85; border-radius: 1rem; text-align: center; color: #fff7e2; background: radial-gradient(circle at 50% 15%, #31566b, #101d2d 70%); box-shadow: 0 20px 70px #000b; }
+#outcome-dialog::backdrop { background: #071015e8; }
+#outcome-dialog[data-outcome="loss"] { border-color: #df8d89; background: radial-gradient(circle at 50% 15%, #683f4b, #201b2b 70%); }
+#outcome-dialog[data-outcome="draw"] { border-color: #a7c7d0; }
+.outcome-emblem { color: #ffd487; font-size: 4rem; line-height: 1; animation: outcome-arrive .8s ease-out both; }
+#outcome-dialog[data-outcome="loss"] .outcome-emblem { color: #f0a29b; animation-name: outcome-fall; }
+#outcome-dialog[data-outcome="draw"] .outcome-emblem { color: #b6dce5; animation-name: outcome-balance; }
+#outcome-dialog h2 { margin: .4rem 0; font-size: clamp(2rem, 8vw, 3.5rem); }
+#outcome-dialog p { line-height: 1.5; }
+.outcome-eyebrow { text-transform: uppercase; letter-spacing: .16em; font-weight: 700; }
+#outcome-dismiss { margin-top: 1rem; padding: .8rem 1.5rem; }
+#outcome-dismiss:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+@keyframes outcome-arrive { from { opacity: 0; transform: scale(.4) rotate(-35deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes outcome-fall { from { opacity: 0; transform: translateY(-1.5rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes outcome-balance { from { opacity: 0; transform: scaleX(.3); } to { opacity: 1; transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { #outcome-dialog * { animation: none !important; transition: none !important; } }
+.no-motion #outcome-dialog * { animation: none !important; transition: none !important; }

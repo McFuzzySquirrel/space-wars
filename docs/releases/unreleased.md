@@ -8,16 +8,25 @@ The current working tree provides a host-authoritative browser card battle with 
 
 ## Highlights
 
-- A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, cards to illustrate, planet mats, paper props and tabletop rules.
-- Two to four players join through Host-approved Seats and select distinct Planets.
+- Learn complete Turns through a scripted three-player battle, with separate browser controls and tabletop instructions, and consult the refreshed [current rules](../game-rules.md).
+- Build optional papercraft scenery and storage around full-art A4 pieces; tagged directional missiles need no written flight log.
+- Read confirmed events followed by distinct fictional comms from Hermes, Endor, Arak and Gem. Private draws and played Power identities remain concealed.
+- A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, illustrated cards, planet mats, paper props and tabletop rules.
+- The shared supply has four of each Structure design; select cards, players and sites to compose trades.
+- Two to four players occupy Seats and select distinct Planets; the Host approves human join requests.
+- The Host can add basic computer opponents to open Seats; players see a personal loss on elimination and a final win, loss or draw presentation.
 - Exit a session, release a Lobby Seat, or leave/forfeit a Match; the Host can sign out without stopping the server or occupying a Seat.
 - Build, trade, and battle with inspectable cards, Planet abilities, and a story-driven public battle chronicle that survives reconnects.
+- Find the hand directly beneath the player/Turn readout, see shields around covered Structures, and follow more narrative public Chronicle entries.
+- Start with 5 credits and gain 2 per ordinary Turn (Gem gains 1); a new Greenhouse heals at a Crystal cost, while defensive Structures can cover and protect existing installations.
+- Pay 1 Energy for every weapon launch; repeat Attack Missiles also consume half their printed Resource recipe, rounded up. Endor and Arak Structure surcharges are increased.
 - Consult the expanded in-game guide for Planet ability timing, effects, and credit-price examples.
 - Enable optional background music and confirmed-event sounds with independent volume controls.
 - Recover interrupted music with **Resume music** without resetting volumes; unexpected media ends restart while audio remains enabled.
 - Use a live Three.js stellar board on the command table, with planet inspection, Structure/Defense readouts, missile paths and pan/zoom controls; existing game actions stay in the accessible DOM.
 - Share a direct spectator link that leaves saved Seat/Host credentials unused, watch the same Three.js board publicly, and return explicitly to the Lobby.
 - Use a battlefield-first command table with an illustrated hand, adjacent actions/Planet sites, confirmed-event feedback and unnumbered chronicles.
+- Follow a prominent next-action prompt above the battlefield, with mobile controls surfaced before the large board.
 - Keep End Turn visible in a sticky top Turn bar with legal-state explanations; optional trades do not block ending.
 - Fill the spectator browser viewport with tabletop visuals and one collapsible Planet/Player/flight/chronicle readout at a time; no native fullscreen or orientation lock is requested.
 - Watch the public stellar map with a clear inspected-Planet readout, active-Turn labels, installation/defense readouts and missile routes; ending a Turn opens the map after the server confirms the advance.
@@ -27,6 +36,8 @@ The current working tree provides a host-authoritative browser card battle with 
 - Unlock Host controls with a password from the ordinary game URL, copy a clean player invitation, and return everyone to a fresh Lobby while preserving saves.
 
 ## Compatibility and Prerequisites
+
+The tabletop redesign keeps the same gameplay and 148-card set. Use the new missile/target/modifier markers and updated rules together; optional scenery does not affect range. Finished pieces have full-edge artwork but retain printer-safe sheet margins and trim marks, so ordinary A4 printing at 100% is supported without borderless printing. Printed credit balances and hidden card faces still need covers or opaque backs.
 
 Direct hosting and the local CLI require Node.js 20+ and npm. Container hosting also requires a running Podman engine; the image supplies Node.js 22. macOS/Windows need a running Podman machine. Players use browsers that can reach the game URL, directly on a trusted LAN, over a connected tailnet, or through the operator's HTTPS reverse proxy. The game host serves Three.js locally, so the 3D board does not require a runtime CDN connection.
 
@@ -38,7 +49,9 @@ Follow [Getting Started](../../README.md#getting-started). Install the CLI from 
 
 Before upgrading, back up the [correct save directory or named volume](../admin-guide.md#storage-and-backups). **`space-wars start` reuses an existing image/container; it does not deploy updated source.** Follow the [upgrade and rollback procedure](../admin-guide.md#upgrades-and-rollback) to rebuild while preserving the save volume. Cross-version save compatibility is not guaranteed.
 
-Older versions may reject saved Matches started without a Host player, including while listing saves. Keep a compatible pre-upgrade backup for rollback.
+Older versions may reject saved Matches started without a Host player or with computer Seats, including while listing saves. They may also be unable to resume computer play. Keep a compatible pre-upgrade backup for rollback.
+
+Resuming a pre-upgrade Match adds two available copies of each existing Structure design; a design absent from an older save starts with four. New checkpoints retain the expanded supply. Rolling back may preserve that larger supply, so restore a pre-upgrade backup if the old rules are required.
 
 The background-music compatibility fix requires the updated server; rebuild an existing container image and reload browser pages after upgrading.
 
@@ -47,6 +60,7 @@ The background-music compatibility fix requires the updated server; rebuild an e
 - The print-and-play kit has not yet been physically printed or playtested.
 - The built-in server has no TLS; use a trusted LAN, connections protected between Tailscale devices, or an HTTPS proxy.
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
+- Computer players use a basic strategy, decline Trades, and do not replace disconnected humans.
 - The public chronicle stays in host memory until another Match starts, a save is loaded, or the server stops. Loaded Matches start an incomplete chronicle; private draws and trade details are not included. Past animations are not replayed.
 - Audio is off until enabled by a player. Music is served locally by the game host; browsers without Web Audio support can still play music but not synthesized effects.
 - Browser/OS audio interruptions may require a fresh tap on **Resume music**. The reported prolonged visible-page music stop on iOS/Android has not been reproduced on physical devices; desktop native-loop checks do not establish a mobile root cause.
@@ -57,7 +71,15 @@ The background-music compatibility fix requires the updated server; rebuild an e
 
 ## Validation
 
-The refreshed showcase was captured from an isolated seeded Match, with desktop and mobile 3D boards, spectator entry and public readouts. Its GIF is sped up to keep the tour short; the WebM retains the original recording pace.
+The player-guide battle is covered by an exact-state Match test using normal Main-action and Turn-end APIs. Focused chronicle tests cover all four voices, unchanged outcome reporting, hidden-Power/draw privacy and matching live/history event ordinals, including history viewed from the Lobby. Firefox opened/closed the in-game guide at 1280px and 390px with its example expanded and no horizontal overflow. The redesigned kit has 17 card pages, 6 component pages, 21 prop pages, 7 rule pages and 4 board tiles; generators, A4 geometry, quantities, text bounds and representative renders were checked. Physical tag readability, paper opacity, model stability, tray capacity and family playtesting remain unverified.
+
+The earlier expanded supply and trade changes passed the project test suite and TypeScript checking. A live Chromium Match exercised duplicate-card and credit selection and trade submission; simulated Match state exercised changing Structure sites. A 390px embedded layout showed no horizontal overflow. That earlier kit contained 17 card pages, 7 component pages and 5 rules pages. Physical printing, tabletop playtesting and screen-reader testing remain unverified.
+
+The gameplay-presentation and computer-opponent changes passed 120 tests and TypeScript checking. Browser checks exercised the Host's computer-Seat control, an automated opponent's turns, hand placement, elimination and final-result screens, and the 3D overlay's creation and removal. Physical mobile devices, assistive technologies, and audible result playback remain unverified.
+
+The earlier game-update changes passed all 99 tests and `npm run typecheck`. Chrome screenshots checked the Lobby at 1280x800 and 390x844, but did not capture a live Match at mobile width. Static Impeccable detection reported one existing one-sided chronicle border in `public/style.css`; its URL-rendering scan could not run because Puppeteer is not installed.
+
+The refreshed showcase contains 21 screenshots from isolated seeded Hosts, covering four-player setup, the Turn guide and worked example, all four planetary voices, desktop/mobile stellar boards, spectator readouts and actual print-and-play previews. The GIF is about 37 seconds and the WebM about 36 seconds; both play at 1.7x capture speed. The recorded flow completes a real Main action and Turn advance. Screenshots, motion frames, the gallery and local links were reviewed; papercraft previews are not photographs or evidence of physical assembly.
 
 The music/Turn/immersive-view pass passed 95 tests, TypeScript checks and browser-module syntax checks. Focused cases cover interruption/resume, unexpected media ends, blocked playback, stale startup completions and End Turn prerequisites. Firefox checks exercised a real authoritative Turn advance, sticky control/focus, spectator credential bypass, single-panel Close/Escape behavior, desktop/500px/320px/landscape framing, selection, pan/zoom and interactive SVG fallback. Actual music crossed three native loop boundaries while the page stayed visible and recovered after a deliberate pause using the client Resume control. This did not reproduce the reported prolonged iOS/Android stop; physical mobile playback and screen-reader behavior remain unverified.
 

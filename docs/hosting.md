@@ -13,8 +13,8 @@ and leaves the server running when the terminal closes. Open the ordinary player
 URL to unlock Host controls. See the [Podman instructions](admin-guide.md#podman)
 for IP/URL and port options, supported-platform prerequisites, and lifecycle commands.
 
-Open the **host-only** localhost link printed in the terminal on the host
-computer. Keep that link private: it grants access to the separate Host
+For direct Node hosting, open the **host-only** localhost link printed in the
+terminal on the host computer. Keep that link private: it grants access to the separate Host
 controls. The Host is automatically assigned a Seat and can change the
 default name `Host` in the Lobby.
 To play and manage the game from another device on the same trusted network,
@@ -36,17 +36,20 @@ return to Lobby** and confirm to start again without restarting the server.
 Everyone gets a fresh Seat; existing saves stay available for explicit recovery.
 Browser disconnects preserve live state; server restarts still use checkpoint recovery.
 
-Players request Seats by name; the Host approves or rejects each request.
+Human players request Seats by name; the Host approves or rejects each request.
 Names are trimmed and must be unique without regard to case. A rejected
 Player can request again. Each approved Player should keep their private
 reconnect code. The browser also saves it locally for reconnecting; anyone
 with the name and code can reclaim that Seat, replacing its prior connection.
 Disconnected Lobby Players keep their Seats until the Host removes them.
 
-The Host can start with two to four connected Players. Starting locks the
-roster and randomizes the Turn order. The Lobby shows connected and open seats
-and tells the Host when the crew is ready. Players choose distinct Planets in that
-order; selection pauses if any remaining Player disconnects and resumes on
+The Host can fill open Seats with up to three computer players using
+**Computer players** and **Set computer players**. The Host can start with two
+to four human or computer Players when all human Players are connected.
+Starting locks the roster and randomizes the Turn order. The Lobby shows
+connected and open seats and tells the Host when the crew is ready. Players
+choose distinct Planets in that order; computers choose automatically.
+Selection pauses if a remaining human Player disconnects and resumes on
 reconnection. A Player or the Host can permanently forfeit a Seat during
 selection. If only one Player remains, that Player wins immediately.
 Anyone with the shared LAN link can select **Watch battle** without occupying a
@@ -71,17 +74,21 @@ Lobby after a Match while the host remains running. Starting another Match,
 loading a save, or stopping the server clears it; a loaded Match begins an
 incomplete chronicle. Other Players cannot see your private card draws or trade
 details.
-Use Fleet command to build, Salvage, exchange a Resource card, draw instead,
-play a Supply Cache, or propose a trade. Space credit draws add their printed
-value to a fungible balance; drawn cards return to the credit discard pile.
-Select the exact Resource cards and enough Space credits when building; any
-overpayment is spent. Paid Resource cards remain with the Structure until it
-leaves play. On Salvage, choose the refunded cards from that payment; the rest
+Use the action controls to build, Salvage, exchange a Resource card, draw instead,
+use a Greenhouse, attack, or propose a trade. You may play at most one Power card
+before your Main action. Computer players take Turns automatically and decline
+trade proposals. Space credit draws add their printed value to a fungible
+balance; drawn cards return to the credit discard pile.
+When building, the required Resource cards are selected automatically and the
+required Space credits are prefilled; any overpayment is spent. Paid Resource
+cards remain with the Structure until it leaves play. On Salvage, choose the
+refunded cards from that payment; the rest
 enter the Resource/Power discard pile. Recycling Centres add one Resource
 refund each, capped at the original payment. Trade
 proposals stay pending until the recipient accepts, and Structure transfers
 carry their paid Resource cards, require an open destination and the proposer's
-unused Main action. End the Turn after taking a Main action. Survey Array
+unused Main action. Regular card and credit trades do not use a Main action.
+End the Turn after taking a Main action. Survey Array
 choices are private. Attacks and Planet-specific abilities are available
 according to their in-game rules. When an Arak strike succeeds and the actual
 target has a Defense, Arak's Player chooses which Defense to ignore after any

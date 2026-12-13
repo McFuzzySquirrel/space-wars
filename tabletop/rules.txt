@@ -5,69 +5,125 @@ THE MISSION
 Choose a planet, build structures, trade, and attack. The last living planet wins. If the last planets are destroyed at the same timing point, the game is a draw.
 
 MAKE YOUR GAME
-Print the four PDFs on A4 paper at actual size (100%), single-sided, in color. Check the 50 mm test line before cutting. Use scissors, a pencil and eraser, and optionally tape, glue, card, envelopes or opaque sleeves. Ask an adult for help with scissors. The game needs no computer while playing.
+Print the five PDFs on A4 paper at actual size (100%), single-sided, in color; choose optional props pages using the README. Check the 50 mm test line before cutting. Use scissors, a pencil and eraser, an opaque bag for chance tokens, and tape/glue and light card for 3D parts. Envelopes or opaque sleeves can hide cards. Ask an adult for help with scissors. The game needs no computer while playing.
 
-Cards.pdf has the complete deck and two pages of artwork masters. Cut along the card outlines. The masters are extras, not part of the playing deck. Draw in the white artwork areas; names, costs and rules must remain visible. To draw each design only once, draw on a master and photocopy it, or scan it and print as many copies as listed on that master. Cut out and glue the copied picture over the artwork space of matching cards. Alternatively draw directly on every card. Put matching backs or opaque sleeves on Resource/Power cards so their fronts stay secret. The credit deck also needs matching backs; a different back from the Resource/Power deck is fine.
+Cards.pdf has the complete deck and Structure supply, illustrated with the browser game's artwork. Cut along the card outlines. Put matching backs or opaque sleeves on Resource/Power cards so their fronts stay secret. The credit deck also needs matching backs; a different back from the Resource/Power deck is fine.
 
-Components.pdf has four planet mats, two token and prop sheets, and a flight log. Cut out the tokens. Fold each rocket along the marked center and glue its halves together, leaving the feet apart as a stand. The shields and explosions may be used as markers or folded into standees. The drawing spaces and decorative pieces are optional; the labeled cards and trackers are what make the game playable.
+Components.pdf has four planet mats and the playing markers. Props.pdf includes rockets, missile tags, planet scenery, building standees, shields, explosions, trays and token storage, with assembly diagrams on pages 1-2. Follow the printed solid cut lines, dashed folds and matching glue tabs. Build one example before making the rest. Use the flat missile arrows and tags on pages 3-8 if you prefer no assembly. All scenery is optional: labeled Structure cards, site numbers and markers are authoritative.
+
+Artwork fills the finished pieces, not the entire A4 sheet. Keep the printer-safe margins and trim only at the indicated edges; borderless printing is not required. Dark artwork uses substantial ink. Use opaque matching backs for hidden cards and chance tokens. Keep your credit balance behind its cover. Print only the optional papercraft pages you want.
 
 Stellar-board.pdf is the central map, on four A4 sheets. Cut between the crop marks, join the labeled tiles in a two-by-two grid and tape the backs. The finished board is approximately 372 by 283 mm. Its dark background uses substantial ink.
 
 CHECKLIST
 Resource/Power deck: 20 Metal, 20 Energy, 20 Crystal, and 4 each of Supply Cache, Overcharge, Breach and Shield: 76 cards total.
 Credit draw deck: 12 each of 1, 5 and 10: 36 cards. These are draw results, not money to keep in your hand.
-Structure supply: 2 each of Pulse Cannon, Attack Missile, Ablative Plating, Deflector Array, Credit Foundry, Mine, Recycling Centre and Survey Array: 16 cards.
-Also use the assembled stellar map, four planet mats, a flight log, numbered chance tokens 1-10, turn and status markers, and a pencil and paper for balances. Each player needs a private hand and a separate credit balance; write balances on the mats or spare paper. The printed extra picture masters are not game cards.
+Structure supply: 4 each of Pulse Cannon, Attack Missile, Ablative Plating, Deflector Array, Credit Foundry, Mine, Recycling Centre, Survey Array and Greenhouse: 36 cards.
+Also use the assembled stellar map, four planet mats, eight directional missile sets with identity/target/modifier tags, ten numbered chance tokens 1-10 with identical opaque backs, four original seat-order markers, sixteen status markers, four LAUNCH USED markers, and a pencil and eraser for balances. Props.pdf also has eight rockets, thirty-six building standees, four flat and four cube planets, four shields, four explosions, five trays and four privacy screens. Each player needs a private hand and a separate covered credit balance; write balances on the mats or spare paper. A missile token replaces the flight log: no written attack record is needed.
+
+CHANCE DRAWS
+Put all ten numbered chance tokens in an opaque bag. Shake or tip gently to mix, then draw blindly. Read the number only after drawing. Return it and mix again after every result. Use the same tokens for setup order, Arak's 40% check and Deflector direction; no token stays out of the bag.
 
 SETUP
-1. Put the stellar map in the center, with player mats, the flight log and supplies around it. Shuffle the Resource/Power deck face down. Shuffle the credit deck separately. Put the 16 Structures face up in the shared supply.
-2. Randomly choose a player order and sit in that order around the table. For example, each player draws a chance token; lowest number goes first, redraw ties, then return and mix all tokens. In that order, each player chooses a different planet and takes its mat. Unchosen planets are not players.
-3. Each player starts with 3 life and 0 credits. Deal 3 Resource/Power cards face down to each player. Each draws 2 credit cards, adds their values to their balance, and immediately puts those credit cards in the credit discard.
+1. Put the stellar map in the center, with player mats and supplies around it. Shuffle the Resource/Power deck face down. Shuffle the credit deck separately. Put the 36 Structures face up in the shared supply. Keep missile tags, chance tokens and statuses within reach; optional trays organize decks and discards.
+2. Randomly choose a player order and sit in that order around the table. For example, each player draws a chance token; lowest number goes first, redraw ties, then return and mix all tokens. In that order, each player chooses a different planet and takes its mat. Arrange seat-order markers in that original order and move the Turn marker through them. Keep an eliminated seat's marker while it has pending launched missiles. Unchosen planets are not players.
+3. Each player starts with 3 life and 5 credits. Deal 3 Resource/Power cards face down to each player. Do not deal starting credit cards.
 4. The first player begins their first turn, including the normal turn-start draws below. Keep Resource/Power cards and credit balances private; cover your written balance or keep it on separate paper. Planets, structures, life, statuses, the order and flights are public.
 
 DECKS AND MONEY
-When a deck runs out, shuffle its discard pile to form a new draw pile. If both are empty, skip that draw. Draw credit cards privately, add their values to your written balance, and immediately put them face down in the credit discard. Keep both discard piles face down. Credits are not limited by the number of printed credit cards; use a pencil, not the credit cards, to represent balances. When spending or transferring credits, change the balances. Resource and Power cards in hand are not money.
+When a deck runs out, shuffle its discard pile to form a new draw pile. If both are empty, skip that draw. At the start of each ordinary Turn, gain 2 credits (Gem gains 1 instead). Credit Foundry and the Resource-for-credit action still draw credit cards. Draw those cards privately, add their values to your written balance, and immediately put them face down in the credit discard. Keep both discard piles face down. Credits are not limited by the number of printed credit cards; use a pencil, not the credit cards, to represent balances. When spending or transferring credits, change the balances. Resource and Power cards in hand are not money.
 
 TURN: FOLLOW THIS ORDER
 1. At the start of this player's turn slot, resolve this player's due missiles, oldest first, before anything else. If the game ends, stop. Even an eliminated player's slot still occurs for this purpose; they take no normal turn.
-2. If still alive, remove this player's Shield marker. Take the normal Resource/Power draw. With Survey Arrays, set aside the top candidates instead of choosing yet. Then take Hermes' extra draw if due, and take the normal credit draw. Now choose one Survey candidate and put the rest back on top in their original order. Finally take all Mine and Credit Foundry bonus draws in site order. Skip any draw when its deck and discard are empty. The first turn counts as turn 1.
+2. If still alive, remove this player's Shield marker. Take the normal Resource/Power draw and gain 2 credits (Gem gains 1). With Survey Arrays, set aside the top candidates instead of choosing yet. Then take Hermes' extra draw if due. Now choose one Survey candidate and put the rest back on top in their original order. Finally take all Mine and Credit Foundry bonus draws in site order. Skip any draw when its deck and discard are empty. The first turn counts as turn 1.
 3. You may play at most one Power card from your hand, before your main action. Follow it, then discard it. Overcharge and Breach apply to your next attack this turn only; remove unused markers at turn end. Shield stays until step 2 of your next living turn.
-4. Take exactly one main action: draw one extra Resource/Power card; exchange one Resource card for a credit draw; build; salvage; attack; or complete a trade involving an installed Structure. A regular card/credit trade is not a main action.
+4. Take exactly one main action: draw one extra Resource/Power card; exchange one Resource card for a credit draw; build; salvage; attack; use a Greenhouse; or complete a trade involving an installed Structure. A regular card/credit trade is not a main action. Cannot afford a build or launch? Drawing an extra card is a complete main action.
 5. End your turn. Remove unused Overcharge and Breach markers. Play passes to the next seat in the original order, including eliminated seats with due strikes.
 
 PLANETS
 Hermes: on every even-numbered own turn, draw one extra Resource/Power card at turn start. Keep a turn count.
-Endor: has five build sites, not four. Pays printed credit costs.
-Arak: each strike has a 40% chance to ignore one chosen active Defense. Draw one numbered chance token blindly; 1-4 succeeds, 5-10 fails. Return and mix it after every draw. Defensive Structures cost 150% of printed credits, rounded up.
-Gem: all Structures cost 65% of printed credits, rounded up. Reduce only Gem's normal turn-start credit draw by 1, to a minimum of zero. Do not reduce setup, exchange, or Foundry draws.
-For quick pricing: Gem pays 2, 7 or 10 credits for printed prices of 3, 10 or 15 respectively. Arak pays 5 or 15 credits for Defense cards printed at 3 or 10.
+Endor: has five build sites, not four. Structures built on Endor cost 130% of printed credits, rounded up.
+Arak: each strike has a 40% chance to ignore one chosen active Defense. Draw one numbered chance token blindly; 1-4 succeeds, 5-10 fails. Return and mix it after every draw. Defensive Structures built on Arak cost 160% of printed credits, rounded up.
+Gem: all Structures cost 65% of printed credits, rounded up. Gain 1 credit at normal turn start instead of 2. Do not change Credit Foundry or Resource-for-credit draws.
+For quick pricing: Gem pays 2, 7 or 10 credits for printed prices of 3, 10 or 15 respectively. Endor pays 4 or 13 credits for printed prices of 3 or 10. Arak pays 5 or 16 credits for Defense cards printed at 3 or 10.
 
 STRUCTURES AND BUILDING
-Each planet has four build sites, except Endor with five. A site holds at most one Structure. To build as your main action, take an available Structure, place it by an empty numbered site, pay exactly its printed Resource cards from your hand, and subtract at least the credit price from your balance. Gem and Arak adjust the credit price as above. You may overpay, but do not get the excess back. Tuck the paid Resource cards under the Structure: they remain tied to it, not in the discard. Structure effects work while installed. There are only two of each design in the supply.
+Each planet has four build sites, except Endor with five. A site holds one Structure, with the option to cover one non-Defense Structure with a single defensive Structure. To build as your main action, take an available Structure, place it by an empty numbered site (or place a Defense over an installed non-Defense Structure), pay exactly its printed Resource cards from your hand, and subtract at least the credit price from your balance. Endor, Arak and Gem adjust the credit price as above. You may overpay, but do not get the excess back. Tuck the paid Resource cards under the Structure: they remain tied to it, not in the discard. Covered Structures remain installed and their effects continue to work. A covered Structure cannot be overlaid again. There are four of each design in the shared supply.
+
+Greenhouse (Utility): Metal 2 + 5 credits. As your Main action, discard one Crystal from your hand at an installed Greenhouse to gain 1 life, up to 4. Each Greenhouse can be used once per Turn.
 
 SALVAGE
-As your main action, remove one of your Structures. Take back half its original paid Resource cards, rounded down, chosen from those tucked under it. Each of your installed Recycling Centres adds one Resource to that refund, up to the number originally paid. Count even the Recycling Centre being salvaged. Add half the Structure's printed credit cost, rounded down, to your balance, regardless of planet discounts or overpayment. Put any remaining tucked cards into the Resource/Power discard and return the Structure to the shared supply.
+As your main action, remove the top Structure at one of your sites. Take back half its original paid Resource cards, rounded down, chosen from those tucked under it. Each of your installed Recycling Centres adds one Resource to that refund, up to the number originally paid. Count even the Recycling Centre being salvaged, including one covered by a Defense. Add half the Structure's printed credit cost, rounded down, to your balance, regardless of planet discounts or overpayment. Put any remaining tucked cards into the Resource/Power discard and return the Structure to the shared supply. Salvaging a Defense overlay leaves its covered Structure and payment in place.
 
 TRADE
 Living players can agree to exchange Resource/Power cards and credits at any time. Both must actually have what they offer. Exchange simultaneously; no main action is used.
 An installed Structure can be included only if the player proposing the trade is taking their own turn and has not used their main action. Both players need an already-empty destination site for each incoming Structure. Exchange the cards, credits and Structures together; the proposer uses their main action. The original tucked payment follows the Structure. Do not move a Structure into a site that is only made empty by the same trade. Either player may refuse.
 
 ATTACK
-As your main action, choose one of your installed weapons and another living planet within range. Range follows player turn order, not the printed planet positions: the nearest living player in each direction is adjacent. Skip eliminated players. With two or three living players, every opponent is adjacent.
-Choose either the planet itself or one numbered site, even an empty one. Pulse Cannon strikes now for 2 damage. Attack Missile launches now and strikes at the start of your next own turn slot for 3 damage. The weapon stays installed and may be used again on a later turn. Overcharge adds 1 damage; Breach ignores 1 Defense. Record these effects with a delayed missile at launch. A missile keeps its chosen target and site even if the weapon or attacker is later destroyed.
+As your main action, choose one of your installed weapons and another living planet within range. Discard one Energy card from your hand for every weapon launch; you cannot launch without it. Your first Attack Missile launch per player per Match has no extra missile-resource cost. Each later launch also costs half the Missile's printed resource recipe, rounded up per Resource (Energy 1 and Crystal 1), in addition to the Energy for using the weapon. Range follows player turn order, not the printed planet positions: the nearest living player in each direction is adjacent. Skip eliminated players. With two or three living players, every opponent is adjacent.
+Choose either the planet itself or one numbered site, even an empty one. Pulse Cannon strikes now for 2 damage. Attack Missile launches now and strikes at the start of your next own turn slot for 3 damage. The weapon stays installed and may be used again on a later turn. Overcharge adds 1 damage; Breach ignores 1 Defense. Keep these effects on a delayed missile's tags at launch. A missile keeps its chosen target and site even if the weapon or attacker is later destroyed.
 
 RESOLVE A STRIKE
 1. If its target is already eliminated, discard the strike. For a planet-targeting strike only, an installed Deflector Array must be destroyed and returned to supply first; discard its tucked Resource cards. Redirect the strike to a random adjacent living player of the original target, which may be the attacker. If there are two candidates, draw a chance token: 1-5 chooses the first clockwise from the original target and 6-10 the other. Return the token. If only one candidate exists, choose it. Do not trigger another Deflector Array on the redirected target.
 2. If the attacker is Arak, draw a chance token. On 1-4, if Arak is still alive and the target has a Defense, Arak chooses one Defense to ignore. An eliminated Arak cannot choose one. Breach and a successful Arak ability can each ignore one Defense.
-3. Each installed Ablative Plating and active Shield gives 1 Defense. Subtract effective Defense from strike damage, minimum zero. Defense is not consumed. A strike at a site with positive remaining damage destroys the Structure there, if any; discard its tucked Resource cards and return it to supply. A strike at an empty site does nothing. A planet strike removes that much life, minimum zero.
+3. Each installed Ablative Plating and active Shield gives 1 Defense. Subtract effective Defense from strike damage, minimum zero. Defense is not consumed. A strike at a site with positive remaining damage destroys its defensive overlay first, if present; the covered Structure stays installed. Otherwise, it destroys the Structure there, if any. Discard the destroyed Structure's tucked Resource cards and return it to supply. A strike at an empty site does nothing. A planet strike removes that much life, minimum zero.
 4. At zero life, the player is eliminated immediately: return their Structures to supply, discard their hand and tucked Resource cards, erase their credits and remove their status markers. Cancel missiles targeting them, but keep missiles they launched at other living players. After all strikes due at this timing point have resolved, if only one planet remains, it wins; if none remain, the game is a draw. If the game has ended, do not resolve later turn slots.
 
-FLIGHT LOG
-When launching a missile, record the launcher's seat, target, planet or numbered site, damage and Breach, in launch order. Place a rocket by the target on the central map as a visual reminder. At the beginning of the launcher's next seat slot, resolve their entries oldest first and cross them out, even if the launcher has been eliminated. If a target is eliminated before impact, cross out attacks aimed at it. Resolve only the launcher's due strikes, not everyone else's. This keeps the animations' information visible without needing a screen.
+MISSILES WITHOUT A WRITTEN LOG
+When launching, place a directional missile between the attacker's planet and target, pointing toward the target. Give it readable launcher and target tags, a Planet or Site 1-5 tag, damage 3 (4 with Overcharge), and a Breach tag if used. Do not rely on position or color alone: tags identify attacks when paths cross or two planets fire at each other. An optional 3D rocket goes beside its flat token; keep all tags readable.
 
-QUICK EXAMPLE
-Hermes fires a Pulse Cannon at Endor's planet for 2 damage. Endor has one Ablative Plating, so it takes 1 damage and drops from 3 life to 2. If Hermes had played Breach first, that one Defense would be ignored and Endor would take 2 damage. If Endor had a Deflector Array, it would redirect the planet strike before damage instead.
+Turn the launcher's first-launch-used marker on after their first missile launch. This marker stays for the whole Match. Later launches cost 2 Energy and 1 Crystal total. Do not confuse the installed Attack Missile weapon card with the pending missile token: building it does not launch it.
+
+The missile is due at the beginning of its launcher's next ORIGINAL seat slot, before ordinary draws, income or Shield removal. Its target, site, damage and Breach were fixed at launch; keep the tags with it when clearing unused player markers. Resolve only that seat's missiles, oldest first if several are present, and remove each token after impact. In ordinary play each player can have at most one missile pending because only one launch is allowed per Turn and it resolves before the next.
+
+If a target is eliminated before impact, remove missiles aimed at it. Keep missiles launched by an eliminated attacker against other living planets and retain that attacker's original seat slot until they resolve. If a Deflector redirects a Planet strike at impact, point the token at the new target; resolve without triggering a second Deflector, then remove it. A redirected strike may hit its own attacker. Site attacks do not redirect. The Match may end before later seat slots occur.
+
+PLAY BY PLAY: A THREE-PLAYER BATTLE
+This is a scripted teaching battle, not a guaranteed shuffled deal. Choose the listed hands and draws for this tutorial, then shuffle normally for your real Match. All three planets start with 3 life and 5 credits. Original order: Ada / Hermes, Bo / Endor, Cy / Gem. All sites start empty. Announce "Power or no Power", the Main action, and "end turn" on EVERY turn below. Move the Turn marker after finishing.
+
+Starting hands: Ada has Metal, Energy, Breach. Bo has Energy, Metal, Crystal. Cy has Energy, Energy, Crystal. In this tutorial use the next listed draw when required; return unused cards to the supply/decks afterwards. In a normal game keep all hands and balances private.
+
+ROUND 1: INSTALL YOUR FIRST WEAPONS
+Ada 1: Draw Crystal and add 2 credits, reaching 7. Skip Power. Build Pulse Cannon at site 1, tucking Metal underneath and paying 3 credits. End turn: 4 credits; hand Energy, Breach, Crystal. The build used the Main action, so Ada cannot also fire.
+
+Bo 1: Draw Shield and reach 7 credits. Build Pulse Cannon at site 1 with Metal tucked underneath and 4 credits paid: Endor's 130% of 3 rounds up to 4. End turn: 3 credits; hand Energy, Crystal, Shield.
+
+Cy 1: Draw Metal and add Gem's 1 credit, reaching 6. Main action: draw another card, Energy. Then agree to trade Metal to Bo for Crystal; swap simultaneously. This regular trade is not a Main action and is allowed after drawing. End turn: Cy has 6 credits and Energy, Energy, Crystal, Energy, Crystal. Bo's hand is now Energy, Shield, Metal; his credits stay 3.
+
+ROUND 2: POWERS AND AN OVERLAY
+Ada 2: Normal draw Energy; Hermes' even-turn bonus draws Metal. Add 2 credits, reaching 6. Play and discard Breach, then fire the installed cannon at Bo's PLANET, discarding one Energy. The 2 damage leaves Bo at 1 life. End turn: Ada has 6 credits and Crystal, Energy, Metal. Ada and Cy still have 3 life.
+
+Bo 2: Draw Crystal, add 2 credits, reaching 5. Play and discard Shield and place its marker on Bo's mat. Build Ablative Plating over the cannon at site 1, tucking Energy under the Plating and paying 4 credits. Keep the cannon's original Metal beneath its own card. End turn: 1 credit; hand Metal, Crystal. Plating and Shield give 2 Defense; the covered cannon remains installed.
+
+Cy 2: Draw Crystal and reach 7 credits. Build Attack Missile at site 1, tucking 2 Energy and 1 Crystal underneath and paying 7 credits (Gem's discount). End turn: 0 credits; hand Energy, Crystal, Crystal. This is an installed weapon, not a launched missile.
+
+ROUND 3: A SITE HIT AND A MISSILE LAUNCH
+Ada 3: Draw Overcharge and reach 8 credits. Play and discard it, then fire the cannon at Bo's SITE 1, discarding Energy. Boosted damage 3 minus Bo's 2 Defense leaves 1 damage: return the Plating to supply and discard its tucked Energy. The covered cannon and its original Metal remain. There is no overflow damage to Bo's planet. End turn: 8 credits; hand Crystal, Metal. Bo still has 1 life.
+
+Bo 3: Remove the old Shield now, not during Ada's attack. Draw Energy and reach 3 credits. Main action: draw Crystal. End turn: 3 credits; hand Metal, Crystal, Energy, Crystal. Cannon stays at site 1; no Defense remains.
+
+Cy 3: Draw Breach and reach 1 credit. Play and discard it, then launch the installed missile at Ada's SITE 1, discarding Energy. This is Cy's first launch, so no extra recipe cost. Put a missile BETWEEN Gem and Hermes, pointing at Hermes. Add launcher Gem, target Hermes, Site 1, damage 3 and Breach tags. Set Gem's first-launch-used marker. End turn: 1 credit; hand Crystal, Crystal. Ada's cannon is not destroyed yet.
+
+ROUND 4: WAIT FOR THE CORRECT IMPACT SLOT
+Ada 4: Do NOT resolve Cy's missile: the launcher is Cy. Draw Energy plus Hermes' bonus Crystal and reach 10 credits. Main action: draw Metal. End turn: 10 credits; hand Crystal, Metal, Energy, Crystal, Metal. Cannon is still at site 1.
+
+Bo 4: Draw Energy and reach 5 credits. Main action: draw Metal. End turn: 5 credits; hand Metal, Crystal, Energy, Crystal, Energy, Metal. Bo still has 1 life.
+
+Cy 4: BEFORE normal draws or income, resolve Gem's pending missile. Ada has no Defense, so positive site damage destroys her cannon: return it to supply, discard its tucked Metal, and remove the missile and its tags. Ada loses no life. Now draw Metal and add 1 credit, reaching 2. Main action: draw Shield. End turn: 2 credits; hand Crystal, Crystal, Metal, Shield. No missile is pending. Life totals: Ada 3, Bo 1, Cy 3. Play continues.
+
+MORE SITUATIONS TO TRY
+Repeat missile: Cy's next launch needs 2 Energy and 1 Crystal TOTAL, including weapon-use Energy. The weapon stays installed. If Cy were eliminated before impact, the launched missile would still resolve at Cy's original slot; if Ada were eliminated first, remove the token.
+
+Salvage: removing a top Defense leaves its covered Structure installed. Refund half its original tucked Resources, rounded down, plus Recycling Centre bonuses capped at original payment, and half its PRINTED credits, rounded down.
+
+Greenhouse: build for Metal 2 plus its adjusted 5-credit price. On a later turn, spend the Main action and discard Crystal to gain 1 life, up to 4. You cannot build and use it on the same turn.
+
+Survey: set aside the normal-draw candidates, take Hermes' bonus if due, choose one candidate, return the rest in their original order, then draw Mine and Foundry bonuses. Finish this choice before Power or Main action.
+
+Structure trade: unlike Cy's card-only swap, it requires the proposer's own turn and unused Main action, with an already-empty destination for every incoming Structure. Accepted original payments follow the Structures.
+
+Deflection and Arak: a Planet strike redirects before Defense is counted; a site strike does not. A redirected strike can hit its attacker but cannot trigger a second Deflector. Check Arak at impact and complete any choice before continuing.
 
 QUICK TURN REFERENCE
-Due missiles -> remove own Shield -> draw Resource/Power and credits plus bonuses -> optionally play one Power -> take one main action -> end turn.
-Main actions: draw / exchange / build / salvage / attack / Structure trade.
+Due missiles -> remove own Shield -> draw Resource/Power and gain 2 credits (Gem: 1), plus bonuses -> optionally play one Power -> take one main action -> end turn.
+Main actions: draw / exchange / build / salvage / attack / Greenhouse / Structure trade.

@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import WebSocket from 'ws';
 import { startHost } from '../src/host.js';
 import { createVerifier } from '../src/credentials.js';
+import { Match } from '../src/match.js';
 
 test('connected browsers receive the same authoritative Lobby connectivity', { timeout: 5000 }, async () => {
   const host = await startHost({ port: 0, host: '127.0.0.1' });
@@ -290,9 +291,11 @@ type HostingMessage = {
   name: string;
   phase: string;
   seat: { id: string; name: string };
-  saves: { id: string }[];
-  seats: { id: string; name: string }[];
-  match?: { stage: string; choosing: string; players: { id: string }[] };
+  count?: number;
+  saves: { id: string; lastCompletedTurn?: string | null }[];
+  seats: { id: string; name: string; computer: boolean; connected: boolean }[];
+  match?: { stage: string; choosing: string | null; players: { id: string; forfeited?: boolean }[];
+    currentTurn?: string | null; paused?: boolean; turnStarted?: boolean; mainActionTaken?: boolean };
 };
 
 async function hostingFixture(t: TestContext, passwordVerifier?: string, advertisedUrl?: string) {
@@ -319,7 +322,13 @@ async function hostingFixture(t: TestContext, passwordVerifier?: string, adverti
         while (true) {
           const index = messages.findIndex((value) => value.type === type && predicate(value));
           if (index >= 0) return messages.splice(index, 1)[0];
-          await new Promise<void>((resolve) => { notify = resolve; });
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${type} message.`)), 5000);
+            notify = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+          });
         }
       },
     };
@@ -445,9 +454,237 @@ test('HTTPS advertisement supports matching browser origins and rejects cross-or
   assert.deepEqual(host.urls, ['https://game.example.test:8443/']);
   const client = await connect('https://game.example.test:8443');
   client.send({ type: 'host', token: host.controlToken });
+
   await client.next('host');
   await assert.rejects(connect('https://attacker.example.test'), /401/);
   await assert.rejects(startHost({ port: 0, host: '127.0.0.1', passwordVerifier: 'bad' }), /verifier/);
+});
+
+test('only the Host can configure computer Seats and the count cannot displace humans', { timeout: 5000 }, async (t) => {
+  const { host, connect } = await hostingFixture(t);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const guest = await connect();
+  guest.send({ type: 'set-computers', count: 1 });
+  assert.match((await guest.next('error')).message, /only the host/i);
+
+  control.send({ type: 'set-computers', count: 2 });
+  assert.equal((await control.next('computers-updated')).count, 2);
+  const twoComputers = await control.next('state', (message) => message.seats.length === 3);
+  assert.equal(twoComputers.seats.filter((seat) => seat.computer).length, 2);
+  assert.ok(twoComputers.seats.filter((seat) => seat.computer).every((seat) => !seat.connected));
+  control.send({ type: 'set-computers', count: 4 });
+  assert.match((await control.next('error')).message, /0–3/i);
+  control.send({ type: 'set-computers', count: 1 });
+  await control.next('computers-updated');
+
+  guest.send({ type: 'request', name: 'Alice' });
+  control.send({ type: 'approve', id: (await guest.next('requested')).id });
+  await guest.next('identity');
+  control.send({ type: 'set-computers', count: 3 });
+  assert.match((await control.next('error')).message, /open seats/i);
+  control.send({ type: 'set-computers', count: 1 });
+  const finalRoster = await control.next('state', (message) => message.seats.length === 3);
+  assert.equal(finalRoster.seats.find((seat) => seat.id === welcome.seat.id)?.computer, false);
+  assert.equal(finalRoster.seats.find((seat) => seat.name === 'Alice')?.computer, false);
+  assert.equal(finalRoster.seats.filter((seat) => seat.computer).length, 1);
+});
+
+test('computer Seats choose Planets, take asynchronous Turns, and persist their identity', { timeout: 10000 }, async (t) => {
+  const { host, connect, saveDir } = await hostingFixture(t);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const player = await connect();
+  player.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await player.next('identity');
+  control.send({ type: 'set-computers', count: 1 });
+  await control.next('computers-updated');
+  const lobby = await control.next('state', (message) => message.seats.some((seat) => seat.computer));
+  const computer = lobby.seats.find((seat) => seat.computer);
+  assert.ok(computer);
+  assert.equal('code' in computer, false);
+
+  control.send({ type: 'start' });
+  const selection = await player.next('state', (message) => message.match?.stage === 'selection');
+  assert.equal(selection.match?.choosing, welcome.seat.id);
+  player.send({ type: 'choose-planet', planet: 'Endor' });
+  const ready = await player.next('state', (message) => message.match?.stage === 'ready');
+  assert.equal(ready.match?.players.find((entry) => entry.id === computer.id)?.forfeited, false);
+  assert.equal(ready.match?.paused, false);
+  const saved = JSON.parse(readFileSync(join(saveDir, readdirSync(saveDir).find((name) => name.endsWith('.json'))!), 'utf8'));
+  const computerCode = saved.roster.find((seat: { id: string }) => seat.id === computer.id)?.code;
+  assert.equal(computerCode, undefined);
+  assert.equal(JSON.stringify(ready.seats).includes('code'), false);
+  player.send({ type: 'reclaim', name: computer.name, code: '0'.repeat(32) });
+  assert.match((await player.next('error')).message, /invalid name or reconnect code/i);
+
+  player.send({ type: 'draw' });
+  await player.next('state', (message) => message.match?.currentTurn === welcome.seat.id &&
+    message.match.mainActionTaken === true);
+  player.send({ type: 'end-turn' });
+  const firstComputerCompletion = await control.next('saves', (message) => message.saves.length === 1 &&
+    message.saves[0]?.lastCompletedTurn?.startsWith(`${computer.name} — Turn `) === true);
+  const matchState = await player.next('state', (message) => message.match?.currentTurn === welcome.seat.id &&
+    message.match.stage === 'ready' && message.match.turnStarted === true);
+  assert.equal(matchState.match?.paused, false);
+  assert.equal(saved.roster.find((seat: { id: string }) => seat.id === computer.id)?.computer, true);
+
+  control.send({ type: 'new-game' });
+  await control.next('host', (message) => message.seat.id !== welcome.seat.id);
+  await player.next('new-lobby');
+  control.send({ type: 'load-save', id: saved.id });
+  const recovered = await player.next('state', (message) => message.match?.stage === 'ready' &&
+    message.seats.some((seat) => seat.id === computer.id && seat.computer));
+  assert.equal(recovered.match?.stage, 'ready');
+  player.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await player.next('identity');
+  await player.next('state', (message) => message.match?.currentTurn === welcome.seat.id &&
+    message.match.turnStarted === true && message.match.paused === false);
+  player.send({ type: 'draw' });
+  await player.next('state', (message) => message.match?.currentTurn === welcome.seat.id &&
+    message.match.mainActionTaken === true);
+  player.send({ type: 'end-turn' });
+  await control.next('saves', (message) => message.saves[0]?.lastCompletedTurn?.startsWith(`${computer.name} — Turn `) === true &&
+    message.saves[0]?.lastCompletedTurn !== firstComputerCompletion.saves[0]?.lastCompletedTurn);
+
+  const impostor = await connect();
+  impostor.send({ type: 'reclaim', name: computer.name, code: '0'.repeat(32) });
+  assert.ok((await impostor.next('error')).message);
+});
+
+test('a disconnected human still pauses before a later computer Seat', { timeout: 10000 }, async (t) => {
+  const { host, connect } = await hostingFixture(t);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const player = await connect();
+  player.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await player.next('identity');
+  const guest = await connect();
+  guest.send({ type: 'request', name: 'Alice' });
+  control.send({ type: 'approve', id: (await guest.next('requested')).id });
+  const alice = await guest.next('identity');
+  control.send({ type: 'set-computers', count: 1 });
+  await control.next('computers-updated');
+  const roster = await control.next('state', (message) => message.seats.some((seat) => seat.name === 'Alice') &&
+    message.seats.some((seat) => seat.computer));
+  const aliceId = roster.seats.find((seat) => seat.name === 'Alice')?.id;
+  assert.ok(aliceId);
+
+  control.send({ type: 'start' });
+  await player.next('state', (message) => message.match?.stage === 'selection');
+  player.send({ type: 'choose-planet', planet: 'Endor' });
+  await guest.next('state', (message) => message.match?.choosing === aliceId);
+  guest.send({ type: 'choose-planet', planet: 'Hermes' });
+  await player.next('state', (message) => message.match?.stage === 'ready');
+  const disconnected = once(guest.socket, 'close');
+  guest.socket.close();
+  await disconnected;
+  player.send({ type: 'draw' });
+  await player.next('state', (message) => message.match?.mainActionTaken === true);
+  player.send({ type: 'end-turn' });
+  const paused = await player.next('state', (message) => message.match?.paused === true);
+  assert.equal(paused.match?.currentTurn, aliceId);
+  assert.equal(paused.seats.find((seat) => seat.name === 'Computer 1')?.computer, true);
+  assert.equal(paused.seats.find((seat) => seat.name === 'Computer 1')?.connected, false);
+
+  const returning = await connect();
+  returning.send({ type: 'reclaim', name: 'Alice', code: alice.code });
+  await returning.next('identity');
+  const resumed = await returning.next('state', (message) => message.match?.currentTurn === aliceId &&
+    message.match.turnStarted === true);
+  assert.equal(resumed.match?.paused, false);
+});
+
+test('several computer Seats take consecutive turns without blocking Host actions', { timeout: 10000 }, async (t) => {
+  const { host, connect } = await hostingFixture(t);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const player = await connect();
+  player.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await player.next('identity');
+  control.send({ type: 'set-computers', count: 2 });
+  await control.next('computers-updated');
+
+  control.send({ type: 'start' });
+  await player.next('state', (message) => message.match?.stage === 'selection');
+  player.send({ type: 'choose-planet', planet: 'Endor' });
+  await player.next('state', (message) => message.match?.stage === 'ready');
+  player.send({ type: 'draw' });
+  await player.next('state', (message) => message.match?.mainActionTaken === true);
+  player.send({ type: 'end-turn' });
+  const completed = await control.next('saves', (message) => message.saves[0]?.lastCompletedTurn
+    ?.startsWith('Computer 2 — Turn ') === true);
+  assert.match(completed.saves[0]?.lastCompletedTurn ?? '', /^Computer 2 — Turn \d+$/);
+});
+
+test('intermediate computer Planet choices are checkpointed during setup', { timeout: 10000 }, async (t) => {
+  const { host, connect, saveDir } = await hostingFixture(t);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const guest = await connect();
+  guest.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await guest.next('identity');
+  guest.send({ type: 'leave-seat' });
+  await guest.next('seat-left');
+
+  control.send({ type: 'set-computers', count: 1 });
+  await control.next('computers-updated');
+  guest.send({ type: 'request', name: 'Alice' });
+  control.send({ type: 'approve', id: (await guest.next('requested')).id });
+  const alice = await guest.next('identity');
+  const roster = await control.next('state', (message) => message.seats.length === 2);
+  const bots = roster.seats.filter((seat) => seat.computer);
+  const aliceId = roster.seats.find((seat) => seat.name === 'Alice')?.id;
+  assert.equal(bots.length, 1);
+  assert.ok(aliceId);
+
+  control.send({ type: 'start' });
+  const intermediate = await guest.next('state', (message) => message.match?.stage === 'selection' &&
+    message.match.choosing === aliceId);
+  assert.equal(intermediate.match?.choosing, aliceId);
+  const saved = JSON.parse(readFileSync(join(saveDir, readdirSync(saveDir).find((name) => name.endsWith('.json'))!), 'utf8'));
+  const recovered = Match.restore(saved.checkpoint, (upper) => upper - 1);
+  assert.equal(recovered.choosing, aliceId);
+  assert.ok(recovered.players.find((player) => player.id === bots[0]?.id)?.planet);
+  guest.send({ type: 'choose-planet', planet: 'Endor' });
+  await guest.next('state', (message) => message.match?.stage === 'ready');
+  assert.equal(typeof alice.code, 'string');
+});
+
+test('unexpected computer action failures are sent to connected clients', { timeout: 10000 }, async (t) => {
+  const originalComputerStep = Match.prototype.computerStep;
+  t.after(() => { Match.prototype.computerStep = originalComputerStep; });
+  Match.prototype.computerStep = function (id, connected) {
+    if (this.currentTurn === id && this.turnStarted) throw new Error('injected computer failure');
+    return originalComputerStep.call(this, id, connected);
+  };
+
+  const { host, connect } = await hostingFixture(t);
+  const control = await connect();
+  control.send({ type: 'host', token: host.controlToken });
+  const welcome = await control.next('host');
+  const player = await connect();
+  player.send({ type: 'reclaim', name: welcome.seat.name, code: welcome.code });
+  await player.next('identity');
+  control.send({ type: 'set-computers', count: 1 });
+  await control.next('computers-updated');
+  control.send({ type: 'start' });
+  await player.next('state', (message) => message.match?.stage === 'selection');
+  player.send({ type: 'choose-planet', planet: 'Endor' });
+  await player.next('state', (message) => message.match?.stage === 'ready');
+  player.send({ type: 'draw' });
+  await player.next('state', (message) => message.match?.mainActionTaken === true);
+  player.send({ type: 'end-turn' });
+  const surfaced = await player.next('error', (message) => message.message.includes('Computer 1') &&
+    message.message.includes('injected computer failure'));
+  assert.match(surfaced.message, /could not complete its action/i);
+  const hostNotice = await control.next('error', (message) => message.message.includes('injected computer failure'));
+  assert.equal(hostNotice.message, surfaced.message);
 });
 
 for (const stage of ['selection', 'ready', 'finished']) {

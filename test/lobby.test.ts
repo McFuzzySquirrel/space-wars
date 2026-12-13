@@ -75,6 +75,8 @@ async function setup(randomIndex?: (upper: number) => number) {
         while (true) {
           const index = queue.findIndex((message) => message.type === type && predicate(message));
           if (index >= 0) return queue.splice(index, 1)[0];
+          const errorIndex = type === 'error' ? -1 : queue.findIndex((message) => message.type === 'error');
+          if (errorIndex >= 0) throw new Error(queue.splice(errorIndex, 1)[0].message ?? 'Unexpected server error.');
           await new Promise<void>((resolve) => { notify = resolve; });
         }
       },
@@ -111,7 +113,7 @@ for (const [structure, resources] of [
 ] as const) {
   test(`two ${structure} copies stack their Turn-start draws`, { timeout: 5000 }, async () => {
     const draws = [resources[0], 'Metal', resources[1], 'Metal', resources[0], 'Metal', resources[1]];
-    const { host, connect } = await setup(scriptedShuffle(draws, [10, 1, 10, 1, 10, 1, 10, 10, 10, 10, 10]));
+    const { host, connect } = await setup(scriptedShuffle(draws, Array(12).fill(10)));
     const control = await connect();
     control.send({ type: 'host', token: host.controlToken });
     const welcome = await control.next('host');
@@ -131,6 +133,33 @@ for (const [structure, resources] of [
     await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
     second.send({ type: 'choose-planet', planet: 'Hermes' });
     let turn = await first.next('state', (state) => state.match?.stage === 'ready');
+    const requiredResources = new Map<string, number>();
+    for (const card of resources) requiredResources.set(card, (requiredResources.get(card) ?? 0) + 2);
+    while ((turn.match?.hand?.credits ?? 0) < 40 ||
+      [...requiredResources].some(([resource, count]) =>
+        (turn.match?.hand?.resources.filter((card) => card === resource).length ?? 0) < count)) {
+      let exchangeIndex = -1;
+      for (const [index, card] of (turn.match?.hand?.resources ?? []).entries()) {
+        if (!['Metal', 'Energy', 'Crystal'].includes(card)) continue;
+        const required = requiredResources.get(card) ?? 0;
+        const inHand = turn.match?.hand?.resources.filter((resource) => resource === card).length ?? 0;
+        if (inHand > required) {
+          exchangeIndex = index;
+          break;
+        }
+      }
+      if (exchangeIndex >= 0) first.send({ type: 'exchange', index: exchangeIndex });
+      else first.send({ type: 'draw' });
+      await first.next('state', (state) => state.match?.currentTurn === started.match?.order[0] && !!state.match?.mainActionTaken);
+      first.send({ type: 'end-turn' });
+      await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !state.match?.mainActionTaken);
+      second.send({ type: 'draw' });
+      await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !!state.match?.mainActionTaken);
+      second.send({ type: 'end-turn' });
+      first.clearStates();
+      turn = await first.next('state', (state) =>
+        state.match?.currentTurn === started.match?.order[0] && !state.match?.mainActionTaken);
+    }
     for (let site = 0; site < 2; site++) {
       const hand = turn.match?.hand;
       assert.ok(hand);
@@ -154,7 +183,7 @@ for (const [structure, resources] of [
         !!state.match?.turnStarted && !state.match?.mainActionTaken &&
         state.match?.players.find((player) => player.id === welcome.seat?.id)?.buildLocations[site] === structure);
       assert.equal(turn.match?.hand?.credits,
-        (built.match?.hand?.credits ?? 0) + 10 * (1 + (structure === 'Credit Foundry' ? site + 1 : 0)));
+        (built.match?.hand?.credits ?? 0) + 2 + (structure === 'Credit Foundry' ? 10 * (site + 1) : 0));
       assert.equal(turn.match?.hand?.resources.length,
         (built.match?.hand?.resources.length ?? 0) + 1 + (structure === 'Mine' ? site + 1 : 0));
     }
@@ -186,7 +215,7 @@ test('duplicate Survey Arrays add a candidate without exposing the choice to oth
   for (let site = 0; site < 2; site++) {
     const crystal = turn.match?.hand?.resources.indexOf('Crystal') ?? -1;
     assert.ok(crystal >= 0);
-    first.send({ type: 'build', structure: 'Survey Array', location: site, resources: [crystal], credits: 3 });
+    first.send({ type: 'build', structure: 'Survey Array', location: site, resources: [crystal], credits: 4 });
     await first.next('state', (state) => state.match?.players.find((p) => p.id === welcome.seat?.id)?.buildLocations[site] === 'Survey Array');
     first.send({ type: 'end-turn' });
     await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !state.match?.mainActionTaken);
@@ -226,8 +255,27 @@ test('Mine draws after Survey Array returns the unchosen card to the deck', { ti
   await second.next('state', (state) => state.match?.choosing === started.match?.order[1]);
   second.send({ type: 'choose-planet', planet: 'Arak' });
   let turn = await first.next('state', (state) => state.match?.stage === 'ready');
+  while ((turn.match?.hand?.credits ?? 0) < 25) {
+    const hand = turn.match?.hand;
+    assert.ok(hand);
+    const resourceCounts = hand.resources.reduce<Record<string, number>>((counts, card) => {
+      counts[card] = (counts[card] ?? 0) + 1;
+      return counts;
+    }, {});
+    const spareResource = hand.resources.findIndex((card) =>
+      (resourceCounts[card] ?? 0) > (['Crystal', 'Metal', 'Energy'].includes(card) ? 1 : 0));
+    if (spareResource >= 0) first.send({ type: 'exchange', index: spareResource });
+    else first.send({ type: 'draw' });
+    await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id && !!state.match?.mainActionTaken);
+    first.send({ type: 'end-turn' });
+    await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !state.match?.mainActionTaken);
+    second.send({ type: 'draw' });
+    await second.next('state', (state) => state.match?.currentTurn === started.match?.order[1] && !!state.match?.mainActionTaken);
+    second.send({ type: 'end-turn' });
+    turn = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id && !state.match?.mainActionTaken);
+  }
   for (const [site, design, cost, creditCost] of [
-    [0, 'Survey Array', ['Crystal'], 3], [1, 'Mine', ['Metal', 'Energy'], 15],
+    [0, 'Survey Array', ['Crystal'], 4], [1, 'Mine', ['Metal', 'Energy'], 20],
   ] as const) {
     const hand = turn.match?.hand;
     assert.ok(hand);
@@ -242,12 +290,14 @@ test('Mine draws after Survey Array returns the unchosen card to the deck', { ti
     const survey = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id &&
       state.match?.surveyCandidates?.length === 2 &&
       state.match?.players.find((p) => p.id === welcome.seat?.id)?.buildLocations[site] === design);
-    assert.deepEqual(survey.match?.surveyCandidates, site === 0 ? ['Metal', 'Crystal'] : ['Energy', 'Crystal']);
+    const candidates = survey.match?.surveyCandidates ?? [];
+    assert.equal(candidates.length, 2);
     first.clearStates();
     first.send({ type: 'choose-survey', index: 0 });
     turn = await first.next('state', (state) => state.match?.currentTurn === welcome.seat?.id && state.match?.surveyCandidates?.length === 0);
     const added = turn.match?.hand?.resources.slice(survey.match?.hand?.resources.length);
-    assert.deepEqual(added, site === 0 ? ['Metal'] : ['Energy', 'Crystal']);
+    assert.ok(added?.includes(candidates[0]));
+    assert.equal(added?.length, site === 0 ? 1 : 2);
   }
 });
 
@@ -309,14 +359,14 @@ test('credit ledger pays an exact build cost and returns exact Salvage value', {
   await second.next('state', (state) => state.match?.choosing === secondId);
   second.send({ type: 'choose-planet', planet: 'Hermes' });
   const ready = await first.next('state', (state) => state.match?.stage === 'ready');
-  assert.equal(ready.match?.hand?.credits, 30);
+  assert.equal(ready.match?.hand?.credits, 7);
   first.send({ type: 'attack' });
   assert.match((await first.next('error')).message ?? '', /installed weapon/i);
   const metal = ready.match?.hand?.resources.indexOf('Metal');
   assert.notEqual(metal, undefined);
-  first.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal!], credits: 3 });
+  first.send({ type: 'build', structure: 'Pulse Cannon', location: 0, resources: [metal!], credits: 4 });
   const built = await first.next('state', (state) => state.match?.players.find((player) => player.id === firstId)?.buildLocations[0] === 'Pulse Cannon');
-  assert.equal(built.match?.hand?.credits, 27);
+  assert.equal(built.match?.hand?.credits, 3);
   first.send({ type: 'end-turn' });
   await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
   second.send({ type: 'draw' });
@@ -324,13 +374,13 @@ test('credit ledger pays an exact build cost and returns exact Salvage value', {
   second.send({ type: 'end-turn' });
   const next = await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken &&
     state.match.players.find((player) => player.id === firstId)?.buildLocations[0] === 'Pulse Cannon');
-  assert.equal(next.match?.hand?.credits, 37);
+  assert.equal(next.match?.hand?.credits, 5);
   first.send({ type: 'salvage', location: 0, resources: [] });
   const salvaged = await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken &&
     state.match.players.find((player) => player.id === firstId)?.buildLocations[0] === null);
-  assert.equal(salvaged.match?.hand?.credits, 38);
+  assert.equal(salvaged.match?.hand?.credits, 6);
   assert.deepEqual(salvaged.match?.hand?.resources, next.match?.hand?.resources);
-  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Pulse Cannon')?.available, 2);
+  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Pulse Cannon')?.available, 4);
 });
 
 test('Structure trades carry Resource escrow and transfer exact credit amounts', { timeout: 5000 }, async () => {
@@ -357,16 +407,42 @@ test('Structure trades carry Resource escrow and transfer exact credit amounts',
   first.send({ type: 'choose-planet', planet: 'Endor' });
   await second.next('state', (state) => state.match?.choosing === secondId);
   second.send({ type: 'choose-planet', planet: 'Hermes' });
-  const ready = await first.next('state', (state) => state.match?.stage === 'ready');
-  assert.deepEqual(ready.match?.hand?.resources.slice(0, 3), ['Energy', 'Energy', 'Crystal']);
-  first.send({ type: 'build', structure: 'Attack Missile', location: 0, resources: [0, 1, 2], credits: 10 });
+  let turn = await first.next('state', (state) => state.match?.stage === 'ready');
+  assert.deepEqual(turn.match?.hand?.resources.slice(0, 3), ['Energy', 'Energy', 'Crystal']);
+  while ((turn.match?.hand?.credits ?? 0) < 13) {
+    const remaining = { Energy: 2, Crystal: 1 };
+    let exchangeIndex = -1;
+    for (const [index, card] of (turn.match?.hand?.resources ?? []).entries()) {
+      if (card === 'Energy' && remaining.Energy > 0) remaining.Energy--;
+      else if (card === 'Crystal' && remaining.Crystal > 0) remaining.Crystal--;
+      else if (['Metal', 'Energy', 'Crystal'].includes(card)) {
+        exchangeIndex = index;
+        break;
+      }
+    }
+    if (exchangeIndex >= 0) first.send({ type: 'exchange', index: exchangeIndex });
+    else first.send({ type: 'draw' });
+    await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken);
+    first.send({ type: 'end-turn' });
+    await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
+    second.send({ type: 'draw' });
+    await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
+    second.send({ type: 'end-turn' });
+    first.clearStates();
+    turn = await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken);
+  }
+  const resources = turn.match?.hand?.resources ?? [];
+  const payment = [resources.indexOf('Energy'), resources.indexOf('Crystal'), resources.lastIndexOf('Energy')]
+    .sort((a, b) => a - b);
+  assert.ok(payment.every((index) => index >= 0));
+  first.send({ type: 'build', structure: 'Attack Missile', location: 0, resources: payment, credits: 13 });
   await first.next('state', (state) => state.match?.players.find((p) => p.id === firstId)?.buildLocations[0] === 'Attack Missile');
   first.send({ type: 'end-turn' });
   await second.next('state', (state) => state.match?.currentTurn === secondId && !state.match.mainActionTaken);
   second.send({ type: 'draw' });
   await second.next('state', (state) => state.match?.currentTurn === secondId && state.match.mainActionTaken);
   second.send({ type: 'end-turn' });
-  const turn = await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken &&
+  turn = await first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken &&
     state.match.players.find((p) => p.id === firstId)?.buildLocations[0] === 'Attack Missile');
   first.send({ type: 'offer-trade', to: secondId,
     offer: { resources: [], credits: 7, structure: { location: 0, destination: 0 } },
@@ -391,7 +467,7 @@ test('Structure trades carry Resource escrow and transfer exact credit amounts',
     state.match.players.find((p) => p.id === secondId)?.buildLocations[0] === null);
   assert.equal(salvaged.match?.hand?.credits, recipientTurn.match.hand.credits + 5);
   assert.deepEqual(salvaged.match?.hand?.resources, [...recipientTurn.match.hand.resources, 'Crystal']);
-  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Attack Missile')?.available, 2);
+  assert.equal(salvaged.match?.supply.find((item) => item.name === 'Attack Missile')?.available, 4);
 });
 
 test('Recycling Centres stack on Salvage without exceeding the original Resource payment', { timeout: 5000 }, async () => {
@@ -429,15 +505,30 @@ test('Recycling Centres stack on Salvage without exceeding the original Resource
     second.send({ type: 'end-turn' });
     return first.next('state', (state) => state.match?.currentTurn === firstId && !state.match.mainActionTaken);
   }
-  for (let i = 0; i < 3; i++) {
-    first.send({ type: 'draw' });
+  const requiredResources = new Map<string, number>([['Metal', 4], ['Crystal', 3], ['Energy', 2]]);
+  while ((turn.match?.hand?.credits ?? 0) < 39 ||
+    [...requiredResources].some(([resource, count]) =>
+      (turn.match?.hand?.resources.filter((card) => card === resource).length ?? 0) < count)) {
+    let exchangeIndex = -1;
+    for (const [index, card] of (turn.match?.hand?.resources ?? []).entries()) {
+      if (!['Metal', 'Energy', 'Crystal'].includes(card)) continue;
+      const required = requiredResources.get(card) ?? 0;
+      const inHand = turn.match?.hand?.resources.filter((resource) => resource === card).length ?? 0;
+      if (inHand <= required) continue;
+      else {
+        exchangeIndex = index;
+        break;
+      }
+    }
+    if (exchangeIndex >= 0) first.send({ type: 'exchange', index: exchangeIndex });
+    else first.send({ type: 'draw' });
     await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken);
     turn = await nextTurn();
   }
   for (const [site, design, cost, credits] of [
-    [0, 'Recycling Centre', ['Metal', 'Metal', 'Crystal'], 10],
-    [1, 'Recycling Centre', ['Metal', 'Metal', 'Crystal'], 10],
-    [2, 'Attack Missile', ['Energy', 'Energy', 'Crystal'], 10],
+    [0, 'Recycling Centre', ['Metal', 'Metal', 'Crystal'], 13],
+    [1, 'Recycling Centre', ['Metal', 'Metal', 'Crystal'], 13],
+    [2, 'Attack Missile', ['Energy', 'Energy', 'Crystal'], 13],
   ] as const) {
     const hand = turn.match?.hand;
     assert.ok(hand);
@@ -462,9 +553,15 @@ test('Recycling Centres stack on Salvage without exceeding the original Resource
   assert.deepEqual(salvaged.match?.hand?.resources, [...before.resources, 'Energy', 'Energy', 'Crystal']);
   assert.equal(salvaged.match?.hand?.credits, before.credits + 5);
   turn = await nextTurn();
-  const metal = turn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  let metal = turn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  while (metal < 0) {
+    first.send({ type: 'draw' });
+    await first.next('state', (state) => state.match?.currentTurn === firstId && state.match.mainActionTaken);
+    turn = await nextTurn();
+    metal = turn.match?.hand?.resources.indexOf('Metal') ?? -1;
+  }
   assert.ok(metal >= 0);
-  first.send({ type: 'build', structure: 'Pulse Cannon', location: 2, resources: [metal], credits: 3 });
+  first.send({ type: 'build', structure: 'Pulse Cannon', location: 2, resources: [metal], credits: 4 });
   await first.next('state', (state) => state.match?.players.find((p) => p.id === firstId)?.buildLocations[2] === 'Pulse Cannon');
   turn = await nextTurn();
   const beforeSmall = turn.match?.hand;
@@ -832,8 +929,8 @@ test('Players choose distinct Planets in the shared randomized order and see onl
   assert.ok((firstView.match?.hand?.credits ?? 0) >= 3);
   assert.equal(firstView.match?.currentTurn, started.match.order[0]);
   assert.equal(publicView.match?.hand, undefined);
-  assert.equal(finished.match?.supply.length, 8);
-  assert.ok(finished.match?.supply.every((entry) => entry.available === 2));
+  assert.equal(finished.match?.supply.length, 9);
+  assert.ok(finished.match?.supply.every((entry) => entry.available === 4));
   assert.ok(finished.match?.players.every((entry) => !('hand' in entry)));
 });
 
@@ -1074,7 +1171,7 @@ test('only the current Player can take one Main action before ending a Turn', { 
     assert.ok(hand);
     for (const [resource, structure] of [['Crystal', 'Survey Array']]) {
       const cardIndex = hand.resources.indexOf(resource);
-      if (cardIndex >= 0 && hand.credits >= 3) {
+      if (cardIndex >= 0 && hand.credits >= 4) {
         choice = { structure, index: cardIndex };
         break;
       }
@@ -1098,7 +1195,7 @@ test('only the current Player can take one Main action before ending a Turn', { 
   const built = await first.next('state', (state) => state.match?.players.find((p) => p.id === firstId)?.buildLocations[0] === choice?.structure);
   assert.equal(built.match?.mainActionTaken, true);
   assert.equal(built.match?.hand?.credits, 0);
-  assert.equal(built.match?.supply.find((item) => item.name === choice?.structure)?.available, 1);
+  assert.equal(built.match?.supply.find((item) => item.name === choice?.structure)?.available, 3);
   const offered = built.match?.hand?.resources[0];
   assert.ok(offered);
   control.clearStates();

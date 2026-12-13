@@ -5,7 +5,7 @@ Space Wars is a multiplayer card battle for 2–4 players. Each player controls 
 ## Language
 
 **Host**:
-The **Player** who creates a **Lobby** and administers its **Match**, including after forfeiting.
+The person who administers a **Lobby** and its **Match**, whether or not they occupy a **Seat**.
 
 **Lobby**:
 The space where **Players** request and receive **Seats** before a **Match** starts.
@@ -26,13 +26,16 @@ One complete game, from setup through determination of a winner.
 The match result when no **Planet** remains after all effects in the current timing point resolve.
 
 **Build location**:
-A position on a **Planet** that can hold at most one **Structure**.
+A numbered position on a **Planet** that holds one exposed **Structure** and may hold one **Defense overlay**.
 
 **Attack**:
 A **Main action** that uses an installed weapon to target a legal **Planet** or **Build location**.
 
 **Defense**:
 An effect that reduces damage from an **Attack**.
+
+**Defense overlay**:
+A defensive **Structure** placed over one installed non-Defense **Structure**. It is destroyed or salvaged first, leaving the covered **Structure** installed; a site cannot have stacked overlays.
 
 **Damage**:
 The harm dealt by a resolved **Attack** to a **Planet** or **Structure**.
@@ -45,9 +48,6 @@ The permanent removal of a **Planet** and its **Player** from a **Match**, cause
 
 **Eliminated seat slot**:
 A place retained in the turn sequence only to time strikes launched before its **Player** was eliminated; it grants no normal **Turn** or action.
-
-**Repeated attack**:
-An **Attack** that automatically strikes its chosen target again on later **Turns**.
 
 **Power card**:
 A single-use tactical card drawn from the **Resource/Power deck**.
@@ -92,6 +92,9 @@ A card placed on a **Planet**’s **Build location** that provides an ability or
 **Structure ability**:
 An effect provided by an installed **Structure**.
 
+**Greenhouse**:
+A **Utility** **Structure** that lets its owner spend a **Main action** and discard a Crystal to gain 1 life, up to 4.
+
 **Structure supply**:
 The shared face-up collection of **Structure** cards available for players to acquire.
 
@@ -102,7 +105,7 @@ A category of **Structure**: Weapon, Defense, Economy, or Utility.
 An **Attack** targeting a **Build location** rather than a **Planet**.
 
 **Trade**:
-An agreement between **Player**s to transfer cards, **Space credit** cards, or installed **Structure** cards.
+An agreement between **Player**s to exchange Resource or Power cards, **Space credits**, or installed **Structures**.
 
 **Turn**:
 A sequential period in a **Match** during which one **Player** takes their scheduled actions.

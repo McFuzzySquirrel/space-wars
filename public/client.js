@@ -1,6 +1,6 @@
 import { buildPayment } from '/build-payment.js';
 import { StellarMap, battleEventText, shouldWatchAfterTurn } from '/battle-view.js';
-import { GameAudio, soundForEvent } from '/audio.js';
+import { GameAudio, personalOutcome, soundForEvent } from '/audio.js';
 import { isSpectatorLocation, spectatorUrl } from '/spectator.js';
 import { endTurnState } from '/turn-controls.js';
 
@@ -31,6 +31,8 @@ let seatConnected = false;
 let matchLog = [];
 let battleLog = [];
 let historySeats = [];
+let historyPlanets = [];
+let historyEventCount = 0;
 let historyComplete = true;
 let hintsDismissed = false;
 let inspectReturnFocus;
@@ -57,6 +59,64 @@ const gameAudio = new GameAudio({
     target.textContent = target === message ? `Audio: ${error.message}` : `${target.textContent} Audio: ${error.message}`;
   },
 });
+const outcomeKey = 'space-wars-personal-outcome';
+let outcomeState;
+let outcomeStorageError = '';
+function reportOutcomeStorageError(action, error) {
+  outcomeStorageError = `Could not ${action} outcome tracking in this tab: ${error.message}. ${
+    action === 'clear' ? 'Previous outcome data may remain in this tab.' : 'Outcome screens may repeat after a reload.'}`;
+  message.textContent = outcomeStorageError;
+}
+if (!spectatorEntry) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(outcomeKey) || 'null');
+    if (typeof saved?.playerId === 'string' && typeof saved.roster === 'string' &&
+        saved.shown && typeof saved.shown === 'object') outcomeState = saved;
+  } catch (error) {
+    reportOutcomeStorageError('read', error);
+  }
+}
+function saveOutcomeState() {
+  try {
+    if (outcomeState) sessionStorage.setItem(outcomeKey, JSON.stringify(outcomeState));
+    else sessionStorage.removeItem(outcomeKey);
+  } catch (error) {
+    reportOutcomeStorageError(outcomeState ? 'save' : 'clear', error);
+  }
+}
+function resetOutcome() {
+  outcomeState = undefined;
+  if (!spectatorEntry) saveOutcomeState();
+  if ($('#outcome-dialog').open) $('#outcome-dialog').close();
+}
+function updateOutcome(match) {
+  if (spectatorEntry || !match) return;
+  const roster = JSON.stringify(match.players.map((player) => player.id));
+  if (match.viewerId && (outcomeState?.playerId !== match.viewerId || outcomeState.roster !== roster)) {
+    outcomeState = { playerId: match.viewerId, roster, shown: {} };
+    saveOutcomeState();
+  }
+  if (!outcomeState || outcomeState.roster !== roster || $('#outcome-dialog').open) return;
+  const outcome = personalOutcome(match, outcomeState.playerId, outcomeState.shown);
+  if (!outcome) return;
+  const player = match.players.find((entry) => entry.id === outcomeState.playerId);
+  const elimination = player?.forfeited && !outcomeState.shown.loss && !outcomeState.shown.final;
+  outcomeState.shown[elimination ? 'loss' : 'final'] = true;
+  saveOutcomeState();
+  const dialog = $('#outcome-dialog');
+  dialog.dataset.outcome = outcome;
+  $('#outcome-phase').textContent = elimination ? 'Eliminated' : 'Match complete';
+  $('#outcome-title').textContent = outcome === 'win' ? 'Victory' : outcome === 'draw' ? 'Draw' : 'Defeat';
+  $('#outcome-description').textContent = elimination
+    ? 'Your planet has fallen. You can continue watching the battle.'
+    : outcome === 'win' ? 'Your planet is the last one standing.'
+      : outcome === 'draw' ? 'The match ended in a draw.'
+        : 'The match is over. Your planet did not prevail.';
+  dialog.showModal();
+  gameAudio.play(outcome === 'win' ? 'victory' : outcome === 'draw' ? 'stalemate' : 'defeat');
+}
+$('#outcome-dismiss').addEventListener('click', () => $('#outcome-dialog').close());
+$('#outcome-dialog').addEventListener('close', () => updateOutcome(state?.match));
 $('#end-turn-button').addEventListener('click', () => send(playerSocket, { type: 'end-turn' }));
 function setPublicPanel(name, open) {
   for (const toggle of document.querySelectorAll('[data-public-panel]')) {
@@ -149,6 +209,23 @@ function canTakeMainAction(match) {
   return match?.stage === 'ready' && !match.paused && match.currentTurn === match.viewerId &&
     match.turnStarted && !match.mainActionTaken && !match.defenseChoice && !match.surveyCandidates?.length;
 }
+
+function installedNames(player, location) {
+  return [player?.buildLocations?.[location], player?.coveredBuildLocations?.[location]].filter(Boolean);
+}
+
+function hasInstalled(player, name) {
+  return (player?.buildLocations || []).some((_, location) => installedNames(player, location).includes(name));
+}
+
+function buildableLocations(match, player, design) {
+  return (player?.buildLocations || []).flatMap((installed, location) => {
+    if (!installed) return [location];
+    if (design?.role !== 'Defense' || player.coveredBuildLocations?.[location]) return [];
+    const installedRole = match.supply.find((card) => card.name === installed)?.role;
+    return installedRole === 'Defense' ? [] : [location];
+  });
+}
 try {
   hintsDismissed = localStorage.getItem('space-wars-hide-hints') === 'true';
 } catch (error) {
@@ -194,14 +271,15 @@ function inspectCard({ name, type, effect, cost, index, available }) {
     const own = match?.players.find((player) => player.id === match.viewerId);
     const design = match?.supply.find((card) => card.name === name);
     const payment = design && match.hand ? buildPayment(design, match.hand) : null;
+    const sites = match && own && design ? buildableLocations(match, own, design) : [];
     const canBuild = available > 0 && payment?.affordable && canTakeMainAction(match) &&
-      own?.buildLocations.some((site) => !site);
+      sites.length > 0;
     actions.append(button('Choose for build', () => {
       const current = state?.match;
       const currentDesign = current?.supply.find((card) => card.name === name);
       const currentPlayer = current?.players.find((player) => player.id === current.viewerId);
       if (!currentDesign?.available || !current?.hand || !buildPayment(currentDesign, current.hand).affordable ||
-          !canTakeMainAction(current) || !currentPlayer?.buildLocations.some((site) => !site)) {
+          !canTakeMainAction(current) || !buildableLocations(current, currentPlayer, currentDesign).length) {
         message.textContent = 'This structure is no longer available to build.';
         dialog.close();
         return;
@@ -210,6 +288,7 @@ function inspectCard({ name, type, effect, cost, index, available }) {
       dialog.close();
       $('#build-option').open = true;
       $('#build-structure').value = name;
+      renderBuildLocations(current, currentPlayer, currentDesign);
       updateBuildPayment(true);
       $('#build-structure').focus();
     }, !canBuild));
@@ -217,7 +296,9 @@ function inspectCard({ name, type, effect, cost, index, available }) {
       const reason = document.createElement('p');
       reason.textContent = available < 1 ? 'This structure is out of supply.' :
         payment && !payment.affordable ? paymentDescription(payment) :
-        own && !own.buildLocations.some((site) => !site) ? 'You need an empty build site.' :
+        own && !sites.length ? design?.role === 'Defense'
+          ? 'No open site or eligible non-Defense Structure to cover.'
+          : 'You need an empty build site.' :
           'Build during your turn, before taking a main action and after any required choice.';
       actions.append(reason);
     }
@@ -286,8 +367,16 @@ function animateLaunch(player, target, onImpact) {
 
 function recordMatchEvent(event) {
   if (!state?.match || !event || typeof event !== 'object') return;
-  gameAudio.play(soundForEvent(event));
-  const text = event.kind === 'draw' ? 'You drew a card.' : battleEventText(event, historySeats);
+  if (!(['elimination', 'forfeit'].includes(event.kind) && event.player === outcomeState?.playerId)) {
+    gameAudio.play(soundForEvent(event));
+  }
+  if (event.kind === 'planet') {
+    historyPlanets = historyPlanets.filter((player) => player.id !== event.player);
+    historyPlanets.push({ id: event.player, planet: event.planet });
+  }
+  const text = event.kind === 'draw' ? 'You drew a card.'
+    : battleEventText(event, historySeats,
+      [...historyPlanets, ...state.match.players], historyEventCount++);
   if (!text) return;
   prependLogEntry($('#match-log'), text, !matchLog.length);
   matchLog.unshift(text);
@@ -409,9 +498,9 @@ syncAudioControls();
 
 const planetAbilities = {
   Hermes: 'Draw one additional Resource/Power card on each even-numbered own Turn.',
-  Endor: 'Start with five Build locations and pay printed Structure credit costs.',
-  Arak: 'Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense. Defensive Structures cost 150%.',
-  Gem: 'Structures cost 65%; reduce only the normal Turn-start Space-credit draw by one, minimum zero.',
+  Endor: 'Start with five Build locations; Structures built here cost 130% of printed credits.',
+  Arak: 'Each weapon strike rolls 1–100; 1–40 ignores one chosen Defense. Defensive Structures built here cost 160%.',
+  Gem: 'Structures cost 65%; gain 1 Space credit at normal Turn start instead of 2.',
 };
 const planetStrengths = {
   Hermes: 'More resources',
@@ -563,16 +652,24 @@ function render() {
   hostPanel.hidden = !isHost;
   $('#host-login').hidden = !passwordEnabled || isHost;
   $('#phase').textContent = state.phase === 'match' ? 'Match started — roster locked.' : 'Lobby open.';
-  const connected = state.seats.filter((seat) => seat.connected).length;
+  const computers = state.seats.filter((seat) => seat.computer).length;
+  const connected = state.seats.filter((seat) => !seat.computer && seat.connected).length;
+  const humans = state.seats.length - computers;
   const remaining = Math.max(0, 2 - state.seats.length);
-  const lobbyReady = state.seats.length >= 2 && connected === state.seats.length;
-  $('#roster-summary').textContent = `${connected} connected · ${state.seats.length} of 4 seats claimed`;
+  const lobbyReady = state.seats.length >= 2 && connected === humans;
+  $('#roster-summary').textContent = `${connected} connected · ${computers} computer · ${state.seats.length} of 4 seats claimed`;
   $('#start-help').textContent = state.phase !== 'lobby' ? 'The match has started.'
     : remaining ? `Waiting for ${remaining} more ${remaining === 1 ? 'player' : 'players'}.`
-      : !lobbyReady ? 'Waiting for all players to connect.' : 'Everyone is connected. Ready to launch.';
+      : !lobbyReady ? 'Waiting for all human players to connect.' : 'Ready to launch.';
   $('#request-form').hidden = state.phase !== 'lobby' || seatConnected;
   $('.reclaim-details').hidden = seatConnected;
   $('#launch-controls').hidden = !isHost || state.phase !== 'lobby';
+  const computerCount = $('#computer-count');
+  const maxComputers = Math.min(3, 4 - humans);
+  for (const option of computerCount.options) option.disabled = Number(option.value) > maxComputers;
+  if (document.activeElement !== computerCount || Number(computerCount.value) > maxComputers) {
+    computerCount.value = String(computers);
+  }
   $('#join-host-seat').hidden = !isHost || state.phase !== 'lobby' || !!hostSeatId;
   $('#join-host-seat').disabled = state.seats.length >= 4 || seatConnected;
   $('#join-host-seat-help').hidden = $('#join-host-seat').hidden || !seatConnected;
@@ -593,15 +690,15 @@ function render() {
     const playerName = document.createElement('strong');
     playerName.textContent = `${seat.name}${seat.host && seat.name.toLowerCase() !== 'host' ? ' · Host' : ''}`;
     const connection = document.createElement('small');
-    connection.textContent = forfeited ? 'Forfeited' : seat.connected ? 'Connected' : 'Disconnected';
+    connection.textContent = forfeited ? 'Forfeited' : seat.computer ? 'Computer player' : seat.connected ? 'Connected' : 'Disconnected';
     details.append(playerName, connection);
     identity.append(badge, details);
     item.append(identity);
-    if (isHost && state.phase === 'lobby' && !seat.connected && !seat.host) {
+    if (isHost && state.phase === 'lobby' && !seat.connected && !seat.host && !seat.computer) {
       item.append(button('Remove', () => send(controlSocket, { type: 'remove', id: seat.id })));
     }
     if (isHost) {
-      if (!forfeited) item.append(button('Reset code', () => {
+      if (!forfeited && !seat.computer) item.append(button('Reset code', () => {
         if (confirm(`Have you verified ${seat.name}'s identity outside the game?`)) {
           send(controlSocket, { type: 'reset', id: seat.id });
         }
@@ -622,8 +719,7 @@ function render() {
       list.append(item);
     }
   }
-  $('#start').disabled = state.phase !== 'lobby' || state.seats.length < 2 ||
-    state.seats.some((seat) => !seat.connected);
+  $('#start').disabled = state.phase !== 'lobby' || !lobbyReady;
   const requestList = $('#requests');
   requestList.replaceChildren();
   for (const request of requests) {
@@ -673,15 +769,15 @@ function renderMatch() {
     ? 'Choose a planet when your turn arrives. Each has a different ability.'
     : match.defenseChoice ? 'Resolve the defense choice before continuing.'
       : match.surveyCandidates?.length ? 'Choose a card from your survey to start your turn.'
-        : myTurn ? 'Inspect your cards, then choose one main action. Select an empty site to build.'
+        : myTurn ? 'Choose one main action below; a Defense can cover an installed non-Defense Structure.'
           : 'Inspect your cards and planets while you wait. You can propose a trade at any time.';
   $('#action-help').textContent = match.paused ? 'Waiting for a disconnected player.'
     : match.stage !== 'ready' ? 'Actions become available after planet selection.'
       : match.defenseChoice ? 'Resolve the defense choice first.'
         : !myTurn ? 'Actions become available on your turn. Trades can be proposed anytime.'
           : match.surveyCandidates?.length ? 'Choose a survey card first.'
-            : match.mainActionTaken ? 'Main action complete. End your turn when ready.'
-              : 'Choose one main action. You may play one power card first.';
+            : match.mainActionTaken ? 'Your main action is complete. End your turn using the button above.'
+              : 'Choose one action below. You may play one Power card first.';
   const order = $('#turn-order');
   order.replaceChildren();
   const opponents = $('#opponents');
@@ -695,7 +791,7 @@ function renderMatch() {
     const title = document.createElement('strong');
     title.textContent = `${id === match.viewerId ? 'You · ' : ''}${name(id)}`;
     const detail = document.createElement('span');
-    detail.textContent = `${player.forfeited ? 'Eliminated' : player.planet ? `${player.planet} · ${player.life} life` : 'Choosing'} · ${seat?.connected ? 'connected' : 'disconnected'}`;
+    detail.textContent = `${player.forfeited ? 'Eliminated' : player.planet ? `${player.planet} · ${player.life} life` : 'Choosing'} · ${seat?.computer ? 'computer' : seat?.connected ? 'connected' : 'disconnected'}`;
     item.append(title, detail);
     order.append(item);
     if (id !== match.viewerId) {
@@ -710,7 +806,7 @@ function renderMatch() {
         $('#attack-form').scrollIntoView({ behavior: 'auto', block: 'nearest' });
       }, match.stage !== 'ready' || match.paused || !myTurn || !match.turnStarted || match.mainActionTaken ||
         !!match.defenseChoice || !!match.surveyCandidates?.length ||
-        !own?.buildLocations.some((card) => card === 'Pulse Cannon' || card === 'Attack Missile') ||
+        !['Pulse Cannon', 'Attack Missile'].some((weapon) => hasInstalled(own, weapon)) ||
         !adjacent.includes(id) || player.forfeited);
       targetButton.className = 'opponent-select';
       const avatar = document.createElement('span');
@@ -720,14 +816,16 @@ function renderMatch() {
       const playerName = document.createElement('strong');
       playerName.textContent = name(id);
       const playerInfo = document.createElement('small');
-      playerInfo.textContent = `${player.forfeited ? 'Eliminated' : `${player.planet || 'Choosing'}${player.life === null ? '' : ` · ${player.life} life · ${player.defense} defense`}${adjacent.includes(id) ? ' · in range' : ''}`} · ${seat?.connected ? 'connected' : 'disconnected'}`;
+      playerInfo.textContent = `${player.forfeited ? 'Eliminated' : `${player.planet || 'Choosing'}${player.life === null ? '' : ` · ${player.life} life · ${player.defense} defense`}${adjacent.includes(id) ? ' · in range' : ''}`} · ${seat?.computer ? 'computer' : seat?.connected ? 'connected' : 'disconnected'}`;
       info.append(playerName, playerInfo);
       targetButton.append(avatar, info);
       target.append(targetButton);
       const sites = document.createElement('div');
       sites.className = 'opponent-sites';
       for (const [siteIndex, structure] of player.buildLocations.entries()) {
-        const site = button(`Site ${siteIndex + 1}: ${structure || 'empty'}`, () => {
+        const covered = player.coveredBuildLocations?.[siteIndex];
+        const siteName = structure ? `${structure}${covered ? ` over ${covered}` : ''}` : 'empty';
+        const site = button(`Site ${siteIndex + 1}: ${siteName}`, () => {
           $('#attack-option').open = true;
           $('#attack-target').value = id;
           renderAttackLocations(match, id);
@@ -797,11 +895,20 @@ function renderMatch() {
     number.textContent = String(index + 1).padStart(2, '0');
     const label = document.createElement('span');
     label.textContent = '+';
-    const siteDescription = `Site ${index + 1}: ${structure || 'empty build site'}`;
+    const covered = own?.coveredBuildLocations?.[index];
+    const siteDescription = `Site ${index + 1}: ${structure ? `${structure}${covered ? ` covering ${covered}` : ''}` : 'empty build site'}`;
     site.setAttribute('aria-label', siteDescription);
     site.title = siteDescription;
     site.append(number);
-    if (structure) site.append(structureArtwork(structure));
+    if (structure) {
+      site.append(structureArtwork(structure));
+      if (covered) {
+        const coveredLabel = document.createElement('span');
+        coveredLabel.className = 'covered-structure';
+        coveredLabel.textContent = `over ${covered}`;
+        site.append(coveredLabel);
+      }
+    }
     else site.append(label);
     surface.append(site);
   }
@@ -926,6 +1033,7 @@ function receiveState(data) {
   state = data;
   if (watch && !watching) setWatching(true);
   else render();
+  updateOutcome(data.match);
 }
 for (const control of [$('#watch-battle'), $('#fleet-watch-battle')]) {
   control.addEventListener('click', () => setWatching(true));
@@ -979,10 +1087,46 @@ function renderAttackLocations(match, targetId) {
   const previous = select.value;
   select.replaceChildren(new Option('Planet', 'planet'));
   const target = match.players.find((player) => player.id === targetId);
-  for (const [index] of (target?.buildLocations || []).entries()) {
-    select.add(new Option(`Build location ${index + 1}`, `site:${index}`));
+  for (const [index, structure] of (target?.buildLocations || []).entries()) {
+    const covered = target.coveredBuildLocations?.[index];
+    const label = structure ? `${structure}${covered ? ` over ${covered}` : ''}` : 'empty';
+    select.add(new Option(`Site ${index + 1}: ${label}`, `site:${index}`));
   }
   if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+}
+
+function renderBuildLocations(match, own, design) {
+  const select = $('#build-location');
+  const previous = select.value;
+  select.replaceChildren();
+  for (const index of buildableLocations(match, own, design)) {
+    const covered = own.coveredBuildLocations?.[index];
+    const label = covered ? `Site ${index + 1}: cover ${covered}`
+      : own.buildLocations[index] ? `Site ${index + 1}: overlay Defense`
+        : `Site ${index + 1}`;
+    select.add(new Option(label, String(index)));
+  }
+  if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+}
+
+function updateAttackPayment(match, own) {
+  const index = Number($('#attack-weapon').value);
+  const weapon = installedNames(own, index).find((name) =>
+    name === 'Pulse Cannon' || name === 'Attack Missile');
+  const repeatedMissile = weapon === 'Attack Missile' && own.missileLaunches > 0;
+  const energy = match.hand?.resources.filter((card) => card === 'Energy').length ?? 0;
+  const crystals = match.hand?.resources.filter((card) => card === 'Crystal').length ?? 0;
+  const affordable = !!weapon && energy >= (repeatedMissile ? 2 : 1) &&
+    (!repeatedMissile || crystals >= 1);
+  const cost = repeatedMissile
+    ? 'Cost: 1 Energy to use the weapon, plus 1 Energy and 1 Crystal for a repeat missile.'
+    : 'Cost: 1 Energy card to use this weapon.';
+  const missing = [];
+  if (energy < (repeatedMissile ? 2 : 1)) missing.push(`${(repeatedMissile ? 2 : 1) - energy} Energy`);
+  if (repeatedMissile && crystals < 1) missing.push('1 Crystal');
+  $('#attack-cost').textContent = `${cost}${missing.length ? ` Need ${missing.join(' and ')}.` : ''}`;
+  $('#attack-form button[type="submit"]').disabled = !canTakeMainAction(match) ||
+    !weapon || !$('#attack-target').options.length || !affordable;
 }
 
 function renderEconomy(match, own, name) {
@@ -1003,6 +1147,16 @@ function renderEconomy(match, own, name) {
   exchangeActions.replaceChildren();
   if (own && match.stage === 'ready') {
     actions.append(button('Draw instead', () => send(playerSocket, { type: 'draw' }), !canAct));
+    for (const [location] of (own.buildLocations || []).entries()) {
+      if (!installedNames(own, location).includes('Greenhouse')) continue;
+      const noCrystal = !match.hand?.resources.includes('Crystal');
+      const atMaximum = own.life >= 4;
+      const label = atMaximum ? `Life at maximum · Site ${location + 1}`
+        : noCrystal ? `Need Crystal · Site ${location + 1}`
+          : `Use Greenhouse · Site ${location + 1}`;
+      actions.append(button(label, () => send(playerSocket, { type: 'use-greenhouse', location }),
+        !canAct || noCrystal || atMaximum));
+    }
     for (const [index, card] of match.hand.resources.entries()) {
       if (['Metal', 'Energy', 'Crystal'].includes(card)) {
         exchangeActions.append(button(`Exchange ${card} for credit`, () => send(playerSocket, { type: 'exchange', index }), !canAct));
@@ -1015,15 +1169,21 @@ function renderEconomy(match, own, name) {
   const target = $('#attack-target');
   const oldWeapon = weapon.value;
   const oldTarget = target.value;
-  const weapons = (own?.buildLocations || []).flatMap((card, index) =>
-    card === 'Pulse Cannon' || card === 'Attack Missile' ? [{ card, index }] : []);
+  const weapons = (own?.buildLocations || []).flatMap((_, index) => {
+    const card = installedNames(own, index).find((name) =>
+      name === 'Pulse Cannon' || name === 'Attack Missile');
+    return card ? [{ card, index }] : [];
+  });
+  const energy = match.hand?.resources.filter((card) => card === 'Energy').length ?? 0;
   $('#attack-reason').textContent = !weapons.length ? 'Build a weapon to attack.'
-    : !adjacentLiving(match, match.viewerId).length ? 'No living targets in range.'
-      : 'Select a weapon and a target in range.';
+    : energy < 1 ? 'Need an Energy card to launch a weapon.'
+      : !adjacentLiving(match, match.viewerId).length ? 'No living targets in range.'
+        : 'Select a weapon and a target in range.';
+  const canBuildSomewhere = own && match.supply.some((design) => buildableLocations(match, own, design).length);
   $('#build-reason').textContent = match.stage !== 'ready' ? 'Choose a planet before building.'
-    : own && !own.buildLocations.some((site) => !site)
-    ? 'No empty build sites. Salvage a structure to make room.'
-    : 'Choose a structure and an empty site. Required resources are paid automatically.';
+    : own && !canBuildSomewhere
+      ? 'No open site or eligible Defense overlay. Salvage a Structure to make room.'
+      : 'Choose a Structure and an open site; a Defense can cover one non-Defense Structure.';
   weapon.replaceChildren();
   for (const entry of weapons) weapon.add(new Option(`Site ${entry.index + 1}: ${entry.card}`, String(entry.index)));
   if ([...weapon.options].some((option) => option.value === oldWeapon)) weapon.value = oldWeapon;
@@ -1031,9 +1191,10 @@ function renderEconomy(match, own, name) {
   for (const id of adjacentLiving(match, match.viewerId)) target.add(new Option(name(id), id));
   if ([...target.options].some((option) => option.value === oldTarget)) target.value = oldTarget;
   renderAttackLocations(match, target.value);
-  for (const input of attack.querySelectorAll('select, button')) {
+  for (const input of attack.querySelectorAll('select')) {
     input.disabled = !canAct || !weapons.length || !target.options.length;
   }
+  updateAttackPayment(match, own);
   const survey = $('#survey');
   survey.replaceChildren();
   for (const [index, card] of (match.surveyCandidates || []).entries()) {
@@ -1054,10 +1215,8 @@ function renderEconomy(match, own, name) {
     option.disabled = !card.available || !payment?.affordable;
     structure.add(option);
   }
-  for (const [index, card] of (own?.buildLocations || []).entries()) {
-    if (!card) location.add(new Option(`Site ${index + 1}`, String(index)));
-  }
   if ([...structure.options].some((option) => option.value === oldStructure && !option.disabled)) structure.value = oldStructure;
+  renderBuildLocations(match, own, match.supply.find((card) => card.name === structure.value));
   if ([...location.options].some((option) => option.value === oldLocation)) location.value = oldLocation;
   updateBuildPayment(structure.value !== oldStructure || !$('#build-credits').value);
   for (const input of build.querySelectorAll('select, button, #build-credits')) input.disabled = !canAct;
@@ -1068,21 +1227,12 @@ function renderEconomy(match, own, name) {
   const oldSalvage = salvageLocation.value;
   salvageLocation.replaceChildren();
   for (const [index, card] of (own?.buildLocations || []).entries()) {
-    if (card) salvageLocation.add(new Option(`Site ${index + 1}: ${card}`, String(index)));
+    if (card) salvageLocation.add(new Option(`Site ${index + 1}: ${card}${own.coveredBuildLocations?.[index] ? ` over ${own.coveredBuildLocations[index]}` : ''}`, String(index)));
   }
   if ([...salvageLocation.options].some((option) => option.value === oldSalvage)) salvageLocation.value = oldSalvage;
   renderSalvageResources(match, own, canAct);
   for (const input of salvage.querySelectorAll('select, button')) input.disabled = !canAct || !salvageLocation.options.length;
-  const tradeForm = $('#trade-form');
-  tradeForm.hidden = !own || match.stage !== 'ready';
-  const tradePlayer = $('#trade-player');
-  const oldPlayer = tradePlayer.value;
-  tradePlayer.replaceChildren();
-  for (const player of match.players.filter((entry) => entry.id !== match.viewerId && !entry.forfeited)) {
-    tradePlayer.add(new Option(name(player.id), player.id));
-  }
-  if ([...tradePlayer.options].some((option) => option.value === oldPlayer)) tradePlayer.value = oldPlayer;
-  for (const input of tradeForm.querySelectorAll('input, select, button')) input.disabled = !!match.defenseChoice;
+  renderTradeForm(match, own, name);
   const trades = $('#trades');
   trades.replaceChildren();
   for (const trade of match.trades || []) {
@@ -1095,6 +1245,89 @@ function renderEconomy(match, own, name) {
     item.append(button(trade.to === match.viewerId ? 'Decline' : 'Cancel', () => send(playerSocket, { type: 'decline-trade', tradeId: trade.id }), !!match.defenseChoice));
     trades.append(item);
   }
+}
+
+const tradeCardTypes = ['Metal', 'Energy', 'Crystal', 'Supply Cache', 'Overcharge', 'Breach', 'Shield'];
+
+function tradeOptions(select, options, placeholder) {
+  const previous = select.value;
+  const previousLabel = select.selectedOptions[0]?.textContent;
+  const key = JSON.stringify(options);
+  if (select.dataset.options !== key) {
+    select.replaceChildren(new Option(placeholder, ''), ...options.map(([value, label]) => new Option(label, value)));
+    select.dataset.options = key;
+    if (options.some(([value, label]) => value === previous && label === previousLabel)) select.value = previous;
+    else if (previous) return true;
+  }
+  return false;
+}
+
+function renderTradeForm(match, own, name) {
+  const form = $('#trade-form');
+  form.hidden = !own || match.stage !== 'ready';
+  if (!own || match.stage !== 'ready') return;
+  const playerSelect = $('#trade-player');
+  let changed = tradeOptions(playerSelect, match.players.filter((player) => player.id !== match.viewerId && !player.forfeited)
+    .map((player) => [player.id, name(player.id)]), 'Choose a player');
+  const partner = match.players.find((player) => player.id === playerSelect.value && !player.forfeited);
+
+  for (const prefix of ['offer', 'request']) {
+    const container = $(`#trade-${prefix}-cards`);
+    const counts = Object.fromEntries(tradeCardTypes.map((card) =>
+      [card, match.hand.resources.filter((held) => held === card).length]));
+    const types = prefix === 'offer' ? tradeCardTypes.filter((card) => counts[card] > 0) : tradeCardTypes;
+    const key = JSON.stringify(types);
+    if (container.dataset.types !== key) {
+      const previous = Object.fromEntries([...container.querySelectorAll('input')].map((input) => [input.dataset.card, input.value]));
+      if (Object.entries(previous).some(([card, quantity]) => Number(quantity) > 0 && !types.includes(card))) changed = true;
+      container.replaceChildren();
+      for (const card of types) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.step = '1';
+        if (prefix === 'request') input.max = card === 'Metal' || card === 'Energy' || card === 'Crystal' ? '20' : '4';
+        input.value = previous[card] || '0';
+        input.dataset.card = card;
+        label.append(document.createTextNode(card), input);
+        container.append(label);
+      }
+      if (!types.length) container.textContent = 'No cards available to offer.';
+      container.dataset.types = key;
+    }
+    if (prefix === 'offer') {
+      for (const input of container.querySelectorAll('input')) {
+        input.max = String(counts[input.dataset.card]);
+        if (Number(input.value) > Number(input.max)) { input.value = input.max; changed = true; }
+      }
+    }
+  }
+  const offeredCredits = $('#trade-offer-credits');
+  offeredCredits.max = String(match.hand.credits);
+  if (Number(offeredCredits.value) > match.hand.credits) { offeredCredits.value = String(match.hand.credits); changed = true; }
+
+  const installed = (player) => (player?.buildLocations || []).flatMap((card, index) =>
+    card ? [[String(index), `Site ${index + 1}: ${card}${player.coveredBuildLocations?.[index] ? ` over ${player.coveredBuildLocations[index]}` : ''}`]] : []);
+  const open = (player) => (player?.buildLocations || []).flatMap((card, index) =>
+    card === null ? [[String(index), `Site ${index + 1}`]] : []);
+  changed = tradeOptions($('#trade-offer-site'), installed(own), 'No Structure') || changed;
+  changed = tradeOptions($('#trade-request-site'), installed(partner), 'No Structure') || changed;
+  changed = tradeOptions($('#trade-offer-destination'), open(partner), 'Choose an open site') || changed;
+  changed = tradeOptions($('#trade-request-destination'), open(own), 'Choose an open site') || changed;
+  const offerStructure = $('#trade-offer-site').value !== '';
+  const requestStructure = $('#trade-request-site').value !== '';
+  const structureAllowed = match.currentTurn === match.viewerId && match.turnStarted &&
+    !match.mainActionTaken && !(match.surveyCandidates?.length);
+  $('#trade-offer-destination').required = offerStructure;
+  $('#trade-request-destination').required = requestStructure;
+  $('#trade-help').textContent = (offerStructure || requestStructure) && !structureAllowed
+    ? 'Structure trades require your Turn, an unused Main action and no pending Survey choice.'
+    : changed ? 'Available items or sites changed. Review your trade before submitting.' : '';
+  for (const input of form.querySelectorAll('input, select, button')) input.disabled = !!match.defenseChoice;
+  $('#trade-offer-destination').disabled ||= !offerStructure;
+  $('#trade-request-destination').disabled ||= !requestStructure;
+  form.querySelector('button[type="submit"]').disabled ||= !partner || ((offerStructure || requestStructure) && !structureAllowed);
 }
 
 function updateBuildPayment(resetCredits) {
@@ -1111,7 +1344,7 @@ function updateBuildPayment(resetCredits) {
   const match = state.match;
   const own = match.players.find((player) => player.id === match.viewerId);
   $('#build-form button[type="submit"]').disabled = !canTakeMainAction(match) || !payment?.affordable ||
-    !design.available || !own?.buildLocations.some((site) => !site);
+    !design.available || !buildableLocations(match, own, design).length;
 }
 
 function renderSalvageResources(match, own, canAct) {
@@ -1120,7 +1353,8 @@ function renderSalvageResources(match, own, canAct) {
   const name = own?.buildLocations[Number($('#salvage-location').value)];
   const design = match.supply.find((card) => card.name === name);
   const resources = design ? Object.entries(design.cost).flatMap(([card, count]) => Array(count).fill(card)) : [];
-  const recycling = (own?.buildLocations || []).filter((card) => card === 'Recycling Centre').length;
+  const recycling = (own?.buildLocations || []).filter((card) => card === 'Recycling Centre').length +
+    (own?.coveredBuildLocations || []).filter((card) => card === 'Recycling Centre').length;
   const count = Math.min(resources.length, Math.floor(resources.length / 2) + recycling);
   $('#salvage-count').textContent = design ? `Choose ${count} Resource card${count === 1 ? '' : 's'} from the original payment. Refund: ${Math.floor(design.credits / 2)} Space credits.` : 'No installed Structure.';
   for (const card of resources) {
@@ -1189,6 +1423,7 @@ function socketUrl() {
 function resetForLobby(id) {
   if (resetLobbyId === id) return;
   resetLobbyId = id;
+  resetOutcome();
   credentials = undefined;
   seatConnected = false;
   watching = spectatorEntry;
@@ -1196,7 +1431,7 @@ function resetForLobby(id) {
   clearTimeout(playerRetry);
   stellarMap.clearEffects();
   for (const animation of projectiles) animation.cancel();
-  message.textContent = 'A new Lobby is open. Previous saves are still available to the Host.';
+  message.textContent = `A new Lobby is open. Previous saves are still available to the Host.${outcomeStorageError ? ` ${outcomeStorageError}` : ''}`;
   try { if (!spectatorEntry) localStorage.removeItem('seat'); }
   catch (error) { message.textContent = `Could not clear the previous Seat: ${error.message}`; }
   $('#identity').textContent = 'A new Lobby is open. Request a Seat to join.';
@@ -1229,7 +1464,12 @@ function connectPlayer() {
     if (data.type === 'battle-history') {
       historySeats = data.seats;
       historyComplete = data.complete;
-      battleLog = data.events.map((entry) => battleEventText(entry, historySeats)).filter(Boolean).reverse();
+      historyPlanets = data.events.filter((entry) => entry.kind === 'planet')
+        .map((entry) => ({ id: entry.player, planet: entry.planet }));
+      const players = [...historyPlanets, ...(state?.match?.players || [])];
+      historyEventCount = data.events.length;
+      battleLog = data.events.map((entry, index) => battleEventText(entry, historySeats, players, index))
+        .filter(Boolean).reverse();
       matchLog = [...battleLog];
       renderLog();
     }
@@ -1240,7 +1480,7 @@ function connectPlayer() {
     }
     if (data.type === 'identity') {
       seatConnected = true;
-      message.textContent = '';
+      message.textContent = outcomeStorageError;
       saveIdentity(data);
       render();
     }
@@ -1399,6 +1639,10 @@ $('#host-login-form').addEventListener('submit', (event) => {
   $('#host-login-form button').disabled = true;
   connectControl(password);
 });
+$('#computer-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  send(controlSocket, { type: 'set-computers', count: Number($('#computer-count').value) });
+});
 $('#new-game').addEventListener('click', () => {
   if (confirm('Return everyone to a fresh Lobby? Previous saves remain at their last recoverable checkpoint; unfinished-Turn progress is not saved.')) {
     send(controlSocket, { type: 'new-game' });
@@ -1408,6 +1652,7 @@ $('#join-host-seat').addEventListener('click', () => send(controlSocket, { type:
 
 function finishExit(localOnly = false) {
   exitPending = false;
+  resetOutcome();
   clearTimeout(playerRetry);
   clearTimeout(controlRetry);
   const player = playerSocket;
@@ -1428,6 +1673,8 @@ function finishExit(localOnly = false) {
   savedMatches = [];
   matchLog = [];
   battleLog = [];
+  historyPlanets = [];
+  historyEventCount = 0;
   stellarMap.clearEffects();
   stellarMap.render(null, []);
   commandBoard?.clearEffects();
@@ -1445,8 +1692,15 @@ function finishExit(localOnly = false) {
   }
   $('#trade-form').reset();
   for (const selector of ['#reclaim-name', '#reclaim-code', '#request-name', '#host-password',
-    '#trade-offer-cards', '#trade-request-cards', '#trade-offer-credits', '#trade-request-credits']) {
+    '#trade-offer-credits', '#trade-request-credits']) {
     $(selector).value = '';
+  }
+  for (const selector of ['#trade-offer-cards', '#trade-request-cards']) {
+    $(selector).replaceChildren();
+    delete $(selector).dataset.types;
+  }
+  for (const selector of ['#trade-player', '#trade-offer-site', '#trade-offer-destination', '#trade-request-site', '#trade-request-destination']) {
+    delete $(selector).dataset.options;
   }
   $('#card-dialog').close();
   $('#guide-dialog').close();
@@ -1460,7 +1714,8 @@ function finishExit(localOnly = false) {
   $('#session-exited-message').textContent = (failures.length
     ? `Exited, but could not remove ${failures.join(' or ')}. Clear your browser's site data before sharing this device.`
     : spectatorEntry ? 'Spectating ended. Your saved player and Host access are unchanged.'
-      : 'This device is signed out. The server and other players remain online.') + notice;
+      : 'This device is signed out. The server and other players remain online.') + notice +
+    (outcomeStorageError ? ` ${outcomeStorageError}` : '');
   $('#session-exited').hidden = false;
   document.body.classList.add('session-exited');
   $('#session-exited-title').focus();
@@ -1528,7 +1783,18 @@ $('#reclaim-form').addEventListener('submit', (event) => {
   send(playerSocket, { type: 'reclaim', name: $('#reclaim-name').value, code: $('#reclaim-code').value });
 });
 $('#start').addEventListener('click', () => send(controlSocket, { type: 'start' }));
-$('#build-structure').addEventListener('change', () => updateBuildPayment(true));
+$('#build-structure').addEventListener('change', () => {
+  const match = state?.match;
+  const own = match?.players.find((player) => player.id === match.viewerId);
+  const design = match?.supply.find((card) => card.name === $('#build-structure').value);
+  if (match) renderBuildLocations(match, own, design);
+  updateBuildPayment(true);
+});
+$('#attack-weapon').addEventListener('change', () => {
+  const match = state?.match;
+  const own = match?.players.find((player) => player.id === match.viewerId);
+  if (match) updateAttackPayment(match, own);
+});
 $('#build-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const match = state?.match;
@@ -1538,7 +1804,7 @@ $('#build-form').addEventListener('submit', (event) => {
   const location = Number($('#build-location').value);
   const credits = Number($('#build-credits').value);
   if (!canTakeMainAction(match) || !design?.available || !payment?.affordable ||
-      !$('#build-location').value || !own || own.buildLocations[location] !== null ||
+      !$('#build-location').value || !own || !buildableLocations(match, own, design).includes(location) ||
       !Number.isSafeInteger(credits) || credits < payment.credits || credits > match.hand.credits) {
     message.textContent = 'The build is no longer available. Check the structure, site and payment.';
     return;
@@ -1575,14 +1841,26 @@ $('#defense-choice-form').addEventListener('submit', (event) => {
   const defense = $('#defense-choice').value;
   send(playerSocket, { type: 'choose-defense', defense: defense === 'shield' ? defense : Number(defense) });
 });
+for (const selector of ['#trade-player', '#trade-offer-site', '#trade-request-site']) {
+  $(selector).addEventListener('change', () => {
+    if (!state?.match) return;
+    if (selector === '#trade-player') {
+      for (const dependent of ['#trade-offer-destination', '#trade-request-site', '#trade-request-destination']) $(dependent).value = '';
+    }
+    const match = state.match;
+    const own = match.players.find((player) => player.id === match.viewerId);
+    renderTradeForm(match, own, (id) => state.seats.find((seat) => seat.id === id)?.name || 'Player');
+  });
+}
 $('#trade-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const values = (selector) => $(selector).value.split(',').map((value) => value.trim()).filter(Boolean);
   const side = (prefix) => {
-    const result = { resources: values(`#trade-${prefix}-cards`), credits: Number($(`#trade-${prefix}-credits`).value) };
+    const resources = [...$(`#trade-${prefix}-cards`).querySelectorAll('input')].flatMap((input) =>
+      Array(Number(input.value) || 0).fill(input.dataset.card));
+    const result = { resources, credits: Number($(`#trade-${prefix}-credits`).value) };
     const site = $(`#trade-${prefix}-site`).value;
     const destination = $(`#trade-${prefix}-destination`).value;
-    if (site || destination) result.structure = { location: Number(site) - 1, destination: Number(destination) - 1 };
+    if (site !== '') result.structure = { location: Number(site), destination: Number(destination) };
     return result;
   };
   send(playerSocket, { type: 'offer-trade', to: $('#trade-player').value, offer: side('offer'), request: side('request') });

@@ -12,11 +12,11 @@
 
 Space Wars is a turn-based browser card battle for two to four players. Build and defend your planet, trade resources, and outlast the other players. Run it on a trusted local network, directly with Node.js or as a long-running Podman container.
 
-Prefer playing at the table? Download the [print-and-play board game](tabletop/README.md), with a stellar-map board, cards to illustrate, planet mats, props and rules.
+Prefer playing at the table? Download the [print-and-play board game](tabletop/README.md), with full-art cards and planet mats, a stellar map, optional papercraft scenery and storage, and token-tracked missiles without a written log.
 
 ![Space Wars showcase](docs/showcase/space-wars.gif)
 
-[View the screenshot gallery](docs/showcase/README.md) for invitations, the Lobby, planet selection, the 3D command table, spectator readouts, and mobile layouts.
+[View the screenshot gallery](docs/showcase/README.md) for invitations, four-player setup, the Turn guide and worked example, the planet-personality chronicle, desktop/mobile stellar maps, and full-art papercraft previews.
 
 ## Table of Contents
 
@@ -38,7 +38,7 @@ Prefer playing at the table? Download the [print-and-play board game](tabletop/R
 
 ## About
 
-Space Wars brings a tabletop game to a shared browser battlefield. One server keeps the rules and Match state authoritative; the Host approves Seats and manages recovery while playing alongside the other players. Everyone else needs only a browser and a reachable player URL.
+Space Wars brings a tabletop game to a shared browser battlefield. One server keeps the rules and Match state authoritative; the Host approves human Seats and manages recovery, optionally playing alongside human and computer opponents. Human players need only a browser and a reachable player URL.
 
 The package version is `0.1.0`. These docs describe the working tree, not a published npm release; see the [Unreleased notes](docs/releases/unreleased.md).
 
@@ -46,10 +46,12 @@ The package version is `0.1.0`. These docs describe the working tree, not a publ
 
 | Feature | What it provides |
 |---|---|
-| Planet battles | Four Planet abilities, Structures, Resource/Power cards, trading and turn-based combat. |
-| Browser play | Desktop/mobile layouts, a sticky Turn bar with legal End Turn controls, inspectable cards, automatic Build payments, reduced-motion controls, and opt-in music with explicit interruption recovery. |
-| Stellar board | Shared Three.js command-table and viewport-filling public views with detailed Planets, Structures, missile routes and pan/zoom; collapsible readouts and a spectator link without taking a Seat. The public map falls back to SVG when 3D is unavailable. |
-| Host controls | Approved Seats, private reconnect codes, optional Host participation, session exit, and password-based access. |
+| Planet battles | Four Planet abilities, Greenhouse life recovery, defensive overlays, Resource/Power cards, trading and turn-based combat with Energy costs. |
+| Browser play | Desktop/mobile layouts with inspectable cards, a sticky Turn bar, personal Match results, reduced-motion controls, and opt-in music and effects. |
+| Learn to play | Current rules, a scripted three-player walkthrough for browser and tabletop play, and a step-by-step in-game Turn reference. |
+| Planet comms | A factual battle chronicle with distinct fictional voices for Hermes, Endor, Arak and Gem, without exposing private draws or played Power identities. |
+| Stellar board | Shared Three.js command-table and viewport-filling public views with detailed Planets, shielded Structure overlays, missile routes and pan/zoom; collapsible readouts and a spectator link without taking a Seat. The public map falls back to SVG when 3D is unavailable. |
+| Host controls | Approved human Seats, optional computer opponents, private reconnect codes, optional Host participation, session exit, and password-based access. |
 | Reusable hosting | A globally installed, repository-sourced CLI for detached Podman operation and fresh Lobbies between games. |
 | Invitations | Player URLs, QR codes and **Copy invite link** for your own messaging app. |
 | Recovery | Host-local saved Matches at defined checkpoints, with explicit loading and Seat recovery. |
@@ -110,7 +112,7 @@ For an existing checkout, run `npm ci` there. Git worktrees have separate files,
 npm start
 ```
 
-Open the private host-only URL printed in the terminal. Share the separate player URL or QR code, approve Seats, then start with two to four connected players. Keep the terminal running; Ctrl+C stops the server. The [player guide](docs/user-guide.md) covers gameplay and reconnecting.
+Open the private host-only URL printed in the terminal. Share the separate player URL or QR code, approve Seats, optionally add computer opponents, then start with two to four players. Keep the terminal running; Ctrl+C stops the server. The [player guide](docs/user-guide.md) covers gameplay and reconnecting.
 
 Use **Copy spectator link** for viewers who only want to watch. The `/?view=spectator` entry opens the public map without restoring saved Seat or Host access; **Return to Lobby** explicitly returns to the normal player flow.
 
@@ -157,7 +159,8 @@ Report non-sensitive bugs through the [issue tracker](https://github.com/McFuzzy
 
 ## Documentation
 
-- [Player guide](docs/user-guide.md) — joining, playing, and reconnecting.
+- [Player guide](docs/user-guide.md) — joining, completing Turns, a [worked battle](docs/user-guide.md#play-by-play-a-three-player-battle), and reconnecting.
+- [Current game rules](docs/game-rules.md) — timing, costs, actions, combat and victory.
 - [Administrator guide](docs/admin-guide.md) — hosting, configuration, privacy, and recovery.
 - [Domain glossary](GLOSSARY.md) and [architecture decisions](docs/adr/README.md).
 - [Changelog](CHANGELOG.md) and [Unreleased notes](docs/releases/unreleased.md).

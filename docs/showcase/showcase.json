@@ -1,6 +1,6 @@
 {
   "name": "Space Wars",
-  "generatedAt": "2026-12-12T23:42:06.958Z",
+  "generatedAt": "2026-12-13T19:30:26.998Z",
   "scenes": [
     {
       "name": "walkthrough",
@@ -28,6 +28,18 @@
         {
           "name": "05-command-table",
           "path": "screens/05-command-table.png"
+        },
+        {
+          "name": "05b-turn-guide",
+          "path": "screens/05b-turn-guide.png"
+        },
+        {
+          "name": "05c-worked-turn",
+          "path": "screens/05c-worked-turn.png"
+        },
+        {
+          "name": "05d-mobile-worked-turn",
+          "path": "screens/05d-mobile-worked-turn.png"
         },
         {
           "name": "06-card-detail",
@@ -64,6 +76,23 @@
         {
           "name": "11-spectator-entry",
           "path": "screens/11-spectator-entry.png"
+        }
+      ]
+    },
+    {
+      "name": "print-and-play",
+      "screenshots": [
+        {
+          "name": "12-tabletop-board",
+          "path": "screens/12-tabletop-board.png"
+        },
+        {
+          "name": "13-tabletop-cards-and-mats",
+          "path": "screens/13-tabletop-cards-and-mats.png"
+        },
+        {
+          "name": "14-papercraft-and-missiles",
+          "path": "screens/14-papercraft-and-missiles.png"
         }
       ]
     }

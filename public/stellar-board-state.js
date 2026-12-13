@@ -19,10 +19,16 @@ export function getStellarWorlds(match, seats) {
         : player ? 'Waiting' : 'Unclaimed',
       life: player && !player.forfeited ? player.life : null,
       defense: player && !player.forfeited ? player.defense : null,
-      structures: player && !player.forfeited ? player.buildLocations.filter(Boolean) : [],
+      structures: player && !player.forfeited ? player.buildLocations.flatMap((name, index) =>
+        [name, player.coveredBuildLocations?.[index]].filter(Boolean)) : [],
+      sites: player && !player.forfeited ? player.buildLocations.map((name, index) => ({
+        structure: name,
+        covered: player.coveredBuildLocations?.[index] || null,
+      })) : [],
       protected: !!player && !player.forfeited &&
-        (player.shielded || player.buildLocations.some((name) =>
-          name === 'Ablative Plating' || name === 'Deflector Array')),
+        (player.shielded || player.buildLocations.some((name, index) =>
+          [name, player.coveredBuildLocations?.[index]].some((structure) =>
+            structure === 'Ablative Plating' || structure === 'Deflector Array'))),
     };
   });
 }
