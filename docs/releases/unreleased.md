@@ -57,6 +57,8 @@ The background-music compatibility fix requires the updated server; rebuild an e
 
 ## Validation
 
+The refreshed showcase was captured from an isolated seeded Match, with desktop and mobile 3D boards, spectator entry and public readouts. Its GIF is sped up to keep the tour short; the WebM retains the original recording pace.
+
 The music/Turn/immersive-view pass passed 95 tests, TypeScript checks and browser-module syntax checks. Focused cases cover interruption/resume, unexpected media ends, blocked playback, stale startup completions and End Turn prerequisites. Firefox checks exercised a real authoritative Turn advance, sticky control/focus, spectator credential bypass, single-panel Close/Escape behavior, desktop/500px/320px/landscape framing, selection, pan/zoom and interactive SVG fallback. Actual music crossed three native loop boundaries while the page stayed visible and recovered after a deliberate pause using the client Resume control. This did not reproduce the reported prolonged iOS/Android stop; physical mobile playback and screen-reader behavior remain unverified.
 
 The inspected-Planet readout and active-Player labels were checked with focused stellar-map tests and TypeScript checking. Browser and assistive-technology testing for these changes remains unverified.

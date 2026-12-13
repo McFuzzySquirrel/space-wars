@@ -35,7 +35,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 - The Host can release its Lobby Seat and administer a Match without occupying a player slot.
 - Replaced the short live battle feed with a story-driven public chronicle available throughout the Match and in the Lobby afterward, including after reconnecting.
 - Expanded the in-game How to play guide with Planet ability effects, timing, and pricing examples.
-- Refreshed the showcase with player invitations and a slower tour of the stellar map.
+- Refreshed the showcase with the 3D command table, immersive spectator map and desktop/mobile readouts.
 - Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
 - Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.
 - Interactive setup and hosting documentation include a Tailscale tailnet example and explain interface exposure.

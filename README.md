@@ -16,7 +16,7 @@ Prefer playing at the table? Download the [print-and-play board game](tabletop/R
 
 ![Space Wars showcase](docs/showcase/space-wars.gif)
 
-[View the screenshot gallery](docs/showcase/README.md) for invitations, the Lobby, planet selection, command table, stellar map, and mobile layouts.
+[View the screenshot gallery](docs/showcase/README.md) for invitations, the Lobby, planet selection, the 3D command table, spectator readouts, and mobile layouts.
 
 ## Table of Contents
 

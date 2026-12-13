@@ -1,6 +1,6 @@
 # Space Wars showcase
 
-Explore player invitations, the Lobby, planet selection, command table and live stellar map at desktop and mobile sizes.
+Explore the Lobby, planet selection, 3D command table, and viewport-filling spectator map with interactive readouts on desktop and mobile.
 
 ![Space Wars showcase](space-wars.gif)
 
@@ -28,4 +28,12 @@ Explore player invitations, the Lobby, planet selection, command table and live 
 
 ![walkthrough 09-battle-view](screens/09-battle-view.png)
 
+![walkthrough 09b-planet-inspector](screens/09b-planet-inspector.png)
+
+![walkthrough 09c-battle-chronicle](screens/09c-battle-chronicle.png)
+
 ![walkthrough 10-mobile-battle-view](screens/10-mobile-battle-view.png)
+
+![walkthrough 10b-mobile-player-readout](screens/10b-mobile-player-readout.png)
+
+![walkthrough 11-spectator-entry](screens/11-spectator-entry.png)
