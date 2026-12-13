@@ -46,7 +46,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 - Replaced the short live battle feed with a story-driven public chronicle available throughout the Match and in the Lobby afterward, including after reconnecting.
 - Expanded the in-game How to play guide with Planet ability effects, timing, and pricing examples.
 - Reduced the starting credit balance and ordinary Turn income; updated Endor and Arak Structure credit surcharges.
-- Refreshed the showcase with the 3D command table, immersive spectator map and desktop/mobile readouts.
+- Refreshed the showcase with four-player setup, Turn guidance, a worked example, planetary comms, desktop/mobile stellar readouts and full-art papercraft previews.
 - Dependency locking uses `npm-shrinkwrap.json` instead of `package-lock.json` so the locally packed CLI includes the lockfile needed to build its image.
 - Hosting documentation distinguishes live reconnects from checkpoint recovery, direct Node saves from Podman volumes, and container starts from image upgrades.
 - Interactive setup and hosting documentation include a Tailscale tailnet example and explain interface exposure.

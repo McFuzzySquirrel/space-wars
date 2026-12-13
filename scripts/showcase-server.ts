@@ -1,9 +1,9 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { startHost } from '../src/host.js';
 
 const root = process.cwd();
-const stateDir = join(root, '.showcase');
+const stateDir = resolve(process.env.SHOWCASE_STATE_DIR ?? join(root, '.showcase'));
 
 function seeded(seed: number) {
   let value = seed;
@@ -17,18 +17,13 @@ function seeded(seed: number) {
 }
 
 await mkdir(stateDir, { recursive: true });
-await Promise.all([
-  rm(join(stateDir, 'saves-scene'), { recursive: true, force: true }),
-  rm(join(stateDir, 'saves-gif'), { recursive: true, force: true }),
-]);
-
 const sceneHost = await startHost({
   port: Number(process.env.SHOWCASE_PORT ?? 4317),
   host: '127.0.0.1',
   randomIndex: seeded(7),
   saveDir: join(stateDir, 'saves-scene'),
 });
-await writeFile(join(stateDir, 'host-token'), sceneHost.controlToken);
+await writeFile(join(stateDir, 'host-token'), sceneHost.controlToken, { mode: 0o600 });
 console.log(`[showcase] scene host ready at http://127.0.0.1:${sceneHost.port}/`);
 
 const gifHost = await startHost({
@@ -37,7 +32,7 @@ const gifHost = await startHost({
   randomIndex: seeded(11),
   saveDir: join(stateDir, 'saves-gif'),
 });
-await writeFile(join(stateDir, 'gif-host-token'), gifHost.controlToken);
+await writeFile(join(stateDir, 'gif-host-token'), gifHost.controlToken, { mode: 0o600 });
 console.log(`[showcase] gif host ready at http://127.0.0.1:${gifHost.port}/`);
 
 let stopping = false;
@@ -47,6 +42,9 @@ async function stop() {
   const force = setTimeout(() => process.exit(0), 1500);
   force.unref();
   await Promise.allSettled([sceneHost.close(), gifHost.close()]);
+  if (dirname(stateDir) === join(root, '.showcase') && /^capture-[0-9a-f-]+$/.test(basename(stateDir))) {
+    await rm(stateDir, { recursive: true, force: true });
+  }
   process.exit(0);
 }
 process.on('SIGINT', () => void stop());
