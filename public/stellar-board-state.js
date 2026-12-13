@@ -21,6 +21,10 @@ export function getStellarWorlds(match, seats) {
       defense: player && !player.forfeited ? player.defense : null,
       structures: player && !player.forfeited ? player.buildLocations.flatMap((name, index) =>
         [name, player.coveredBuildLocations?.[index]].filter(Boolean)) : [],
+      sites: player && !player.forfeited ? player.buildLocations.map((name, index) => ({
+        structure: name,
+        covered: player.coveredBuildLocations?.[index] || null,
+      })) : [],
       protected: !!player && !player.forfeited &&
         (player.shielded || player.buildLocations.some((name, index) =>
           [name, player.coveredBuildLocations?.[index]].some((structure) =>

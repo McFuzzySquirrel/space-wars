@@ -9,9 +9,11 @@ The current working tree provides a host-authoritative browser card battle with 
 ## Highlights
 
 - A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, cards to illustrate, planet mats, paper props and tabletop rules.
-- Two to four players join through Host-approved Seats and select distinct Planets.
+- Two to four players occupy Seats and select distinct Planets; the Host approves human join requests.
+- The Host can add basic computer opponents to open Seats; players see a personal loss on elimination and a final win, loss or draw presentation.
 - Exit a session, release a Lobby Seat, or leave/forfeit a Match; the Host can sign out without stopping the server or occupying a Seat.
 - Build, trade, and battle with inspectable cards, Planet abilities, and a story-driven public battle chronicle that survives reconnects.
+- Find the hand directly beneath the player/Turn readout, see shields around covered Structures, and follow more narrative public Chronicle entries.
 - Start with 5 credits and gain 2 per ordinary Turn (Gem gains 1); a new Greenhouse heals at a Crystal cost, while defensive Structures can cover and protect existing installations.
 - Pay 1 Energy for every weapon launch; repeat Attack Missiles also consume half their printed Resource recipe, rounded up. Endor and Arak Structure surcharges are increased.
 - Consult the expanded in-game guide for Planet ability timing, effects, and credit-price examples.
@@ -41,7 +43,7 @@ Follow [Getting Started](../../README.md#getting-started). Install the CLI from 
 
 Before upgrading, back up the [correct save directory or named volume](../admin-guide.md#storage-and-backups). **`space-wars start` reuses an existing image/container; it does not deploy updated source.** Follow the [upgrade and rollback procedure](../admin-guide.md#upgrades-and-rollback) to rebuild while preserving the save volume. Cross-version save compatibility is not guaranteed.
 
-Older versions may reject saved Matches started without a Host player, including while listing saves. Keep a compatible pre-upgrade backup for rollback.
+Older versions may reject saved Matches started without a Host player or with computer Seats, including while listing saves. They may also be unable to resume computer play. Keep a compatible pre-upgrade backup for rollback.
 
 The background-music compatibility fix requires the updated server; rebuild an existing container image and reload browser pages after upgrading.
 
@@ -50,6 +52,7 @@ The background-music compatibility fix requires the updated server; rebuild an e
 - The print-and-play kit has not yet been physically printed or playtested.
 - The built-in server has no TLS; use a trusted LAN, connections protected between Tailscale devices, or an HTTPS proxy.
 - A running Match depends on the host; incomplete-Turn gameplay is lost on recovery.
+- Computer players use a basic strategy, decline Trades, and do not replace disconnected humans.
 - The public chronicle stays in host memory until another Match starts, a save is loaded, or the server stops. Loaded Matches start an incomplete chronicle; private draws and trade details are not included. Past animations are not replayed.
 - Audio is off until enabled by a player. Music is served locally by the game host; browsers without Web Audio support can still play music but not synthesized effects.
 - Browser/OS audio interruptions may require a fresh tap on **Resume music**. The reported prolonged visible-page music stop on iOS/Android has not been reproduced on physical devices; desktop native-loop checks do not establish a mobile root cause.
@@ -59,6 +62,8 @@ The background-music compatibility fix requires the updated server; rebuild an e
 - Public HTTPS requires an externally configured reverse proxy with WebSocket support; the CLI does not configure DNS, TLS or routers.
 
 ## Validation
+
+The gameplay-presentation and computer-opponent changes passed 120 tests and TypeScript checking. Browser checks exercised the Host's computer-Seat control, an automated opponent's turns, hand placement, elimination and final-result screens, and the 3D overlay's creation and removal. Physical mobile devices, assistive technologies, and audible result playback remain unverified.
 
 The game-update changes passed all 99 tests and `npm run typecheck`. The regenerated A4 printables contain 18 card pages, 7 component pages and 5 rules pages; physical printing and tabletop playtesting remain unverified. Chrome screenshots checked the Lobby at 1280x800 and 390x844, but did not capture a live Match at mobile width. Static Impeccable detection reported one existing one-sided chronicle border in `public/style.css`; its URL-rendering scan could not run because Puppeteer is not installed.
 

@@ -1,12 +1,13 @@
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
-import { chmod, mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
+import { SaveStore } from '../src/saves.js';
 
 type Message = {
   type: string;
@@ -18,6 +19,23 @@ type Message = {
     turnStarted: boolean; paused: boolean; mainActionTaken: boolean; hand?: { resources: string[]; credits: number };
     players: { id: string; forfeited: boolean }[] };
 };
+
+test('human-only saved rosters remain valid after adding optional computer identity', { timeout: 5000 }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'space-wars-legacy-save-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const id = 'a'.repeat(32);
+  const roster = ['b', 'c'].map((letter, index) => ({
+    id: letter.repeat(32), name: `Player ${index + 1}`, code: String.fromCharCode(letter.charCodeAt(0) + 1).repeat(32),
+    host: index === 0, forfeited: false,
+  }));
+  await writeFile(join(directory, `${id}.json`), JSON.stringify({
+    version: 1, id, label: 'Legacy Match', roster, lastSaved: new Date().toISOString(),
+    lastCompletedTurn: null, checkpointNumber: 0, checkpoint: 'YQ==',
+  }));
+  const saved = new SaveStore(directory).read(id);
+  assert.equal(saved.roster[0]?.computer, undefined);
+  assert.equal(saved.roster[1]?.computer, undefined);
+});
 
 test('a completed Turn survives host restart, but the next incomplete Turn does not', { timeout: 10000 }, async (t) => {
   const saveDir = await mkdtemp(join(tmpdir(), 'space-wars-test-'));

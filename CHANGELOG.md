@@ -6,6 +6,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Added
 
+- Optional Host-controlled computer opponents and personal win, loss, and draw screens with opt-in sound effects.
 - Shareable read-only spectator entry that bypasses saved Seat and Host authentication, with explicit return to the Lobby.
 
 - Session exit with Lobby Seat release, temporary Match leave or permanent forfeiture, and local Host sign-out without stopping the server.
@@ -26,6 +27,7 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Changed
 
+- The hand appears beneath player stats; covered Structures display a shield, and existing public Battle Chronicle events have more narrative descriptions.
 - Public map fills the browser viewport with collapsible Planet, Player, flight and chronicle readouts while retaining tabletop visuals and the SVG fallback.
 - End Turn moves into a sticky top Turn bar, with explanations for disabled states and no restriction on optional trades.
 - Public broadcast map uses the shared Three.js tabletop board with synchronized inspection, Turn-following telemetry and an SVG fallback.

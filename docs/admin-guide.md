@@ -142,6 +142,8 @@ Each Match has one latest recoverable JSON save. The host creates the directory 
 
 Matches started without a Host player save a roster with no Host Seat. Older versions that require a Host Seat may reject these saves, including when listing saves; use a compatible backup when rolling back.
 
+Computer Seats are saved with their identity and without a reconnect code. Older versions may reject these saves, including while listing them, or fail to resume computer play. Keep a compatible pre-upgrade backup for rollback.
+
 Initial Match setup and Planet-selection progress are also checkpointed. Once Turns begin, the recovery boundary is the last completed Turn or resolved eliminated-Seat slot, with independent forfeits/code changes retained. Stopping the server or returning to the Lobby does not save unfinished-Turn gameplay.
 
 ### Direct Node hosting

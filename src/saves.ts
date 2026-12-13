@@ -6,7 +6,7 @@ export type SavedMatch = {
   version: 1;
   id: string;
   label: string;
-  roster: { id: string; name: string; code: string; host: boolean; forfeited: boolean }[];
+  roster: { id: string; name: string; code?: string; host: boolean; forfeited: boolean; computer?: boolean }[];
   lastSaved: string;
   lastCompletedTurn: string | null;
   checkpointNumber: number;
@@ -26,11 +26,17 @@ export class SaveStore {
     if (saved.version !== 1 || saved.id !== id || !Array.isArray(saved.roster) ||
         saved.roster.length < 2 || saved.roster.length > 4 ||
         !saved.roster.every((seat) => seat && /^[a-f0-9]{32}$/.test(seat.id) &&
-          /^[a-f0-9]{32}$/.test(seat.code) && typeof seat.name === 'string' && !!seat.name.trim() &&
-          typeof seat.host === 'boolean' && typeof seat.forfeited === 'boolean') ||
+          (seat.computer ? seat.code === undefined ||
+            (typeof seat.code === 'string' && /^[a-f0-9]{32}$/.test(seat.code)) :
+            typeof seat.code === 'string' && /^[a-f0-9]{32}$/.test(seat.code)) &&
+          typeof seat.name === 'string' && !!seat.name.trim() &&
+          typeof seat.host === 'boolean' && typeof seat.forfeited === 'boolean' &&
+          (seat.computer === undefined || typeof seat.computer === 'boolean') &&
+          !(seat.host && seat.computer)) ||
         saved.roster.filter((seat) => seat.host).length > 1 ||
         new Set(saved.roster.map((seat) => seat.id)).size !== saved.roster.length ||
-        new Set(saved.roster.map((seat) => seat.code)).size !== saved.roster.length ||
+        new Set(saved.roster.flatMap((seat) => seat.code ? [seat.code] : [])).size !==
+          saved.roster.filter((seat) => seat.code !== undefined).length ||
         new Set(saved.roster.map((seat) => seat.name.trim().toLowerCase())).size !== saved.roster.length ||
         !Number.isSafeInteger(saved.checkpointNumber) || saved.checkpointNumber < 0 ||
         typeof saved.lastSaved !== 'string' || Number.isNaN(Date.parse(saved.lastSaved)) ||

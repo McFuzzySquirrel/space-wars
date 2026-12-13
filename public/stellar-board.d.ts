@@ -6,6 +6,7 @@ export interface BoardPlayer {
   shielded: boolean;
   forfeited: boolean;
   buildLocations: (string | null)[];
+  coveredBuildLocations?: (string | null)[];
 }
 
 export interface BoardMatch {
@@ -32,6 +33,7 @@ export interface BoardWorld {
   life: number | null;
   defense: number | null;
   structures: string[];
+  sites: { structure: string | null; covered: string | null }[];
   protected: boolean;
 }
 

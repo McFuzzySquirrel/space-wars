@@ -38,7 +38,7 @@ Prefer playing at the table? Download the [print-and-play board game](tabletop/R
 
 ## About
 
-Space Wars brings a tabletop game to a shared browser battlefield. One server keeps the rules and Match state authoritative; the Host approves Seats and manages recovery while playing alongside the other players. Everyone else needs only a browser and a reachable player URL.
+Space Wars brings a tabletop game to a shared browser battlefield. One server keeps the rules and Match state authoritative; the Host approves human Seats and manages recovery, optionally playing alongside human and computer opponents. Human players need only a browser and a reachable player URL.
 
 The package version is `0.1.0`. These docs describe the working tree, not a published npm release; see the [Unreleased notes](docs/releases/unreleased.md).
 
@@ -47,9 +47,9 @@ The package version is `0.1.0`. These docs describe the working tree, not a publ
 | Feature | What it provides |
 |---|---|
 | Planet battles | Four Planet abilities, Greenhouse life recovery, defensive overlays, Resource/Power cards, trading and turn-based combat with Energy costs. |
-| Browser play | Desktop/mobile layouts with a clear next-action panel, a sticky Turn bar, inspectable cards, automatic Build payments, reduced-motion controls, and opt-in music with explicit interruption recovery. |
-| Stellar board | Shared Three.js command-table and viewport-filling public views with detailed Planets, Structures, missile routes and pan/zoom; collapsible readouts and a spectator link without taking a Seat. The public map falls back to SVG when 3D is unavailable. |
-| Host controls | Approved Seats, private reconnect codes, optional Host participation, session exit, and password-based access. |
+| Browser play | Desktop/mobile layouts with inspectable cards, a sticky Turn bar, personal Match results, reduced-motion controls, and opt-in music and effects. |
+| Stellar board | Shared Three.js command-table and viewport-filling public views with detailed Planets, shielded Structure overlays, missile routes and pan/zoom; collapsible readouts and a spectator link without taking a Seat. The public map falls back to SVG when 3D is unavailable. |
+| Host controls | Approved human Seats, optional computer opponents, private reconnect codes, optional Host participation, session exit, and password-based access. |
 | Reusable hosting | A globally installed, repository-sourced CLI for detached Podman operation and fresh Lobbies between games. |
 | Invitations | Player URLs, QR codes and **Copy invite link** for your own messaging app. |
 | Recovery | Host-local saved Matches at defined checkpoints, with explicit loading and Seat recovery. |
@@ -110,7 +110,7 @@ For an existing checkout, run `npm ci` there. Git worktrees have separate files,
 npm start
 ```
 
-Open the private host-only URL printed in the terminal. Share the separate player URL or QR code, approve Seats, then start with two to four connected players. Keep the terminal running; Ctrl+C stops the server. The [player guide](docs/user-guide.md) covers gameplay and reconnecting.
+Open the private host-only URL printed in the terminal. Share the separate player URL or QR code, approve Seats, optionally add computer opponents, then start with two to four players. Keep the terminal running; Ctrl+C stops the server. The [player guide](docs/user-guide.md) covers gameplay and reconnecting.
 
 Use **Copy spectator link** for viewers who only want to watch. The `/?view=spectator` entry opens the public map without restoring saved Seat or Host access; **Return to Lobby** explicitly returns to the normal player flow.
 

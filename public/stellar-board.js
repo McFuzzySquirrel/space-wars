@@ -536,9 +536,10 @@ export class StellarBoard {
     const details = world.life === null
       ? `${world.name} · ${world.owner}`
       : `${world.name} · ${world.owner} · ${world.life} life · ${world.defense} defense`;
-    const structures = world.structures.length ? ` · ${world.structures.join(', ')}` : '';
+    const structures = world.sites.flatMap(({ structure, covered }, index) => structure
+      ? [`Site ${index + 1}: ${covered ? `${structure} protecting ${covered}` : structure}`] : []).join(', ');
     const status = world.status !== 'Waiting' && world.status !== 'Unclaimed' ? ` · ${world.status}` : '';
-    const text = `${this.errorMessage ? `${this.errorMessage} ` : ''}${details}${structures}${status}`;
+    const text = `${this.errorMessage ? `${this.errorMessage} ` : ''}${details}${structures ? ` · ${structures}` : ''}${status}`;
     if (this.status.textContent !== text) this.status.textContent = text;
   }
 
@@ -575,15 +576,17 @@ export class StellarBoard {
       entry.summary.textContent = world.life === null ? world.owner : `${world.owner} · ${world.life} life`;
       entry.turn.textContent = world.status === 'Waiting' || world.status === 'Unclaimed' ? '' : world.status;
       entry.button.classList.toggle('is-current', world.status === 'Current Turn' || world.status === 'Choosing a Planet');
+      const sites = world.sites.flatMap(({ structure, covered }, index) => structure
+        ? [`site ${index + 1}: ${covered ? `${structure} protecting ${covered}` : structure}`] : []);
       entry.button.setAttribute('aria-label',
-        `${world.name}, ${world.owner}${world.life === null ? '' : `, ${world.life} life, ${world.defense} defense`}${world.structures.length ? `, ${world.structures.join(', ')}` : ''}${world.status === 'Waiting' || world.status === 'Unclaimed' ? '' : `, ${world.status}`}. Inspect planet.`);
+        `${world.name}, ${world.owner}${world.life === null ? '' : `, ${world.life} life, ${world.defense} defense`}${sites.length ? `, ${sites.join(', ')}` : ''}${world.status === 'Waiting' || world.status === 'Unclaimed' ? '' : `, ${world.status}`}. Inspect planet.`);
       entry.button.setAttribute('aria-pressed', String(world.name === this.selected));
       const mesh = this.meshes.get(world.name);
       if (!mesh) continue;
       mesh.selection.visible = world.name === this.selected;
       mesh.shield.visible = world.protected;
       mesh.planet.material.emissiveIntensity = world.status === 'Current Turn' ? .2 : .055;
-      const structureKey = world.structures.join('|');
+      const structureKey = JSON.stringify(world.sites);
       if (mesh.structureKey !== structureKey) {
         for (const child of mesh.structures.children) {
           child.traverse((object) => {
@@ -593,10 +596,19 @@ export class StellarBoard {
           });
         }
         mesh.structures.clear();
-        world.structures.forEach((name, index) => {
-          const angle = -Math.PI / 2 + index * Math.PI * 2 / Math.max(world.structures.length, 2);
+        world.sites.forEach(({ structure, covered }, index) => {
+          if (!structure) return;
+          const angle = -Math.PI / 2 + index * Math.PI * 2 / Math.max(world.sites.length, 2);
           const radius = index % 2 === 0 ? 1.14 : 1.33;
-          const marker = structureMarker(name, worlds.find((entry) => entry.name === world.name).color);
+          const marker = structureMarker(covered || structure, worlds.find((entry) => entry.name === world.name).color);
+          if (covered) {
+            const dome = new THREE.Mesh(
+              new THREE.SphereGeometry(.4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+              new THREE.MeshBasicMaterial({ color: 0x86dfff, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false }),
+            );
+            dome.position.y = .08;
+            marker.add(dome);
+          }
           marker.position.set(Math.cos(angle) * radius, .07, Math.sin(angle) * radius);
           mesh.structures.add(marker);
         });

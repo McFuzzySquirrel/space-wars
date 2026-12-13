@@ -22,7 +22,20 @@ const CUES = Object.freeze({
   redirect: { start: 520, end: 780, duration: 0.2, wave: 'triangle' },
   strike: { start: 130, end: 65, duration: 0.32, wave: 'sine' },
   elimination: { start: 440, end: 110, duration: 0.62, wave: 'triangle' },
+  victory: { start: 440, end: 990, duration: 0.8, wave: 'triangle' },
+  defeat: { start: 330, end: 90, duration: 0.85, wave: 'sine' },
+  stalemate: { start: 370, end: 440, duration: 0.7, wave: 'sine' },
 });
+
+export function personalOutcome(match, playerId, shown = {}) {
+  const player = match?.players.find((entry) => entry.id === playerId);
+  if (!player) return null;
+  if (player.forfeited && !shown.loss && !shown.final) return 'loss';
+  if (match.stage === 'finished' && !shown.final) {
+    return match.winner == null ? 'draw' : match.winner === playerId ? 'win' : 'loss';
+  }
+  return null;
+}
 
 export function soundForEvent(event) {
   if (!event || typeof event !== 'object') return null;

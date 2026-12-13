@@ -22,25 +22,27 @@ Open a shared player URL, enter a display name, and select **Request a Seat**. T
 
 The host password unlocks administrative controls; a Seat's reconnect code only reclaims that Seat. Neither belongs in a player invitation.
 
-The Host initially has a Seat and can change its name in the Lobby. A disconnected player keeps their Lobby Seat until the Host removes it; deliberately exiting the Lobby releases it instead. The Host can also release its Seat and manage the game without playing. Rejected players can request again.
+The Host initially has a Seat and can change its name in the Lobby. A disconnected player keeps their Lobby Seat until the Host removes it; deliberately exiting the Lobby releases it instead. The Host can also release its Seat and manage the game without playing. Rejected players can request again. In the Lobby, the Host selects a count under **Computer players** and chooses **Set computer players** to fill available Seats. Up to three computers can join; the four-Seat Match limit still applies.
 
 ## Main Workflows
 
 Select **How to play** in the Lobby or command table for a quick rules and controls reference.
 
-1. The Host starts the Match when two to four seated players are connected. The roster then locks.
+1. The Host starts the Match when two to four Seats are filled and all human players are connected. The roster then locks. Computer Seats choose Planets and take their Turns automatically.
 2. Players choose distinct Planets in the randomized order shown. Review the ability cards before choosing; the battlefield and **Planet abilities** reference show abilities during play.
 3. On your Turn, follow the highlighted **Your next step** panel. Choose a Main action: draw, exchange a Resource card, build, salvage, attack, use a Greenhouse, or complete an eligible Structure trade. You may play at most one Power card before your Main action. End the Turn after taking your Main action.
 4. Select a card in your hand or the illustrated Structure supply to inspect it. Structures you cannot afford are grayed out but can still be inspected; their details show what you need. Select your Planet's sites for building or salvage, or use the action controls. When building, choose an affordable Structure and an open site; a Defense can instead cover one installed non-Defense Structure. Required Resource cards are selected automatically, and the required Space credits are prefilled. You may spend more credits if you wish; overpayment is spent. Attacks offer legal targets and, where applicable, a target site.
 5. To trade, open **Request trade**, specify cards and/or Space credits and any Structure sites, and submit. Nothing transfers until the recipient accepts. Structure transfers require a valid open destination and the proposer's unused Main action.
 
-The Battlefield also has a live 3D stellar board. Select a labeled Planet to inspect its owner, Life, Defense and installed Structures. Drag the board to pan or scroll to zoom; the zoom buttons and **Reset** control also work with the keyboard. Use the existing Planet sites, opponent cards and action panel to perform game actions—the 3D view never changes Match state by itself. If WebGL is unavailable, the board reports that and the Battlefield controls remain usable.
+Computer players use a basic strategy to build, attack, play Power cards and make required choices. They decline Trade requests rather than negotiating.
 
-The command table puts Turn/resource status and **Your next step** above the Battlefield. On mobile, the action controls appear before the large board so you can find the next move without scrolling past it. Resource and Power cards show distinct artwork and a short effect description; open a card for its full details. Draw, build, Greenhouse and impact feedback follows confirmed events. Chronicles have no visible list numbers and keep the newest event first.
+The Battlefield also has a live 3D stellar board. Select a labeled Planet to inspect its owner, Life, Defense and installed Structures. A shield surrounds a Structure covered by a Defense overlay; the marker disappears when that overlay is removed. Drag the board to pan or scroll to zoom; the zoom buttons and **Reset** control also work with the keyboard. Use the existing Planet sites, opponent cards and action panel to perform game actions—the 3D view never changes Match state by itself. If WebGL is unavailable, the board reports that and the Battlefield controls remain usable.
+
+The command table puts your hand beneath Turn/resource status, followed by **Your next step** and the Battlefield. On mobile, the action controls appear before the large board so you can find the next move without scrolling past it. Resource and Power cards show distinct artwork and a short effect description; open a card for its full details. Draw, build, Greenhouse and impact feedback follows confirmed events. Chronicles have no visible list numbers and keep the newest event first.
 
 **End Turn** stays in the top Turn bar as you scroll the command table. It becomes available after your Main action and any required Survey/Defense choice, while the Match is connected, unpaused and on your Turn. Disabled controls explain what is needed. Optional trades remain available; finish them before ending if desired.
 
-The last remaining Planet wins. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
+The last remaining Planet wins. An eliminated player sees a loss screen immediately, followed by the final result when the Match ends; the final result may be a draw. Result sounds follow the opt-in audio and effects settings. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
 
 ### Planet abilities
 
@@ -79,7 +81,7 @@ The public map uses the same Three.js tabletop board as the command table, with 
 
 The map fills the browser viewport without requesting native fullscreen or forcing landscape orientation. Use **Planet**, **Players**, **Flights** and **Chronicle** to open a scrollable readout; only one is open at a time. Selecting a Planet opens its inspector. **Close** or Escape hides the readout and returns keyboard focus to its toolbar button. Turn, connection and selection status, map navigation, audio and Lobby return remain accessible.
 
-Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. The **Battle chronicle** shows public events throughout the Match, newest first, including its result; scroll to see earlier entries. It is also available on the command table and, after returning to the Lobby, under **Previous battle chronicle**. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
+Pending missiles remain visible as dashed routes and in the incoming/outgoing readout, including after reconnecting; past animations are not replayed. The **Battle chronicle** narrates public events throughout the Match, newest first, including its result; scroll to see earlier entries. It is also available on the command table and, after returning to the Lobby, under **Previous battle chronicle**. Players can switch back to the command table without losing their Seat. The map has no action controls or private hand information. Connection, pause and winner status remain visible, and **Skip animations** or reduced-motion settings disable visual effects without hiding state or the text feed.
 
 The host retains the public chronicle in memory for reconnecting players and spectators until another Match starts, a saved Match is loaded, or the server stops. Loading a saved Match starts a new, explicitly incomplete chronicle; earlier events are not recovered. Private card draws and trade details are not part of the public chronicle. The command table also shows your own live card-draw notices, which are not restored on reconnect.
 
@@ -89,7 +91,7 @@ Structure supply cards show the title, illustration and compact icon-and-number 
 
 ## Offline and Reconnect Behavior
 
-After dependencies/image inputs are installed, local LAN play does not require internet access; the LAN and server must remain available. Access through a remote public URL still needs its network/proxy connection. A disconnected Seat is retained, and the Match waits when its player is needed. During Planet selection it waits for disconnected players.
+After dependencies/image inputs are installed, local LAN play does not require internet access; the LAN and server must remain available. Access through a remote public URL still needs its network/proxy connection. A disconnected human Seat is retained, and the Match waits when its player is needed. During Planet selection it waits for disconnected players. Computer players do not take over disconnected human Seats.
 
 Reopen the game to reconnect. If the browser does not restore your identity, open **Already have a seat?** and enter your display name and reconnect code. A successful reclaim replaces any previous connection to that Seat. If you lose your code, ask the Host to verify your identity outside the game, reset the code, and send the replacement privately.
 
@@ -120,7 +122,7 @@ Audio uses a music file served by the game host and sounds synthesized in your b
 ## Troubleshooting
 
 - **Cannot connect:** Check that the host is running, both devices are on the same LAN, the chosen address is reachable, and the host firewall allows its port. Some networks isolate clients.
-- **Cannot start:** All reserved Seats must be connected and there must be two to four players.
+- **Cannot start:** All human Seats must be connected and there must be two to four human or computer players.
 - **Host login rejected:** Use the server's host password, not your reconnect code. After too many attempts, wait a minute. A lost host password needs the administrator's [recovery procedure](admin-guide.md#change-settings-or-recover-a-password).
 - **Host access expired:** A server restart invalidates remembered Host access. Enter the password again, or use the current private link for token-only hosting.
 - **Cannot reclaim:** Check the name and current code. A reset invalidates the old code; a forfeited Seat cannot be reclaimed.

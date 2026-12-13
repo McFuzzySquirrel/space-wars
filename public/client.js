@@ -1,6 +1,6 @@
 import { buildPayment } from '/build-payment.js';
 import { StellarMap, battleEventText, shouldWatchAfterTurn } from '/battle-view.js';
-import { GameAudio, soundForEvent } from '/audio.js';
+import { GameAudio, personalOutcome, soundForEvent } from '/audio.js';
 import { isSpectatorLocation, spectatorUrl } from '/spectator.js';
 import { endTurnState } from '/turn-controls.js';
 
@@ -57,6 +57,64 @@ const gameAudio = new GameAudio({
     target.textContent = target === message ? `Audio: ${error.message}` : `${target.textContent} Audio: ${error.message}`;
   },
 });
+const outcomeKey = 'space-wars-personal-outcome';
+let outcomeState;
+let outcomeStorageError = '';
+function reportOutcomeStorageError(action, error) {
+  outcomeStorageError = `Could not ${action} outcome tracking in this tab: ${error.message}. ${
+    action === 'clear' ? 'Previous outcome data may remain in this tab.' : 'Outcome screens may repeat after a reload.'}`;
+  message.textContent = outcomeStorageError;
+}
+if (!spectatorEntry) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(outcomeKey) || 'null');
+    if (typeof saved?.playerId === 'string' && typeof saved.roster === 'string' &&
+        saved.shown && typeof saved.shown === 'object') outcomeState = saved;
+  } catch (error) {
+    reportOutcomeStorageError('read', error);
+  }
+}
+function saveOutcomeState() {
+  try {
+    if (outcomeState) sessionStorage.setItem(outcomeKey, JSON.stringify(outcomeState));
+    else sessionStorage.removeItem(outcomeKey);
+  } catch (error) {
+    reportOutcomeStorageError(outcomeState ? 'save' : 'clear', error);
+  }
+}
+function resetOutcome() {
+  outcomeState = undefined;
+  if (!spectatorEntry) saveOutcomeState();
+  if ($('#outcome-dialog').open) $('#outcome-dialog').close();
+}
+function updateOutcome(match) {
+  if (spectatorEntry || !match) return;
+  const roster = JSON.stringify(match.players.map((player) => player.id));
+  if (match.viewerId && (outcomeState?.playerId !== match.viewerId || outcomeState.roster !== roster)) {
+    outcomeState = { playerId: match.viewerId, roster, shown: {} };
+    saveOutcomeState();
+  }
+  if (!outcomeState || outcomeState.roster !== roster || $('#outcome-dialog').open) return;
+  const outcome = personalOutcome(match, outcomeState.playerId, outcomeState.shown);
+  if (!outcome) return;
+  const player = match.players.find((entry) => entry.id === outcomeState.playerId);
+  const elimination = player?.forfeited && !outcomeState.shown.loss && !outcomeState.shown.final;
+  outcomeState.shown[elimination ? 'loss' : 'final'] = true;
+  saveOutcomeState();
+  const dialog = $('#outcome-dialog');
+  dialog.dataset.outcome = outcome;
+  $('#outcome-phase').textContent = elimination ? 'Eliminated' : 'Match complete';
+  $('#outcome-title').textContent = outcome === 'win' ? 'Victory' : outcome === 'draw' ? 'Draw' : 'Defeat';
+  $('#outcome-description').textContent = elimination
+    ? 'Your planet has fallen. You can continue watching the battle.'
+    : outcome === 'win' ? 'Your planet is the last one standing.'
+      : outcome === 'draw' ? 'The match ended in a draw.'
+        : 'The match is over. Your planet did not prevail.';
+  dialog.showModal();
+  gameAudio.play(outcome === 'win' ? 'victory' : outcome === 'draw' ? 'stalemate' : 'defeat');
+}
+$('#outcome-dismiss').addEventListener('click', () => $('#outcome-dialog').close());
+$('#outcome-dialog').addEventListener('close', () => updateOutcome(state?.match));
 $('#end-turn-button').addEventListener('click', () => send(playerSocket, { type: 'end-turn' }));
 function setPublicPanel(name, open) {
   for (const toggle of document.querySelectorAll('[data-public-panel]')) {
@@ -307,7 +365,9 @@ function animateLaunch(player, target, onImpact) {
 
 function recordMatchEvent(event) {
   if (!state?.match || !event || typeof event !== 'object') return;
-  gameAudio.play(soundForEvent(event));
+  if (!(['elimination', 'forfeit'].includes(event.kind) && event.player === outcomeState?.playerId)) {
+    gameAudio.play(soundForEvent(event));
+  }
   const text = event.kind === 'draw' ? 'You drew a card.' : battleEventText(event, historySeats);
   if (!text) return;
   prependLogEntry($('#match-log'), text, !matchLog.length);
@@ -584,16 +644,24 @@ function render() {
   hostPanel.hidden = !isHost;
   $('#host-login').hidden = !passwordEnabled || isHost;
   $('#phase').textContent = state.phase === 'match' ? 'Match started — roster locked.' : 'Lobby open.';
-  const connected = state.seats.filter((seat) => seat.connected).length;
+  const computers = state.seats.filter((seat) => seat.computer).length;
+  const connected = state.seats.filter((seat) => !seat.computer && seat.connected).length;
+  const humans = state.seats.length - computers;
   const remaining = Math.max(0, 2 - state.seats.length);
-  const lobbyReady = state.seats.length >= 2 && connected === state.seats.length;
-  $('#roster-summary').textContent = `${connected} connected · ${state.seats.length} of 4 seats claimed`;
+  const lobbyReady = state.seats.length >= 2 && connected === humans;
+  $('#roster-summary').textContent = `${connected} connected · ${computers} computer · ${state.seats.length} of 4 seats claimed`;
   $('#start-help').textContent = state.phase !== 'lobby' ? 'The match has started.'
     : remaining ? `Waiting for ${remaining} more ${remaining === 1 ? 'player' : 'players'}.`
-      : !lobbyReady ? 'Waiting for all players to connect.' : 'Everyone is connected. Ready to launch.';
+      : !lobbyReady ? 'Waiting for all human players to connect.' : 'Ready to launch.';
   $('#request-form').hidden = state.phase !== 'lobby' || seatConnected;
   $('.reclaim-details').hidden = seatConnected;
   $('#launch-controls').hidden = !isHost || state.phase !== 'lobby';
+  const computerCount = $('#computer-count');
+  const maxComputers = Math.min(3, 4 - humans);
+  for (const option of computerCount.options) option.disabled = Number(option.value) > maxComputers;
+  if (document.activeElement !== computerCount || Number(computerCount.value) > maxComputers) {
+    computerCount.value = String(computers);
+  }
   $('#join-host-seat').hidden = !isHost || state.phase !== 'lobby' || !!hostSeatId;
   $('#join-host-seat').disabled = state.seats.length >= 4 || seatConnected;
   $('#join-host-seat-help').hidden = $('#join-host-seat').hidden || !seatConnected;
@@ -614,15 +682,15 @@ function render() {
     const playerName = document.createElement('strong');
     playerName.textContent = `${seat.name}${seat.host && seat.name.toLowerCase() !== 'host' ? ' · Host' : ''}`;
     const connection = document.createElement('small');
-    connection.textContent = forfeited ? 'Forfeited' : seat.connected ? 'Connected' : 'Disconnected';
+    connection.textContent = forfeited ? 'Forfeited' : seat.computer ? 'Computer player' : seat.connected ? 'Connected' : 'Disconnected';
     details.append(playerName, connection);
     identity.append(badge, details);
     item.append(identity);
-    if (isHost && state.phase === 'lobby' && !seat.connected && !seat.host) {
+    if (isHost && state.phase === 'lobby' && !seat.connected && !seat.host && !seat.computer) {
       item.append(button('Remove', () => send(controlSocket, { type: 'remove', id: seat.id })));
     }
     if (isHost) {
-      if (!forfeited) item.append(button('Reset code', () => {
+      if (!forfeited && !seat.computer) item.append(button('Reset code', () => {
         if (confirm(`Have you verified ${seat.name}'s identity outside the game?`)) {
           send(controlSocket, { type: 'reset', id: seat.id });
         }
@@ -643,8 +711,7 @@ function render() {
       list.append(item);
     }
   }
-  $('#start').disabled = state.phase !== 'lobby' || state.seats.length < 2 ||
-    state.seats.some((seat) => !seat.connected);
+  $('#start').disabled = state.phase !== 'lobby' || !lobbyReady;
   const requestList = $('#requests');
   requestList.replaceChildren();
   for (const request of requests) {
@@ -716,7 +783,7 @@ function renderMatch() {
     const title = document.createElement('strong');
     title.textContent = `${id === match.viewerId ? 'You · ' : ''}${name(id)}`;
     const detail = document.createElement('span');
-    detail.textContent = `${player.forfeited ? 'Eliminated' : player.planet ? `${player.planet} · ${player.life} life` : 'Choosing'} · ${seat?.connected ? 'connected' : 'disconnected'}`;
+    detail.textContent = `${player.forfeited ? 'Eliminated' : player.planet ? `${player.planet} · ${player.life} life` : 'Choosing'} · ${seat?.computer ? 'computer' : seat?.connected ? 'connected' : 'disconnected'}`;
     item.append(title, detail);
     order.append(item);
     if (id !== match.viewerId) {
@@ -741,7 +808,7 @@ function renderMatch() {
       const playerName = document.createElement('strong');
       playerName.textContent = name(id);
       const playerInfo = document.createElement('small');
-      playerInfo.textContent = `${player.forfeited ? 'Eliminated' : `${player.planet || 'Choosing'}${player.life === null ? '' : ` · ${player.life} life · ${player.defense} defense`}${adjacent.includes(id) ? ' · in range' : ''}`} · ${seat?.connected ? 'connected' : 'disconnected'}`;
+      playerInfo.textContent = `${player.forfeited ? 'Eliminated' : `${player.planet || 'Choosing'}${player.life === null ? '' : ` · ${player.life} life · ${player.defense} defense`}${adjacent.includes(id) ? ' · in range' : ''}`} · ${seat?.computer ? 'computer' : seat?.connected ? 'connected' : 'disconnected'}`;
       info.append(playerName, playerInfo);
       targetButton.append(avatar, info);
       target.append(targetButton);
@@ -958,6 +1025,7 @@ function receiveState(data) {
   state = data;
   if (watch && !watching) setWatching(true);
   else render();
+  updateOutcome(data.match);
 }
 for (const control of [$('#watch-battle'), $('#fleet-watch-battle')]) {
   control.addEventListener('click', () => setWatching(true));
@@ -1273,6 +1341,7 @@ function socketUrl() {
 function resetForLobby(id) {
   if (resetLobbyId === id) return;
   resetLobbyId = id;
+  resetOutcome();
   credentials = undefined;
   seatConnected = false;
   watching = spectatorEntry;
@@ -1280,7 +1349,7 @@ function resetForLobby(id) {
   clearTimeout(playerRetry);
   stellarMap.clearEffects();
   for (const animation of projectiles) animation.cancel();
-  message.textContent = 'A new Lobby is open. Previous saves are still available to the Host.';
+  message.textContent = `A new Lobby is open. Previous saves are still available to the Host.${outcomeStorageError ? ` ${outcomeStorageError}` : ''}`;
   try { if (!spectatorEntry) localStorage.removeItem('seat'); }
   catch (error) { message.textContent = `Could not clear the previous Seat: ${error.message}`; }
   $('#identity').textContent = 'A new Lobby is open. Request a Seat to join.';
@@ -1324,7 +1393,7 @@ function connectPlayer() {
     }
     if (data.type === 'identity') {
       seatConnected = true;
-      message.textContent = '';
+      message.textContent = outcomeStorageError;
       saveIdentity(data);
       render();
     }
@@ -1483,6 +1552,10 @@ $('#host-login-form').addEventListener('submit', (event) => {
   $('#host-login-form button').disabled = true;
   connectControl(password);
 });
+$('#computer-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  send(controlSocket, { type: 'set-computers', count: Number($('#computer-count').value) });
+});
 $('#new-game').addEventListener('click', () => {
   if (confirm('Return everyone to a fresh Lobby? Previous saves remain at their last recoverable checkpoint; unfinished-Turn progress is not saved.')) {
     send(controlSocket, { type: 'new-game' });
@@ -1492,6 +1565,7 @@ $('#join-host-seat').addEventListener('click', () => send(controlSocket, { type:
 
 function finishExit(localOnly = false) {
   exitPending = false;
+  resetOutcome();
   clearTimeout(playerRetry);
   clearTimeout(controlRetry);
   const player = playerSocket;
@@ -1544,7 +1618,8 @@ function finishExit(localOnly = false) {
   $('#session-exited-message').textContent = (failures.length
     ? `Exited, but could not remove ${failures.join(' or ')}. Clear your browser's site data before sharing this device.`
     : spectatorEntry ? 'Spectating ended. Your saved player and Host access are unchanged.'
-      : 'This device is signed out. The server and other players remain online.') + notice;
+      : 'This device is signed out. The server and other players remain online.') + notice +
+    (outcomeStorageError ? ` ${outcomeStorageError}` : '');
   $('#session-exited').hidden = false;
   document.body.classList.add('session-exited');
   $('#session-exited-title').focus();

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deserialize, serialize } from 'node:v8';
-import { Match, type Planet } from '../src/match.js';
+import { Match, type MatchEvent, type Planet } from '../src/match.js';
 
 function readyMatch(firstPlanet: Planet = 'Endor', secondPlanet: Planet = 'Gem') {
   const match = new Match(['one', 'two'], (upper) => upper - 1);
@@ -147,4 +147,112 @@ test('a Defense overlay is salvaged or destroyed before its covered Structure', 
     kind: 'strike', player: 'one', target: 'two', damage: 1, flightId: 0,
     location: 0, structure: 'Ablative Plating', covered: 'Survey Array', destroyed: true,
   });
+});
+
+test('computer decisions use legal powers, builds, delayed attacks, and finish the Match', () => {
+  const match = new Match(['one', 'two'], (upper) => upper - 1);
+  const events: MatchEvent[] = [];
+  let steps = 0;
+  while (match.stage !== 'finished' && steps < 100) {
+    let acted = false;
+    for (const id of match.order) {
+      if (match.computerStep(id, () => true)) {
+        acted = true;
+        break;
+      }
+    }
+    events.push(...match.takeEvents());
+    if (!acted) break;
+    steps++;
+  }
+
+  assert.equal(match.stage, 'finished');
+  assert.ok(steps < 100);
+  assert.ok(events.some((event) => event.kind === 'power'));
+  assert.ok(events.some((event) => event.kind === 'build'));
+  assert.ok(events.some((event) => event.kind === 'launch' && event.delayed));
+  assert.ok(events.some((event) => event.kind === 'strike'));
+  assert.ok(events.some((event) => event.kind === 'elimination'));
+});
+
+test('a computer declines incoming Trades and resolves its pending Arak Defense choice', () => {
+  const match = readyMatch('Arak');
+  assert.equal(match.offerTrade('one', 'two', { resources: [], credits: 0 }, { resources: [], credits: 0 }), null);
+  assert.equal(match.computerStep('two', () => true), true);
+  assert.deepEqual(match.snapshot('two', false).trades, []);
+
+  const arakMatch = new Match(['one', 'two'], (upper) => upper === 100 ? 0 : upper - 1);
+  while (arakMatch.choosing) {
+    const id = arakMatch.choosing;
+    assert.equal(arakMatch.choose(id, id === 'one' ? 'Arak' : 'Hermes'), null);
+  }
+  const attacker = arakMatch.players.find((player) => player.id === 'one');
+  const defender = arakMatch.players.find((player) => player.id === 'two');
+  assert.ok(attacker && defender);
+  attacker.locations[0] = { name: 'Pulse Cannon', resources: ['Metal'], creditCost: 3 };
+  attacker.resources = ['Energy'];
+  defender.locations[0] = { name: 'Ablative Plating', resources: ['Energy'], creditCost: 3 };
+  assert.equal(arakMatch.attack('one', 0, 'two', undefined, () => true), null);
+  assert.equal(arakMatch.awaitingDefense, true);
+  assert.equal(arakMatch.offerTrade('one', 'two', { resources: [], credits: 0 }, { resources: [], credits: 0 }), null);
+  assert.equal(arakMatch.computerStep('two', () => true), false);
+  assert.equal(arakMatch.snapshot('two', false).trades?.length, 1);
+  assert.equal(arakMatch.computerStep('one', () => true), true);
+  assert.equal(arakMatch.awaitingDefense, false);
+  assert.equal(arakMatch.computerStep('two', () => true), true);
+  assert.deepEqual(arakMatch.snapshot('two', false).trades, []);
+});
+
+test('a computer waits for disconnected Seats during Planet selection', () => {
+  const match = new Match(['one', 'two'], (upper) => upper - 1);
+  assert.equal(match.choosing, 'one');
+  assert.equal(match.computerStep('one', (id) => id === 'one'), false);
+  assert.equal(match.players.find((player) => player.id === 'one')?.planet, null);
+  assert.equal(match.computerStep('one', () => true), true);
+  assert.equal(match.players.find((player) => player.id === 'one')?.planet, 'Hermes');
+});
+
+test('computer decision failures are surfaced instead of silently consuming actions', () => {
+  const reject = (match: Match, method: string) => {
+    Object.defineProperty(match, method, { configurable: true, value: () => 'injected rejection' });
+  };
+  const failing = (match: Match, id: string, method: string) => {
+    reject(match, method);
+    assert.throws(() => match.computerStep(id, () => true), /Computer .* was rejected: injected rejection/);
+  };
+
+  failing(new Match(['one', 'two'], (upper) => upper - 1), 'one', 'choose');
+  const trade = readyMatch();
+  assert.equal(trade.offerTrade('one', 'two', { resources: [], credits: 0 }, { resources: [], credits: 0 }), null);
+  failing(trade, 'two', 'respondTrade');
+
+  const survey = readyMatch();
+  (survey as unknown as { surveyCandidates: string[] }).surveyCandidates = ['Metal'];
+  failing(survey, 'one', 'chooseSurvey');
+
+  const power = readyMatch();
+  power.players.find((player) => player.id === 'one')!.resources = ['Shield'];
+  failing(power, 'one', 'playPower');
+
+  const endTurn = readyMatch();
+  endTurn.mainActionTaken = true;
+  failing(endTurn, 'one', 'endTurn');
+
+  const draw = readyMatch();
+  draw.players.find((player) => player.id === 'one')!.resources = [];
+  (draw as unknown as { powerPlayed: boolean }).powerPlayed = true;
+  failing(draw, 'one', 'drawAction');
+
+  const defense = new Match(['one', 'two'], (upper) => upper === 100 ? 0 : upper - 1);
+  while (defense.choosing) {
+    const id = defense.choosing;
+    assert.equal(defense.choose(id, id === 'one' ? 'Arak' : 'Hermes'), null);
+  }
+  const attacker = defense.players.find((player) => player.id === 'one')!;
+  const defender = defense.players.find((player) => player.id === 'two')!;
+  attacker.locations[0] = { name: 'Pulse Cannon', resources: ['Metal'], creditCost: 3 };
+  attacker.resources = ['Energy'];
+  defender.locations[0] = { name: 'Ablative Plating', resources: ['Energy'], creditCost: 3 };
+  assert.equal(defense.attack('one', 0, 'two', undefined, () => true), null);
+  failing(defense, 'one', 'chooseDefense');
 });

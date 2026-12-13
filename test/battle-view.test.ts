@@ -13,6 +13,42 @@ test('battle chronicle describes public outcomes without inventing results', () 
   assert.match(battleEventText({ kind: 'result', winner: null }, seats), /draw/);
   assert.match(battleEventText({ kind: 'forfeit', player: 'two' }, seats), /Mira forfeits/);
   assert.equal(battleEventText({ kind: 'draw', player: 'one' }, seats), null);
+  assert.match(battleEventText({ kind: 'strike', target: 'two', location: 0, destroyed: true,
+    structure: 'Deflector Array', covered: 'Mine' }, seats), /Mira.*Deflector Array.*site 1.*Mine remains intact/);
+  assert.match(battleEventText({ kind: 'redirect', from: 'one', target: 'two' }, seats), /Ada.*Mira/);
+  assert.match(battleEventText({ kind: 'power', player: 'one' }, seats), /Power card/);
+  assert.doesNotMatch(battleEventText({ kind: 'power', player: 'one' }, seats), /Shield|Breach|Overcharge/);
+});
+
+test('public map shows the covered Structure with a shield and names its overlay', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElementNS: (_ns: string, tag: string) => new Element(tag),
+  } });
+  try {
+    const { map, nodes, players, match, seats } = setup();
+    Object.assign(players[0], {
+      buildLocations: ['Deflector Array', null, null, null],
+      coveredBuildLocations: ['Mine', null, null, null],
+    });
+    map.render(match, seats);
+    const node = nodes.get('Endor')!;
+    const icon = node.querySelector('.world-installations')!.children[0];
+    assert.equal(icon.children[1].attributes.get('href'), '#structure-mine');
+    assert.equal(icon.children[2].tagName, 'circle');
+    assert.match(node.attributes.get('aria-label')!, /site 1: Deflector Array protects Mine/);
+    Object.assign(players[0], {
+      buildLocations: ['Mine', null, null, null],
+      coveredBuildLocations: [null, null, null, null],
+    });
+    map.render(match, seats);
+    const uncovered = node.querySelector('.world-installations')!.children[0];
+    assert.equal(uncovered.children.length, 1);
+    assert.equal(uncovered.children[0].attributes.get('href'), '#structure-mine');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });
 
 test('completed Turns open the map only after an authoritative advance to another Player', () => {

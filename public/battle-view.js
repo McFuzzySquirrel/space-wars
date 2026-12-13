@@ -8,30 +8,30 @@ const namespace = 'http://www.w3.org/2000/svg';
 
 export function battleEventText(event, seats) {
   const name = (id) => seats.find((seat) => seat.id === id)?.name || 'A player';
-  if (event.kind === 'planet') return `${name(event.player)} claims ${event.planet} and joins the fight.`;
-  if (event.kind === 'turn') return `Command passes to ${name(event.player)}.`;
-  if (event.kind === 'power') return `${name(event.player)} plays a Power card.`;
-  if (event.kind === 'build') return `${name(event.player)} brings ${event.structure} online at site ${event.location + 1}.`;
-  if (event.kind === 'salvage') return `${name(event.player)} dismantles ${event.structure} at site ${event.location + 1} for salvage.`;
-  if (event.kind === 'exchange') return `${name(event.player)} exchanges a resource for credits.`;
-  if (event.kind === 'greenhouse') return `${name(event.player)} uses a Greenhouse at site ${event.location + 1} and gains 1 life.`;
+  if (event.kind === 'planet') return `${name(event.player)} claims ${event.planet}; a new contender enters the stars.`;
+  if (event.kind === 'turn') return `The command console lights up for ${name(event.player)}.`;
+  if (event.kind === 'power') return `${name(event.player)} plays a Power card. The balance of battle shifts.`;
+  if (event.kind === 'build') return `${name(event.player)} brings ${event.structure} online at site ${event.location + 1}; the surface takes shape.`;
+  if (event.kind === 'salvage') return `${name(event.player)} dismantles ${event.structure} at site ${event.location + 1} for salvage, making way for a new plan.`;
+  if (event.kind === 'exchange') return `${name(event.player)} exchanges a resource for credits, readying the next move.`;
+  if (event.kind === 'greenhouse') return `${name(event.player)} uses a Greenhouse at site ${event.location + 1} and gains 1 life. Life returns to the planet.`;
   if (event.kind === 'launch') return event.delayed
     ? `${name(event.player)} launches a missile toward ${name(event.target)}. Impact awaits a later turn.`
-    : `${name(event.player)} opens fire on ${name(event.target)}.`;
-  if (event.kind === 'redirect') return `A deflector sends the strike away from ${name(event.from)} and toward ${name(event.target)}.`;
-  if (event.kind === 'elimination') return `${name(event.player)} is eliminated from the battle.`;
-  if (event.kind === 'forfeit') return `${name(event.player)} forfeits and leaves the battle.`;
+    : `${name(event.player)} opens fire on ${name(event.target)}; the battlefield erupts.`;
+  if (event.kind === 'redirect') return `A deflector turns the strike away from ${name(event.from)} and toward ${name(event.target)}!`;
+  if (event.kind === 'elimination') return `${name(event.player)} is eliminated. Their planet falls silent.`;
+  if (event.kind === 'forfeit') return `${name(event.player)} forfeits and leaves the battle. Their command ends here.`;
   if (event.kind === 'strike') {
     if (event.location !== undefined) return event.destroyed
       ? `Impact! ${name(event.target)} loses ${event.structure || 'the structure'} at site ${event.location + 1}${event.covered ? `; ${event.covered} remains intact` : ''}.`
-      : `The strike at ${name(event.target)}'s site ${event.location + 1} destroys no structure.`;
+      : `The strike at ${name(event.target)}'s site ${event.location + 1} destroys no structure. The dust settles.`;
     return event.damage
       ? `Impact! ${name(event.target)} loses ${event.damage} life.`
-      : `${name(event.target)} withstands the strike without losing life.`;
+      : `${name(event.target)} withstands the strike without losing life. The planet holds.`;
   }
   if (event.kind === 'result') return event.winner
-    ? `${name(event.winner)} wins the Match!`
-    : 'The battle ends in a draw.';
+    ? `${name(event.winner)} wins the Match and stands alone among the stars!`
+    : 'The battle ends in a draw; no planet remains.';
   return null;
 }
 
@@ -182,7 +182,10 @@ export class StellarMap {
           }
           icon.style.left = `${50 + 50 * Math.cos(angle)}%`;
           icon.style.top = `${50 + 50 * Math.sin(angle)}%`;
-          icon.append(svg('use', { href: `#structure-${structure.toLowerCase().replaceAll(' ', '-')}` }));
+          icon.append(svg('use', { href: `#structure-${(covered || structure).toLowerCase().replaceAll(' ', '-')}` }));
+          if (covered) icon.append(svg('circle', {
+            cx: 32, cy: 32, r: 29, fill: 'none', stroke: '#86dfff', 'stroke-width': 5,
+          }));
           installations.append(icon);
         });
       }
@@ -192,7 +195,11 @@ export class StellarMap {
         ? player.forfeited ? 'Eliminated' : `${player.life} life / ${player.defense} defense` : 'No Player';
       node.querySelector('.world-turn').textContent = activeLabel;
       const protection = [...new Set(defenses), ...(player?.shielded && !player.forfeited ? ['Shield Power card'] : [])];
-      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}${activeLabel ? `. ${activeLabel}` : ''}${protection.length ? `. Protected by ${protection.join(', ')}` : ''}. View public telemetry.`);
+      const overlays = player && !player.forfeited ? player.buildLocations.flatMap((structure, index) => {
+        const covered = player.coveredBuildLocations?.[index];
+        return structure && covered ? [`site ${index + 1}: ${structure} protects ${covered}`] : [];
+      }) : [];
+      node.setAttribute('aria-label', `${planet}, ${player ? `${this.playerName(player.id)}, ${player.forfeited ? 'eliminated' : `${player.life} life, ${player.defense} defense`}` : 'unclaimed'}${activeLabel ? `. ${activeLabel}` : ''}${protection.length ? `. Protected by ${protection.join(', ')}` : ''}${overlays.length ? `. ${overlays.join(', ')}` : ''}. View public telemetry.`);
     }
     this.renderTelemetry();
     this.renderFlights();
@@ -206,8 +213,8 @@ export class StellarMap {
     detail.style.setProperty('--world-color', worlds[this.selected].color);
     detail.append(text('p', player ? this.playerName(player.id) : 'Unclaimed world', 'telemetry-owner'));
     if (player) {
-      const connected = this.seats.some((seat) => seat.id === player.id && seat.connected);
-      detail.append(text('p', `${player.forfeited ? 'Eliminated' : connected ? 'Connected' : 'Disconnected'}${player.shielded ? ' / Shield active' : ''}`, 'telemetry-status'));
+      const seat = this.seats.find((entry) => entry.id === player.id);
+      detail.append(text('p', `${player.forfeited ? 'Eliminated' : seat?.computer ? 'Computer player' : seat?.connected ? 'Connected' : 'Disconnected'}${player.shielded ? ' / Shield active' : ''}`, 'telemetry-status'));
       const structures = player.buildLocations.flatMap((name, index) =>
         [name, player.coveredBuildLocations?.[index]].filter(Boolean));
       const weapons = structures.filter((name) => match.supply.some((card) => card.name === name && card.role === 'Weapon'));

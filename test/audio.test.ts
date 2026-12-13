@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameAudio, normalizeVolumes, soundForEvent } from '../public/audio.js';
+import { GameAudio, normalizeVolumes, personalOutcome, soundForEvent } from '../public/audio.js';
 
 test('confirmed game event kinds map to distinct sound cues', () => {
   assert.equal(soundForEvent({ kind: 'build' }), 'build');
@@ -15,6 +15,54 @@ test('audio volumes default safely and clamp saved values', () => {
   assert.deepEqual(normalizeVolumes(), { music: 0.22, effects: 0.65 });
   assert.deepEqual(normalizeVolumes({ music: 2, effects: -1 }), { music: 1, effects: 0 });
   assert.deepEqual(normalizeVolumes({ music: Number.NaN }), { music: 0.22, effects: 0.65 });
+});
+
+test('personal outcomes distinguish elimination, final result, spectators and already shown screens', () => {
+  const active = { stage: 'ready', winner: null, players: [
+    { id: 'one', forfeited: true }, { id: 'two', forfeited: false },
+  ] };
+  assert.equal(personalOutcome(active, undefined), null);
+  assert.equal(personalOutcome(active, 'other'), null);
+  assert.equal(personalOutcome(active, 'one'), 'loss');
+  assert.equal(personalOutcome(active, 'one', { loss: true }), null);
+  assert.equal(personalOutcome({ ...active, stage: 'finished', winner: 'two' }, 'one', { loss: true }), 'loss');
+  assert.equal(personalOutcome({ ...active, stage: 'finished', winner: null }, 'one', { loss: true }), 'draw');
+  assert.equal(personalOutcome({ ...active, stage: 'finished', winner: 'two' }, 'two'), 'win');
+  assert.equal(personalOutcome({ ...active, stage: 'finished', winner: 'two' }, 'one', { loss: true, final: true }), null);
+});
+
+test('outcome cues respect opt-in and effects volume and sound distinct', async () => {
+  const profiles: number[][] = [];
+  const levels: number[] = [];
+  const context = {
+    currentTime: 0, state: 'running', destination: {},
+    createOscillator() {
+      const frequencies: number[] = [];
+      profiles.push(frequencies);
+      return {
+        type: '', frequency: { setValueAtTime: (value: number) => frequencies.push(value),
+          linearRampToValueAtTime: (value: number) => frequencies.push(value) },
+        connect() {}, start() {}, stop() {},
+      };
+    },
+    createGain() {
+      return { gain: { setValueAtTime() {}, linearRampToValueAtTime: (value: number) => levels.push(value),
+        exponentialRampToValueAtTime() {} }, connect() {} };
+    },
+  } as unknown as AudioContext;
+  const audio = new GameAudio({
+    storage: { getItem: () => null, setItem() {} },
+    musicFactory: () => ({ volume: 0, play: async () => {}, pause() {} }),
+    contextFactory: () => context,
+  });
+  assert.equal(audio.play('victory'), false);
+  await audio.setEnabled(true);
+  audio.setVolume('effects', 0.5);
+  for (const cue of ['victory', 'defeat', 'stalemate'] as const) assert.equal(audio.play(cue), true);
+  assert.equal(new Set(profiles.map((profile) => profile.join(','))).size, 3);
+  assert.deepEqual(levels, [0.06, 0.06, 0.06]);
+  audio.setVolume('effects', 0);
+  assert.equal(audio.play('defeat'), false);
 });
 
 test('audio is opt-in and volume preferences are stored locally', async () => {

@@ -99,6 +99,17 @@
       <p id="roster-summary" role="status"></p>
       <ul id="seats"></ul>
       <div id="launch-controls" hidden>
+        <form id="computer-form">
+          <label for="computer-count">Computer players</label>
+          <select id="computer-count">
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+          <button type="submit">Set computer players</button>
+        </form>
+        <p>Computer players fill open Seats and decline Trades.</p>
         <p id="start-help"></p>
         <button id="start" type="button">Start Match</button>
       </div>
@@ -236,6 +247,10 @@
           <ol id="turn-order"></ol>
             <div id="hand-summary" class="resource-pile"></div>
           </div>
+          <div class="fleet-panel" id="hand-panel">
+            <h2>Your hand <span class="section-hint">Select a card to inspect it</span></h2>
+            <div id="hand" class="hand"></div>
+          </div>
           <div class="fleet-panel" id="action-panel">
             <h2>Your next step</h2>
             <p id="action-help" class="action-help" role="status" aria-live="polite"></p>
@@ -307,10 +322,6 @@
             <div class="battle-board">
               <div id="opponents" class="opponent-list"></div>
             </div>
-          </div>
-          <div class="fleet-panel" id="hand-panel">
-            <h2>Your hand <span class="section-hint">Select a card to inspect it</span></h2>
-            <div id="hand" class="hand"></div>
           </div>
           <details class="fleet-panel" id="supply-panel">
             <summary>Structure supply</summary>
@@ -396,6 +407,13 @@
       <div id="addresses"><p>Loading addresses...</p></div>
     </section>
   </main>
+  <dialog id="outcome-dialog" aria-labelledby="outcome-title" aria-describedby="outcome-description">
+    <div class="outcome-emblem" aria-hidden="true">✦</div>
+    <p class="outcome-eyebrow" id="outcome-phase"></p>
+    <h2 id="outcome-title"></h2>
+    <p id="outcome-description"></p>
+    <button id="outcome-dismiss" type="button" autofocus>Continue</button>
+  </dialog>
   <dialog id="exit-dialog" aria-labelledby="exit-title">
     <h2 id="exit-title">Exit session</h2>
     <p id="exit-description"></p>

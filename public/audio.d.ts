@@ -1,10 +1,11 @@
 export type AudioChannel = 'music' | 'effects';
-export type AudioCue = 'draw' | 'build' | 'salvage' | 'exchange' | 'launch' | 'redirect' | 'strike' | 'elimination';
+export type AudioCue = 'draw' | 'build' | 'salvage' | 'exchange' | 'launch' | 'redirect' | 'strike' | 'elimination' | 'victory' | 'defeat' | 'stalemate';
 export type AudioVolumes = { music: number; effects: number };
 export type MatchAudioEvent = { kind?: string } | null | undefined;
 export type MusicState = 'off' | 'starting' | 'playing' | 'buffering' | 'interrupted';
 
 export function soundForEvent(event: MatchAudioEvent): AudioCue | null;
+export function personalOutcome(match: { players: { id: string; forfeited: boolean }[]; stage: string; winner: string | null } | undefined, playerId: string | undefined, shown?: { loss?: boolean; final?: boolean }): 'win' | 'loss' | 'draw' | null;
 export function normalizeVolumes(value?: Partial<AudioVolumes> | null): AudioVolumes;
 
 export class GameAudio {

@@ -145,6 +145,11 @@ function transfer<T>(from: T[], to: T[], cards: T[]): void {
   }
 }
 
+function requireComputerAction(error: string | null, action: string): true {
+  if (error) throw new Error(`Computer ${action} was rejected: ${error}`);
+  return true;
+}
+
 export class Match {
   readonly order: string[];
   readonly players: Player[];
@@ -793,6 +798,104 @@ export class Match {
     const design = this.supply.find((entry) => entry.name === installed.name);
     if (!design) throw new Error('Installed Structure design not found.');
     design.available++;
+  }
+
+  computerStep(id: string, connected: (id: string) => boolean): boolean {
+    if (this.stage === 'selection' && this.choosing === id) {
+      if (!this.order.every(connected)) return false;
+      const planet = planets.find((candidate) =>
+        !this.players.some((player) => !player.forfeited && player.planet === candidate));
+      return planet ? requireComputerAction(this.choose(id, planet), 'Planet choice') : false;
+    }
+
+    if (this.pendingDefense) {
+      if (this.pendingDefense.strike.attacker !== id) return false;
+      const target = this.players.find((player) => player.id === this.pendingDefense?.target);
+      const option = target && this.defenseOptions(target)[0];
+      return option !== undefined
+        ? requireComputerAction(this.chooseDefense(id, option, connected), 'Defense choice')
+        : false;
+    }
+
+    const incomingTrade = this.trades.find((trade) => trade.to === id);
+    if (incomingTrade) {
+      return requireComputerAction(this.respondTrade(id, incomingTrade.id, false, connected), 'Trade decline');
+    }
+
+    const player = this.players.find((entry) => entry.id === id && !entry.forfeited);
+    if (this.stage !== 'ready' || this.currentTurn !== id || !this.turnStarted || !player) return false;
+    if (this.surveyCandidates.length) {
+      const preferred = this.surveyCandidates.findIndex((card) =>
+        card === 'Metal' || card === 'Energy' || card === 'Crystal');
+      return requireComputerAction(this.chooseSurvey(id, preferred < 0 ? 0 : preferred), 'Survey choice');
+    }
+    if (this.mainActionTaken) {
+      return requireComputerAction(this.endTurn(id, connected), 'Turn end');
+    }
+
+    const weaponLocation = player.locations.findIndex((site) =>
+      !!this.findInstalled(site, 'Pulse Cannon') || !!this.findInstalled(site, 'Attack Missile'));
+    const hasEnergy = player.resources.includes('Energy');
+    const canAttack = weaponLocation >= 0 && hasEnergy &&
+      this.adjacentPlayers(id).some((target) => this.players.some((entry) => entry.id === target && !entry.forfeited));
+    if (!this.powerPlayed) {
+      const powerIndex = canAttack
+        ? player.resources.findIndex((card) => card === 'Overcharge' || card === 'Breach')
+        : player.resources.findIndex((card) => card === 'Shield') >= 0
+          ? player.resources.findIndex((card) => card === 'Shield')
+          : player.resources.findIndex((card) => card === 'Supply Cache');
+      if (powerIndex >= 0) {
+        return requireComputerAction(this.playPower(id, powerIndex), 'Power play');
+      }
+    }
+
+    if (player.life !== null && player.life < 4 && player.resources.includes('Crystal')) {
+      const greenhouse = player.locations.findIndex((site) => !!this.findInstalled(site, 'Greenhouse'));
+      if (greenhouse >= 0) return requireComputerAction(this.useGreenhouse(id, greenhouse), 'Greenhouse action');
+    }
+
+    if (canAttack) {
+      const weapon = this.findInstalled(player.locations[weaponLocation], 'Pulse Cannon') ??
+        this.findInstalled(player.locations[weaponLocation], 'Attack Missile');
+      const required = weapon?.name === 'Attack Missile' && player.missileLaunches > 0
+        ? ['Energy', 'Energy', 'Crystal'] as ResourcePower[]
+        : ['Energy'] as ResourcePower[];
+      if (weapon && this.resourcePaymentIndices(player.resources, required)) {
+        const target = this.adjacentPlayers(id)
+          .map((targetId) => this.players.find((entry) => entry.id === targetId && !entry.forfeited))
+          .filter((entry): entry is Player => !!entry)
+          .sort((a, b) => (a.life ?? 0) - (b.life ?? 0))[0];
+        if (target) return requireComputerAction(this.attack(id, weaponLocation, target.id, undefined, connected), 'Attack');
+      }
+    }
+
+    if (player.planet !== null) {
+      const owned = new Set(this.installedStructures(player).map((structure) => structure.name));
+      const priorities = ['Pulse Cannon', 'Mine', 'Credit Foundry', 'Ablative Plating', 'Survey Array',
+        'Greenhouse', 'Recycling Centre', 'Deflector Array', 'Attack Missile'];
+      const designs = priorities.flatMap((name) => {
+        const design = this.supply.find((entry) => entry.name === name && entry.available > 0);
+        return design && (name === 'Ablative Plating' || !owned.has(name)) ? [design] : [];
+      });
+      for (const design of designs) {
+        const required = Object.entries(design.cost).flatMap(([resource, count]) =>
+          Array<ResourcePower>(count).fill(resource as ResourcePower));
+        const payment = this.resourcePaymentIndices(player.resources, required);
+        if (!payment) continue;
+        const credits = this.buildCreditCost(player, design);
+        if (player.credits < credits) continue;
+        const location = player.locations.findIndex((site) => {
+          if (!site) return true;
+          if (design.role !== 'Defense' || site.covered) return false;
+          return this.supply.find((entry) => entry.name === site.name)?.role !== 'Defense';
+        });
+        if (location >= 0) {
+          return requireComputerAction(this.build(id, design.name, location, payment, credits), 'Build');
+        }
+      }
+    }
+
+    return requireComputerAction(this.drawAction(id), 'fallback draw');
   }
 
   endTurn(id: string, connected: (id: string) => boolean): string | null {
