@@ -8,6 +8,9 @@ The current working tree provides a host-authoritative browser card battle with 
 
 ## Highlights
 
+- Learn complete Turns through a scripted three-player battle, with separate browser controls and tabletop instructions, and consult the refreshed [current rules](../game-rules.md).
+- Build optional papercraft scenery and storage around full-art A4 pieces; tagged directional missiles need no written flight log.
+- Read confirmed events followed by distinct fictional comms from Hermes, Endor, Arak and Gem. Private draws and played Power identities remain concealed.
 - A separate A4 [print-and-play kit](../../tabletop/README.md) provides a stellar-map board, illustrated cards, planet mats, paper props and tabletop rules.
 - The shared supply has four of each Structure design; select cards, players and sites to compose trades.
 - Two to four players occupy Seats and select distinct Planets; the Host approves human join requests.
@@ -33,6 +36,8 @@ The current working tree provides a host-authoritative browser card battle with 
 - Unlock Host controls with a password from the ordinary game URL, copy a clean player invitation, and return everyone to a fresh Lobby while preserving saves.
 
 ## Compatibility and Prerequisites
+
+The tabletop redesign keeps the same gameplay and 148-card set. Use the new missile/target/modifier markers and updated rules together; optional scenery does not affect range. Finished pieces have full-edge artwork but retain printer-safe sheet margins and trim marks, so ordinary A4 printing at 100% is supported without borderless printing. Printed credit balances and hidden card faces still need covers or opaque backs.
 
 Direct hosting and the local CLI require Node.js 20+ and npm. Container hosting also requires a running Podman engine; the image supplies Node.js 22. macOS/Windows need a running Podman machine. Players use browsers that can reach the game URL, directly on a trusted LAN, over a connected tailnet, or through the operator's HTTPS reverse proxy. The game host serves Three.js locally, so the 3D board does not require a runtime CDN connection.
 
@@ -66,7 +71,9 @@ The background-music compatibility fix requires the updated server; rebuild an e
 
 ## Validation
 
-The expanded supply and trade changes passed the project test suite and TypeScript checking. A live Chromium Match exercised duplicate-card and credit selection and trade submission; simulated Match state exercised changing Structure sites. A 390px embedded layout showed no horizontal overflow. The regenerated kit contains 17 card pages, 7 component pages and 5 rules pages. Physical printing, tabletop playtesting and screen-reader testing remain unverified.
+The player-guide battle is covered by an exact-state Match test using normal Main-action and Turn-end APIs. Focused chronicle tests cover all four voices, unchanged outcome reporting, hidden-Power/draw privacy and matching live/history event ordinals, including history viewed from the Lobby. Firefox opened/closed the in-game guide at 1280px and 390px with its example expanded and no horizontal overflow. The redesigned kit has 17 card pages, 6 component pages, 21 prop pages, 7 rule pages and 4 board tiles; generators, A4 geometry, quantities, text bounds and representative renders were checked. Physical tag readability, paper opacity, model stability, tray capacity and family playtesting remain unverified.
+
+The earlier expanded supply and trade changes passed the project test suite and TypeScript checking. A live Chromium Match exercised duplicate-card and credit selection and trade submission; simulated Match state exercised changing Structure sites. A 390px embedded layout showed no horizontal overflow. That earlier kit contained 17 card pages, 7 component pages and 5 rules pages. Physical printing, tabletop playtesting and screen-reader testing remain unverified.
 
 The gameplay-presentation and computer-opponent changes passed 120 tests and TypeScript checking. Browser checks exercised the Host's computer-Seat control, an automated opponent's turns, hand placement, elimination and final-result screens, and the 3D overlay's creation and removal. Physical mobile devices, assistive technologies, and audible result playback remain unverified.
 

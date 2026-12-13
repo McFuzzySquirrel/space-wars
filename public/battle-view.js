@@ -6,7 +6,69 @@ const worlds = {
 };
 const namespace = 'http://www.w3.org/2000/svg';
 
-export function battleEventText(event, seats) {
+// Fictional comms add character after the factual report, never hidden card details.
+const planetComms = {
+  Hermes: {
+    turn: ['New turn, new horizon. Let us see what is out there.', 'Charts open. I have a few ideas.'],
+    build: ['Another piece of the expedition ready.', 'Good. That gives us somewhere to start.'],
+    launch: ['Course set. Here goes.', 'Let us try a different route.'],
+    hit: ['Rough landing. We still have a map.', 'Not the discovery I was hoping for.'],
+    hold: ['Still here. Still curious.', 'We can work with that.'],
+    result: ['There is a whole sky left to explore.'],
+    elimination: ['Keep the charts. Someone will need them.'],
+    other: ['One more possibility. Worth a look.', 'Let us see where this takes us.'],
+  },
+  Endor: {
+    turn: ['Steady hands. One decision at a time.', 'Check the foundations before the next move.'],
+    build: ['A little more shelter for the long night.', 'Built to look after what matters.'],
+    launch: ['We would rather build. We are ready to answer.', 'No hurry. Commit when the order is given.'],
+    hit: ['Take stock. Look after what remains.', 'A hard blow. We will count the cost.'],
+    hold: ['Stand firm. That is enough for now.', 'The watch continues.'],
+    result: ['We kept a home among the stars.'],
+    elimination: ['The watch ends here. Take care out there.'],
+    other: ['Think past this turn.', 'Make the next choice a careful one.'],
+  },
+  Arak: {
+    turn: ['Enough waiting. Pick a move.', 'Eyes forward. Make it count.'],
+    build: ['Ready. No ceremony needed.', 'That belongs on the front line.'],
+    launch: ['Order given. No taking it back.', 'Your move after this.'],
+    hit: ['That hurt. No pretending otherwise.', 'Count the damage. Keep your nerve.'],
+    hold: ['Still standing. Next question.', 'Not today.'],
+    result: ['Last one standing. That settles it.'],
+    elimination: ['Out of the fight. Well played.'],
+    other: ['A choice is better than a speech.', 'Keep it simple. Keep moving.'],
+  },
+  Gem: {
+    turn: ['Let us see what this turn is worth.', 'A small budget. Plenty of ambition.'],
+    build: ['I do like a useful investment.', 'Something tangible for the balance sheet.'],
+    launch: ['An expensive message. I hope it is read.', 'Delivery arranged. Returns uncertain.'],
+    hit: ['That was not in the forecast.', 'Write off the loss. Not the whole plan.'],
+    hold: ['No life lost. I like those numbers.', 'A pleasantly uneventful invoice.'],
+    result: ['The best return? Still having a planet.'],
+    elimination: ['Closing the books. Good game.'],
+    other: ['There may be a better deal yet.', 'Every choice has a price.'],
+  },
+};
+
+export function battleEventText(event, seats, players = [], sequence = 0) {
+  const report = eventReport(event, seats);
+  if (!report) return null;
+  const speaker = event.kind === 'result' ? event.winner
+    : event.kind === 'strike' ? event.target : event.player;
+  const planet = event.kind === 'planet' ? event.planet
+    : players.find((player) => player.id === speaker)?.planet;
+  const voice = planetComms[planet];
+  if (!voice) return report;
+  const mood = event.kind === 'strike'
+    ? event.location !== undefined ? event.destroyed ? 'hit' : 'other' : event.damage ? 'hit' : 'hold'
+    : event.kind;
+  const lines = voice[mood] || voice.other;
+  // The event ordinal is stable across live delivery and history replay.
+  const quote = lines[sequence % lines.length];
+  return `${report} ${planet} comms: "${quote}"`;
+}
+
+function eventReport(event, seats) {
   const name = (id) => seats.find((seat) => seat.id === id)?.name || 'A player';
   if (event.kind === 'planet') return `${name(event.player)} claims ${event.planet}; a new contender enters the stars.`;
   if (event.kind === 'turn') return `The command console lights up for ${name(event.player)}.`;

@@ -31,6 +31,8 @@ let seatConnected = false;
 let matchLog = [];
 let battleLog = [];
 let historySeats = [];
+let historyPlanets = [];
+let historyEventCount = 0;
 let historyComplete = true;
 let hintsDismissed = false;
 let inspectReturnFocus;
@@ -368,7 +370,13 @@ function recordMatchEvent(event) {
   if (!(['elimination', 'forfeit'].includes(event.kind) && event.player === outcomeState?.playerId)) {
     gameAudio.play(soundForEvent(event));
   }
-  const text = event.kind === 'draw' ? 'You drew a card.' : battleEventText(event, historySeats);
+  if (event.kind === 'planet') {
+    historyPlanets = historyPlanets.filter((player) => player.id !== event.player);
+    historyPlanets.push({ id: event.player, planet: event.planet });
+  }
+  const text = event.kind === 'draw' ? 'You drew a card.'
+    : battleEventText(event, historySeats,
+      [...historyPlanets, ...state.match.players], historyEventCount++);
   if (!text) return;
   prependLogEntry($('#match-log'), text, !matchLog.length);
   matchLog.unshift(text);
@@ -1456,7 +1464,12 @@ function connectPlayer() {
     if (data.type === 'battle-history') {
       historySeats = data.seats;
       historyComplete = data.complete;
-      battleLog = data.events.map((entry) => battleEventText(entry, historySeats)).filter(Boolean).reverse();
+      historyPlanets = data.events.filter((entry) => entry.kind === 'planet')
+        .map((entry) => ({ id: entry.player, planet: entry.planet }));
+      const players = [...historyPlanets, ...(state?.match?.players || [])];
+      historyEventCount = data.events.length;
+      battleLog = data.events.map((entry, index) => battleEventText(entry, historySeats, players, index))
+        .filter(Boolean).reverse();
       matchLog = [...battleLog];
       renderLog();
     }
@@ -1660,6 +1673,8 @@ function finishExit(localOnly = false) {
   savedMatches = [];
   matchLog = [];
   battleLog = [];
+  historyPlanets = [];
+  historyEventCount = 0;
   stellarMap.clearEffects();
   stellarMap.render(null, []);
   commandBoard?.clearEffects();

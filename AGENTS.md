@@ -19,6 +19,9 @@ Update the affected documentation in the same change as its behavior, or explain
 
 - `README.md`: update quickstarts, feature/configuration summaries and navigation when entry points or capabilities change; link to guides for operating detail.
 - `docs/user-guide.md`: update player/Host workflows, visible states, privacy and recovery when browser behavior changes.
+- `docs/game-rules.md`: update timing, costs and outcomes when game rules change; keep the player and tabletop walkthrough checkpoints consistent.
+- `tabletop/README.md`, `tabletop/rules.txt`: update setup, inventory and assembly when printable components or tabletop procedures change.
+- `tabletop/make-printables.py`, `tabletop/make-board.py`, `tabletop/stellar-board.svg`: regenerate affected `tabletop/*.pdf` outputs after source changes and check dimensions, quantities and printable bounds.
 - `docs/admin-guide.md`: update installation, CLI/environment settings, secrets, backups, upgrades and troubleshooting when hosting behavior changes.
 - `CHANGELOG.md`: record user-visible changes under the existing Unreleased categories.
 - `docs/releases/unreleased.md`: update compatibility, upgrade notes, limitations and observed validation when release scope changes; keep package version distinct from publication.

@@ -6,6 +6,8 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Added
 
+- Scripted three-player walkthroughs for browser and tabletop play, plus beginner-friendly papercraft rockets, planets, buildings, shields, explosions and storage.
+- Distinct fictional planetary comms in the battle chronicle, with deterministic live/history wording and factual outcomes kept first.
 - Optional Host-controlled computer opponents and personal win, loss, and draw screens with opt-in sound effects.
 - Shareable read-only spectator entry that bypasses saved Seat and Host authentication, with explicit return to the Lobby.
 
@@ -27,6 +29,8 @@ Notable changes are recorded using the [Keep a Changelog](https://keepachangelog
 
 ### Changed
 
+- Replaced the obsolete rules draft with current rules and expanded the in-game Turn checklist and worked example.
+- Refreshed full-art tabletop pieces for printer-safe A4 layouts; directional tagged missiles replace the written flight log without changing strike timing or targets.
 - Shared Structure supply increases to four of each design, including in resumed Matches; printable cards use the browser game's artwork.
 - Trade offers use selections for cards, players and Structure sites instead of typed names and site numbers.
 - The hand appears beneath player stats; covered Structures display a shield, and existing public Battle Chronicle events have more narrative descriptions.

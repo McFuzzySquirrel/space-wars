@@ -28,6 +28,8 @@ The Host initially has a Seat and can change its name in the Lobby. A disconnect
 
 Select **How to play** in the Lobby or command table for a quick rules and controls reference.
 
+For a complete rules reference, see [Space Wars Rules](game-rules.md). Prefer paper? The [tabletop kit](../tabletop/README.md) has its own setup, assembly and version of the worked battle below.
+
 1. The Host starts the Match when two to four Seats are filled and all human players are connected. The roster then locks. Computer Seats choose Planets and take their Turns automatically.
 2. Players choose distinct Planets in the randomized order shown. Review the ability cards before choosing; the battlefield and **Planet abilities** reference show abilities during play.
 3. On your Turn, follow the highlighted **Your next step** panel. Choose a Main action: draw, exchange a Resource card, build, salvage, attack, use a Greenhouse, or complete an eligible Structure trade. You may play at most one Power card before your Main action. End the Turn after taking your Main action.
@@ -43,6 +45,54 @@ The command table puts your hand beneath Turn/resource status, followed by **You
 **End Turn** stays in the top Turn bar as you scroll the command table. It becomes available after your Main action and any required Survey/Defense choice, while the Match is connected, unpaused and on your Turn. Disabled controls explain what is needed. Optional trades remain available; finish them before ending if desired.
 
 The last remaining Planet wins. An eliminated player sees a loss screen immediately, followed by the final result when the Match ends; the final result may be a draw. Result sounds follow the opt-in audio and effects settings. Forfeiting a Seat permanently eliminates it; it cannot be reclaimed or replaced in that Match.
+
+### Your first complete Turn
+
+1. **Wait for the start to finish.** The host resolves missiles you launched that are due now, then removes your old Shield and handles draws/income. Follow a required Defense or Survey choice before taking an action.
+2. **Choose whether to play a Power.** You may play one before the Main action, or none. Supply Cache's extra draw does not use the Main action.
+3. **Take one Main action.** Build, attack, salvage, exchange, draw, use a Greenhouse, or complete an eligible Structure trade. If you cannot afford a build or weapon launch, drawing an extra Resource/Power card still completes this step.
+4. **Select End Turn.** Finish any required choice first. The sticky top Turn bar explains disabled states, including a missing Main action, disconnection or pause. Optional trades do not block ending. After the host confirms the advance, the stellar map opens; return to the command table whenever you want.
+
+Building a weapon does **not** let you fire it on the same Turn: the build already used your Main action. A missile you launch resolves at the start of **your next seat slot**, not your target's Turn. The browser handles that timing.
+
+### Play-by-play: a three-player battle
+
+This is a **scripted teaching example**, checked against the game model. Actual deals and draws are random; it is not a promise that your Match will unfold this way. All players start at 3 life and 5 credits. The displayed order is **Ada / Hermes → Bo / Endor → Cy / Gem**. Sites below are numbered from 1.
+
+Starting hands: Ada has **Metal, Energy, Breach**; Bo has **Energy, Metal, Crystal**; Cy has **Energy, Energy, Crystal**. All sites start empty. The listed draws include normal, bonus and chosen extra draws.
+
+| Turn | Start and decision | Confirmed end-of-Turn checkpoint |
+|---|---|---|
+| Ada 1 | Draw Crystal; income takes credits to 7. Skip Power. Inspect Pulse Cannon in the supply, choose site 1 and build with Metal + 3 credits. | 4 credits; hand Energy, Breach, Crystal. Pulse Cannon at site 1. |
+| Bo 1 | Draw Shield; reach 7 credits. Build Pulse Cannon at site 1 with Metal + **4** credits: Endor's 130% price rounds up. | 3 credits; hand Energy, Crystal, Shield. Pulse Cannon at site 1. |
+| Cy 1 | Draw Metal; Gem reaches 6 credits. Use **Draw** as the Main action and receive Energy. Then offer Metal to Bo for Crystal; Bo accepts. This regular trade is allowed after the Main action. | 6 credits; Cy's hand Energy, Energy, Crystal, Energy, Crystal. Bo's hand is now Energy, Shield, Metal. |
+| Ada 2 | Normal draw Energy, Hermes bonus Metal; reach 6 credits. Play Breach, then attack Bo's **Planet** with the installed cannon, spending one Energy. Bo has no Defense yet: 2 damage. | 6 credits; hand Crystal, Energy, Metal. Bo has **1 life**; everyone else has 3. |
+| Bo 2 | Draw Crystal; reach 5 credits. Play Shield, then build Ablative Plating **over** site 1's cannon with Energy + 4 credits. | 1 credit; hand Metal, Crystal. Cannon remains installed beneath Plating; Shield and Plating give 2 Defense. |
+| Cy 2 | Draw Crystal; reach 7 credits. Build Attack Missile at site 1 with 2 Energy, 1 Crystal and **7** credits: Gem's discounted price. | 0 credits; hand Energy, Crystal, Crystal. Missile weapon is installed; nothing has launched yet. |
+| Ada 3 | Draw Overcharge; reach 8 credits. Play it, then fire the cannon at Bo's **site 1**, spending Energy. Damage is 3 minus 2 Defense = 1. | 8 credits; hand Crystal, Metal. Plating is destroyed; Bo's covered cannon remains. A site hit does not remove life: Bo still has 1. |
+| Bo 3 | Old Shield expires now. Draw Energy; reach 3 credits. Use Draw as the Main action and receive Crystal. | 3 credits; hand Metal, Crystal, Energy, Crystal. Cannon remains at site 1; no Defense. |
+| Cy 3 | Draw Breach; reach 1 credit. Play it, then launch the installed missile at Ada's **site 1**, spending one Energy. It is Cy's first launch, so no extra recipe payment. | 1 credit; hand Crystal, Crystal. Missile pending, fixed on Ada's site 1 with 3 damage and Breach. Ada's cannon is still there. |
+| Ada 4 | The missile is not due at Ada's slot. Draw Energy plus Hermes bonus Crystal; reach 10 credits. Use Draw and receive Metal. | 10 credits; hand Crystal, Metal, Energy, Crystal, Metal. Cannon still at site 1. |
+| Bo 4 | Draw Energy; reach 5 credits. Use Draw and receive Metal. | 5 credits; hand Metal, Crystal, Energy, Crystal, Energy, Metal. Bo still has 1 life. |
+| Cy 4 | **Before** normal draws, Cy's missile hits Ada's site 1 and destroys the cannon. Ada loses no life. Then draw Metal, reach 2 credits, use Draw and receive Shield. | 2 credits; hand Crystal, Crystal, Metal, Shield. No pending missile. Ada's site 1 is empty; life totals are Ada 3, Bo 1, Cy 3. |
+
+**Every row ends with End Turn.** Do not also take a second Main action. The trade in Cy 1 changes Bo's hand, not his credits or life. Paid build Resources leave the hand; the game tracks them with the installed Structure.
+
+For an attack, select the installed weapon, legal player and **Planet** or numbered site in the action controls. The stellar-map positions do not determine range; with these three living players, each can target either opponent. Confirmed feedback and the public chronicle show what actually happened, not the outcome you hoped for.
+
+Cy's later missile launches would cost **2 Energy and 1 Crystal total**. Breach is captured at launch even though the Power has been discarded. The missile still resolves if its weapon is later salvaged or its launcher eliminated; it is canceled if its target is eliminated first.
+
+### A few choices the walkthrough does not encounter
+
+- **Survey Array:** Resolve its normal-draw candidates before taking an action. Hermes takes its even-Turn bonus before choosing; Mine/Foundry bonuses follow the choice.
+- **Greenhouse:** Build for 2 Metal plus the adjusted 5-credit price. On a later Turn, spend the Main action and one Crystal to gain 1 life, up to 4.
+- **Salvage:** Select your own site's top Structure and the eligible refund Resources. An overlay comes off first; its covered Structure remains. Credit refunds use half the printed price, rounded down, not what your Planet paid.
+- **Structure trade:** Unlike Cy's card-only trade, acceptance uses the proposer's unused Main action. Each incoming Structure needs a site already empty before the trade.
+- **Deflector or Arak:** A Planet strike may redirect first; a site strike cannot. Arak's successful ability may then require a Defense choice at impact. Complete that prompt before continuing.
+
+### Planet voices in the battle chronicle
+
+The chronicle keeps the confirmed event first, then adds fictional planetary comms: **Hermes** is an eager explorer, **Endor** a patient guardian, **Arak** a direct challenger and **Gem** a wry dealmaker. These voices are flavor, not quotes from the players or extra abilities. They never reveal which Power someone played or a private draw. Reopening a complete live-host history retains the same lines; a loaded save still has only its explicitly incomplete new chronicle.
 
 ### Planet abilities
 

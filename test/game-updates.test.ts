@@ -1,7 +1,88 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deserialize, serialize } from 'node:v8';
-import { Match, type MatchEvent, type Planet } from '../src/match.js';
+import { Match, type MatchEvent, type Planet, type ResourcePower } from '../src/match.js';
+
+test('player-guide scripted battle completes legal turns, overlays and a token-tracked missile', () => {
+  const match = new Match(['Ada', 'Bo', 'Cy'], (upper) => upper - 1);
+  const draws: ResourcePower[] = [
+    // Three setup rounds, then the walkthrough's normal, bonus and Main-action draws.
+    'Metal', 'Energy', 'Energy', 'Energy', 'Metal', 'Energy', 'Breach', 'Crystal', 'Crystal',
+    'Crystal', 'Shield', 'Metal', 'Energy',
+    'Energy', 'Metal', 'Crystal', 'Crystal',
+    'Overcharge', 'Energy', 'Crystal', 'Breach',
+    'Energy', 'Crystal', 'Metal', 'Energy', 'Metal', 'Metal', 'Shield', 'Energy',
+  ];
+  match.resourceDeck.restore({ drawPile: [...draws].reverse(), discardPile: [] });
+  const choices: Record<string, Planet> = { Ada: 'Hermes', Bo: 'Endor', Cy: 'Gem' };
+  while (match.choosing) assert.equal(match.choose(match.choosing, choices[match.choosing]), null);
+  assert.deepEqual(match.order, ['Ada', 'Bo', 'Cy']);
+  const [ada, bo, cy] = match.players;
+  const end = (id: string, hand: ResourcePower[], credits: number) => {
+    const player = match.players.find((entry) => entry.id === id);
+    assert.ok(player);
+    assert.deepEqual(player.resources, hand);
+    assert.equal(player.credits, credits);
+    assert.equal(match.endTurn(id, () => true), null);
+  };
+  assert.equal(match.endTurn('Ada', () => true), 'Take a Main action before ending your Turn.');
+  assert.equal(match.build('Ada', 'Pulse Cannon', 0, [0], 3), null);
+  end('Ada', ['Energy', 'Breach', 'Crystal'], 4);
+  assert.equal(match.build('Bo', 'Pulse Cannon', 0, [1], 4), null);
+  end('Bo', ['Energy', 'Crystal', 'Shield'], 3);
+  assert.equal(match.drawAction('Cy'), null);
+  assert.equal(match.offerTrade('Cy', 'Bo',
+    { resources: ['Metal'], credits: 0 }, { resources: ['Crystal'], credits: 0 }), null);
+  const trade = match.snapshot('Bo', false).trades?.[0];
+  assert.ok(trade);
+  assert.equal(match.respondTrade('Bo', trade.id, true, () => true), null);
+  end('Cy', ['Energy', 'Energy', 'Crystal', 'Energy', 'Crystal'], 6);
+
+  assert.equal(match.playPower('Ada', ada.resources.indexOf('Breach')), null);
+  assert.equal(match.attack('Ada', 0, 'Bo', undefined, () => true), null);
+  assert.equal(bo.life, 1);
+  end('Ada', ['Crystal', 'Energy', 'Metal'], 6);
+  assert.equal(match.playPower('Bo', bo.resources.indexOf('Shield')), null);
+  assert.equal(match.build('Bo', 'Ablative Plating', 0, [0], 4), null);
+  assert.equal(bo.locations[0]?.covered?.name, 'Pulse Cannon');
+  end('Bo', ['Metal', 'Crystal'], 1);
+  assert.equal(match.build('Cy', 'Attack Missile', 0, [0, 1, 2], 7), null);
+  end('Cy', ['Energy', 'Crystal', 'Crystal'], 0);
+
+  assert.equal(match.playPower('Ada', ada.resources.indexOf('Overcharge')), null);
+  assert.equal(match.attack('Ada', 0, 'Bo', 0, () => true), null);
+  assert.equal(bo.locations[0]?.name, 'Pulse Cannon');
+  assert.equal(bo.locations[0]?.covered, undefined);
+  assert.equal(bo.life, 1);
+  end('Ada', ['Crystal', 'Metal'], 8);
+  assert.equal(bo.shielded, false);
+  assert.equal(match.drawAction('Bo'), null);
+  end('Bo', ['Metal', 'Crystal', 'Energy', 'Crystal'], 3);
+  assert.equal(match.playPower('Cy', cy.resources.indexOf('Breach')), null);
+  assert.equal(match.attack('Cy', 0, 'Ada', 0, () => true), null);
+  assert.equal(cy.missileLaunches, 1);
+  assert.equal(ada.locations[0]?.name, 'Pulse Cannon');
+  const flight = match.snapshot('Cy', false).flights?.[0];
+  assert.ok(flight);
+  assert.equal(flight.target, 'Ada');
+  assert.equal(flight.location, 0);
+  end('Cy', ['Crystal', 'Crystal'], 1);
+
+  assert.equal(match.drawAction('Ada'), null);
+  end('Ada', ['Crystal', 'Metal', 'Energy', 'Crystal', 'Metal'], 10);
+  assert.equal(match.drawAction('Bo'), null);
+  match.takeEvents();
+  end('Bo', ['Metal', 'Crystal', 'Energy', 'Crystal', 'Energy', 'Metal'], 5);
+  const events = match.takeEvents();
+  const impact = events.findIndex((event) => event.kind === 'strike' && event.player === 'Cy');
+  const turn = events.findIndex((event) => event.kind === 'turn' && event.player === 'Cy');
+  assert.ok(impact >= 0 && turn > impact, 'missile resolves before Cy receives ordinary turn start');
+  assert.equal(ada.locations[0], null);
+  assert.equal(ada.life, 3);
+  assert.deepEqual(match.snapshot('Cy', false).flights, []);
+  assert.equal(match.drawAction('Cy'), null);
+  end('Cy', ['Crystal', 'Crystal', 'Metal', 'Shield'], 2);
+});
 
 function readyMatch(firstPlanet: Planet = 'Endor', secondPlanet: Planet = 'Gem') {
   const match = new Match(['one', 'two'], (upper) => upper - 1);

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 const moduleUrl = new URL('../public/battle-view.js', import.meta.url).href;
 const { StellarMap, battleEventText, shouldWatchAfterTurn } = await import(moduleUrl);
@@ -18,6 +20,87 @@ test('battle chronicle describes public outcomes without inventing results', () 
   assert.match(battleEventText({ kind: 'redirect', from: 'one', target: 'two' }, seats), /Ada.*Mira/);
   assert.match(battleEventText({ kind: 'power', player: 'one' }, seats), /Power card/);
   assert.doesNotMatch(battleEventText({ kind: 'power', player: 'one' }, seats), /Shield|Breach|Overcharge/);
+});
+
+test('planet comms have distinct voices and keep the confirmed outcome first', () => {
+  const seats = [{ id: 'one', name: 'Ada' }];
+  const event = { kind: 'turn', player: 'one' };
+  const voices = ['Hermes', 'Endor', 'Arak', 'Gem'].map((planet) =>
+    battleEventText(event, seats, [{ id: 'one', planet }], 0));
+  assert.equal(new Set(voices).size, 4);
+  for (const text of voices) assert.match(text, /^The command console lights up for Ada\..*comms:/);
+  assert.match(voices[0], /horizon/);
+  assert.match(voices[1], /Steady hands/);
+  assert.match(voices[2], /Enough waiting/);
+  assert.match(voices[3], /worth/);
+  const players = [{ id: 'one', planet: 'Gem' }];
+  const hit = { kind: 'strike', target: 'one', damage: 1 };
+  assert.match(battleEventText(hit, seats, players, 1), /^Impact! Ada loses 1 life\..*Gem comms:/);
+  assert.doesNotMatch(battleEventText(hit, seats, players, 1), /No life lost/);
+  const emptySite = { kind: 'strike', target: 'one', location: 2, destroyed: false, damage: 3 };
+  assert.match(battleEventText(emptySite, seats, players), /site 3.*destroys no structure/);
+  assert.doesNotMatch(battleEventText(emptySite, seats, players), /No life lost|loses 3 life/);
+});
+
+test('comms replay deterministically, vary by event ordinal and never reveal a Power or private draw', () => {
+  const seats = [{ id: 'one', name: 'Ada' }];
+  const players = [{ id: 'one', planet: 'Hermes' }];
+  const event = { kind: 'turn', player: 'one' };
+  assert.equal(battleEventText(event, seats, players, 3), battleEventText(event, seats, players, 3));
+  assert.notEqual(battleEventText(event, seats, players, 0), battleEventText(event, seats, players, 1));
+  assert.equal(battleEventText({ kind: 'draw', player: 'one' }, seats, players), null);
+  assert.doesNotMatch(battleEventText({ kind: 'power', player: 'one' }, seats, players),
+    /Shield|Breach|Overcharge|Supply Cache/);
+  assert.doesNotMatch(battleEventText(event, seats, []), /comms/);
+  assert.doesNotMatch(battleEventText({ kind: 'result', winner: null }, seats, players), /comms/);
+  assert.match(battleEventText({ kind: 'planet', player: 'one', planet: 'Arak' }, seats, []), /Arak comms/);
+});
+
+test('client rebuilds planet voices for Lobby history and matches live event ordinals', () => {
+  const source = readFileSync(new URL('../public/client.js', import.meta.url), 'utf8');
+  const seats = [{ id: 'one', name: 'Ada' }];
+  const events = [
+    { kind: 'planet', player: 'one', planet: 'Hermes' },
+    { kind: 'turn', player: 'one' },
+    { kind: 'build', player: 'one', structure: 'Pulse Cannon', location: 0 },
+  ];
+  const context = {
+    state: undefined, data: { type: 'battle-history', seats, complete: true, events },
+    historySeats: [], historyPlanets: [], historyEventCount: 0, historyComplete: false,
+    battleLog: [] as string[], matchLog: [] as string[],
+    battleEventText, renderLog() {},
+  };
+  const start = source.indexOf("if (data.type === 'battle-history')");
+  const end = source.indexOf("if (data.type === 'match-event')", start);
+  assert.ok(start >= 0 && end > start);
+  const historyCode = source.slice(start, end);
+  runInNewContext(historyCode, context);
+  assert.equal(context.historyEventCount, events.length);
+  const expected = events.map((event, index) =>
+    battleEventText(event, seats, [{ id: 'one', planet: 'Hermes' }], index)).reverse();
+  assert.deepEqual([...context.battleLog], expected);
+  runInNewContext(historyCode, context);
+  assert.deepEqual([...context.battleLog], expected);
+
+  const live = {
+    state: { match: { players: [{ id: 'one', planet: 'Hermes' }] } },
+    historySeats: seats, historyPlanets: [], historyEventCount: 0,
+    battleLog: [] as string[], matchLog: [] as string[], outcomeState: undefined,
+    watching: true, publicBoard: undefined, stellarMap: { enqueue() {} },
+    gameAudio: { play() {} }, soundForEvent() {}, battleEventText,
+    $() { return {}; }, prependLogEntry() {},
+  };
+  const recordStart = source.indexOf('function recordMatchEvent(event)');
+  const recordEnd = source.indexOf("$('#card-dialog-close')", recordStart);
+  assert.ok(recordStart >= 0 && recordEnd > recordStart);
+  const record = runInNewContext(`${source.slice(recordStart, recordEnd)}\nrecordMatchEvent`, live);
+  for (const event of events) {
+    record(event);
+    record({ kind: 'draw', player: 'one' });
+  }
+  assert.equal(live.historyEventCount, events.length);
+  assert.deepEqual([...live.battleLog], expected);
+  assert.equal(live.matchLog.filter((text) => text === 'You drew a card.').length, 3);
 });
 
 test('public map shows the covered Structure with a shield and names its overlay', () => {
